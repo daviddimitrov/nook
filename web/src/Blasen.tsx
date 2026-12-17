@@ -1,0 +1,156 @@
+import { useEffect, useState } from "react";
+
+import type { NookApi } from "./api";
+import { Hearts } from "./Buecher";
+import { Cover } from "./BuecherRueckblick";
+import type { BookHit, Share } from "./types";
+
+const MAX = 3;
+const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerkt", herz: "mag, dass du es geteilt hast" } as const;
+
+type Request = { id: string; name: string };
+
+/** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“. */
+export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: BookHit) => void; onMine: (title: string) => boolean }) {
+  const [shares, setShares] = useState<Share[]>([]);
+  const [requests, setRequests] = useState<Request[]>([]);
+  const [open, setOpen] = useState<Share | Request | null>(null);
+  const [all, setAll] = useState(false);
+  useEffect(() => {
+    api.shares().then(setShares, () => undefined);
+    api.friends().then((f) => setRequests(f.incoming), () => undefined);
+  }, [api]);
+
+  const items: (Share | Request)[] = [...requests, ...shares];
+  const shown = all ? items : items.slice(0, MAX);
+  const done = (x: Share | Request) => {
+    setOpen(null);
+    if ("kind" in x) setShares(shares.filter((s) => s.id !== x.id));
+    else setRequests(requests.filter((r) => r.id !== x.id));
+  };
+  const share = open && "kind" in open ? open : null;
+  const request = open && !("kind" in open) ? open : null;
+
+  return (
+    <>
+      {items.length > 0 && (
+        <div className="bubbles">
+          {shown.map((x) =>
+            "kind" in x ? (
+              <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
+                <span className="bubble-cover">
+                  <Cover src={x.book.cover} title={x.book.title} />
+                </span>
+                <span>
+                  <b>{x.name}</b>
+                  {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} brain={x.sachbuch} /> : <small>{TEXT[x.kind]}</small>}
+                </span>
+              </button>
+            ) : (
+              <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
+                <span className="bubble-icon">
+                  <i className="bi bi-person-plus-fill" />
+                </span>
+                <span>
+                  <b>{x.name}</b>
+                  <small>möchte befreundet sein</small>
+                </span>
+              </button>
+            ),
+          )}
+          {!all && items.length > MAX && (
+            <button type="button" className="bubble-more" aria-label="Alle zeigen" onClick={() => setAll(true)}>
+              +{items.length - MAX}
+            </button>
+          )}
+        </div>
+      )}
+
+      {share && (
+        <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(null)}>
+          <div className="rate-sheet bubble-sheet" role="dialog" aria-label={share.book.title}>
+            <button type="button" className="rate-x" aria-label="Schließen" onClick={() => setOpen(null)}>
+              <i className="bi bi-x-lg" />
+            </button>
+            <div className="bubble-who">
+              {share.name} {TEXT[share.kind]}
+            </div>
+            <Cover src={share.book.cover} title={share.book.title} className="book-cover rate-cover" />
+            <div className="rate-title">{share.book.title}</div>
+            <div className="media-where mono">{share.book.author}</div>
+            {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big brain={share.sachbuch} />}
+            {!onMine(share.book.title) && (
+              <button
+                type="button"
+                className="btn primary"
+                onClick={() => {
+                  onKeep({ googleId: share.bookId, title: share.book.title, author: share.book.author ?? "", cover: share.book.cover, published: share.book.published, genre: share.book.genre });
+                  void api.dismissShare(share.id).catch(() => undefined);
+                  done(share);
+                }}
+              >
+                <i className="bi bi-bookmark-plus" /> Auf meine Merkliste
+              </button>
+            )}
+            {share.kind !== "herz" && (
+              <button
+                type="button"
+                className="btn share-btn"
+                onClick={() => {
+                  void api.heartShare(share.id).catch(() => undefined);
+                  done(share);
+                }}
+              >
+                <i className="bi bi-heart-fill" /> Herz zurück
+              </button>
+            )}
+            <div className="rate-links">
+              <button
+                type="button"
+                onClick={() => {
+                  void api.dismissShare(share.id).catch(() => undefined);
+                  done(share);
+                }}
+              >
+                Ausblenden
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {request && (
+        <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(null)}>
+          <div className="rate-sheet bubble-sheet" role="dialog" aria-label="Freundschaftsanfrage">
+            <button type="button" className="rate-x" aria-label="Schließen" onClick={() => setOpen(null)}>
+              <i className="bi bi-x-lg" />
+            </button>
+            <div className="bubble-who">Freundschaftsanfrage</div>
+            <div className="rate-title">{request.name}</div>
+            <div className="media-where">möchte mit dir befreundet sein</div>
+            <button
+              type="button"
+              className="btn primary"
+              onClick={() => {
+                void api.acceptRequest(request.id).catch(() => undefined);
+                done(request);
+              }}
+            >
+              Annehmen
+            </button>
+            <button
+              type="button"
+              className="btn"
+              onClick={() => {
+                void api.dropRequest(request.id).catch(() => undefined);
+                done(request);
+              }}
+            >
+              Ablehnen
+            </button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}

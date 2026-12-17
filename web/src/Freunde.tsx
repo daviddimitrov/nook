@@ -1,0 +1,172 @@
+import { useEffect, useState } from "react";
+
+import { cache, errorText, type NookApi } from "./api";
+import { Cover } from "./BuecherRueckblick";
+import type { Book, Friend, Friends } from "./types";
+
+const STATE_TEXT = { friend: "Ihr seid befreundet", out: "Anfrage gesendet", in: "Hat dich angefragt" } as const;
+
+export function inviteLink(code: string): string {
+  return `${window.location.origin}/?einladung=${encodeURIComponent(code)}`;
+}
+
+/** Freundesliste: per exaktem Benutzernamen suchen, Anfragen annehmen, Einladungslink teilen. */
+export function Freunde({ api }: { api: NookApi }) {
+  const [data, setData] = useState<Friends | null>(() => cache.get<Friends>("friends"));
+  const [query, setQuery] = useState("");
+  const [hit, setHit] = useState<Awaited<ReturnType<NookApi["findUser"]>> | "none" | null>(null);
+  const [message, setMessage] = useState("");
+  const [open, setOpen] = useState<Friend | null>(null);
+  const [common, setCommon] = useState<Pick<Book, "id" | "title" | "cover">[] | null>(null);
+
+  const load = () =>
+    api.friends().then((d) => {
+      setData(d);
+      cache.set("friends", d);
+    }, () => undefined);
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  const search = () => {
+    const name = query.trim().toLowerCase();
+    if (name.length < 3) return;
+    api.findUser(name).then(setHit, () => setHit("none"));
+  };
+  const act = (run: Promise<unknown>, text: string) =>
+    run.then(
+      () => {
+        setMessage(text);
+        setHit(null);
+        setQuery("");
+        void load();
+      },
+      (e: unknown) => setMessage(errorText(e, "Hat nicht geklappt.")),
+    );
+  const invite = async () => {
+    try {
+      const link = inviteLink((await api.me()).invite);
+      if (navigator.share) await navigator.share({ title: "Nook", text: "Komm zu Nook, unseren Bücher-Regalen:", url: link });
+      else {
+        await navigator.clipboard.writeText(link);
+        setMessage("Einladungslink kopiert.");
+      }
+    } catch (e) {
+      if (!(e instanceof DOMException && e.name === "AbortError")) setMessage("Link konnte nicht geteilt werden.");
+    }
+  };
+  const openFriend = (f: Friend) => {
+    setOpen(f);
+    setCommon(null);
+    api.common(f.id).then(setCommon, () => setCommon([]));
+  };
+
+  if (open)
+    return (
+      <section className="friend-page">
+        <button type="button" className="chip-btn" onClick={() => setOpen(null)}>
+          <i className="bi bi-chevron-left" /> Freunde
+        </button>
+        <div className="friend-name">{open.name}</div>
+        <div className="friend-big">{open.common}</div>
+        <div className="muted friend-cap">gemeinsam gelesen</div>
+        <div className="friend-grid">
+          {common?.map((b) => <Cover key={b.id} src={b.cover} title={b.title} />)}
+        </div>
+        <button
+          type="button"
+          className="link-danger"
+          onClick={() => {
+            if (!window.confirm(`${open.name} als Freund entfernen?`)) return;
+            setOpen(null);
+            void act(api.removeFriend(open.id), `${open.name} entfernt.`);
+          }}
+        >
+          Freund entfernen
+        </button>
+      </section>
+    );
+
+  return (
+    <section className="friends">
+      <form
+        className="quick"
+        onSubmit={(e) => {
+          e.preventDefault();
+          search();
+        }}
+      >
+        <i className="bi bi-search" />
+        <input type="search" aria-label="Benutzername suchen" placeholder="Benutzername" autoCapitalize="none" autoComplete="off" enterKeyHint="search" value={query} onChange={(e) => {
+            setQuery(e.target.value);
+            setHit(null);
+          }} />
+      </form>
+      {hit === "none" && <div className="empty">Niemand mit genau diesem Namen</div>}
+      {hit && hit !== "none" && (
+        <div className="friend-hit">
+          <b>{hit.name}</b>
+          {hit.state === "none" ? (
+            <button type="button" className="btn primary" onClick={() => void act(api.sendRequest(hit.id), `Anfrage an ${hit.name} gesendet.`)}>
+              Anfrage senden
+            </button>
+          ) : hit.state === "in" ? (
+            <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(hit.id), `Du bist jetzt mit ${hit.name} befreundet.`)}>
+              Annehmen
+            </button>
+          ) : (
+            <span className="muted small">{STATE_TEXT[hit.state]}</span>
+          )}
+        </div>
+      )}
+      <p className="small muted media-msg">{message}</p>
+
+      {data && data.incoming.length > 0 && (
+        <>
+          <div className="section-head static">
+            <span>Anfragen</span>
+            <span className="rule" />
+          </div>
+          {data.incoming.map((r) => (
+            <div key={r.id} className="row friend-row">
+              <b>{r.name}</b>
+              <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(r.id), `Du bist jetzt mit ${r.name} befreundet.`)}>
+                Annehmen
+              </button>
+              <button type="button" className="icon-btn" aria-label={`${r.name} ablehnen`} onClick={() => void act(api.dropRequest(r.id), "Abgelehnt.")}>
+                <i className="bi bi-x-lg" />
+              </button>
+            </div>
+          ))}
+        </>
+      )}
+
+      <div className="section-head static">
+        <span>Freunde</span>
+        {data && <span className="mono muted">{data.friends.length}</span>}
+        <span className="rule" />
+      </div>
+      {data?.friends.length === 0 && <div className="empty">Noch keine Freunde. Lade jemanden ein oder such nach dem Benutzernamen.</div>}
+      {data?.friends.map((f) => (
+        <button key={f.id} type="button" className="row friend-row" onClick={() => openFriend(f)}>
+          <b>{f.name}</b>
+          <span className="chip">{f.common} gemeinsam</span>
+          <i className="bi bi-chevron-right muted" />
+        </button>
+      ))}
+      {data && data.outgoing.length > 0 && (
+        <div className="small muted friend-out">
+          Angefragt: {data.outgoing.map((o) => o.name).join(", ")}
+        </div>
+      )}
+
+      <button type="button" className="btn invite-btn" onClick={() => void invite()}>
+        <i className="bi bi-link-45deg" /> Einladungslink teilen
+      </button>
+      <button type="button" className="link-muted" onClick={() => api.newInvite().then(() => setMessage("Neuer Link erstellt, der alte gilt nicht mehr."), () => undefined)}>
+        Neuen Link erzeugen
+      </button>
+    </section>
+  );
+}

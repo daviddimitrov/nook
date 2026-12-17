@@ -1,0 +1,31 @@
+[project]
+name = "nook-backend"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = []
+
+[project.optional-dependencies]
+dev = [
+  "boto3>=1.35",
+  "moto[dynamodb]>=5.0",
+  "pytest>=8.3",
+  "pytest-cov>=5.0",
+  "ruff>=0.8",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py312"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "S", "SIM", "C4", "RUF", "PL"]
+ignore = ["PLR0912", "PLR0913", "PLR0915", "PLR0917", "PLR2004", "PLW0603", "RUF001", "RUF002", "RUF003", "PLC0415"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["S101", "S106", "PLR0915", "E402", "S105"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src", "tests"]
+testpaths = ["tests"]
+addopts = "--cov=src --cov-report=xml:coverage.xml --cov-report=term-missing --cov-fail-under=85"

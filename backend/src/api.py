@@ -1,0 +1,213 @@
+"""HTTP API von Nook. Alle Routen unter /api, Login per Cognito-JWT (außer GET /api/invite/{code})."""
+
+import json
+import re
+import urllib.error
+from decimal import Decimal
+
+import buecher
+import freunde
+import umzug
+from db import table
+
+
+def claims(event):
+    return ((event.get("requestContext") or {}).get("authorizer") or {}).get("jwt", {}).get("claims") or {}
+
+
+def body_of(event):
+    try:
+        body = json.loads(event.get("body") or "{}")
+    except ValueError:
+        return None
+    return body if isinstance(body, dict) else None
+
+
+# ---------- Bücher ----------
+
+
+def books_list(me, p, q, body):
+    umzug.run(me["sub"], me["name"])
+    return 200, buecher.list_books(me["sub"])
+
+
+def books_search(me, p, q, body):
+    query = (q.get("q") or "").strip()
+    try:
+        return 200, buecher.search(query) if len(query) >= 2 else []
+    except urllib.error.HTTPError as e:
+        print(f"Google Books {e.code}: {e.read()[:300]!r}")
+        return 502, {"message": f"Google Books antwortet nicht (Fehler {e.code})"}
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Google Books: {e}")
+        return 502, {"message": "Google Books antwortet nicht"}
+
+
+def books_cover(me, p, q, body):
+    try:
+        data = buecher.cover_data(q.get("url"))
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Cover laden: {e}")
+        return 502, {"message": "Cover nicht erreichbar"}
+    return (200, {"data": data}) if data else (400, {"message": "Nur Cover von Google Books oder Open Library"})
+
+
+def books_height(me, p, q, body):
+    cm = str(q.get("cm") or "")
+    if not cm.isdigit() or not 0 < int(cm) < 100000:
+        return 400, {"message": "cm nötig"}
+    return 200, {"vergleich": buecher.height_comparison(int(cm))}
+
+
+def books_together(me, p, q, body):
+    year = str(q.get("year") or "")
+    if not year.isdigit():
+        return 400, {"message": "year nötig"}
+    return 200, freunde.together(me["sub"], int(year))
+
+
+def books_add(me, p, q, body):
+    book = buecher.add(me["sub"], body)
+    return (201, book) if book else (400, {"message": "googleId und status merk oder lese nötig"})
+
+
+def books_update(me, p, q, body):
+    book = buecher.update(me["sub"], p["id"], body)
+    return (200, book) if book else (404, {"message": "Nicht gefunden"})
+
+
+def books_delete(me, p, q, body):
+    table.delete_item(Key=buecher.key(me["sub"], p["id"]))
+    return 204, None
+
+
+# ---------- Ich, Freunde, Teilen ----------
+
+
+def me_get(me, p, q, body):
+    return 200, {"name": me["name"], "invite": freunde.invite_code(me["sub"])}
+
+
+def invite_new(me, p, q, body):
+    return 200, {"invite": freunde.invite_code(me["sub"], renew=True)}
+
+
+def invite_check(me, p, q, body):
+    name = freunde.invite_owner(p["code"])
+    return (200, {"name": name}) if name else (404, {"message": "Einladungslink ungültig"})
+
+
+def user_search(me, p, q, body):
+    hit = freunde.find(me["sub"], q.get("name") or "")
+    return (200, hit) if hit else (404, {"message": "Niemand mit diesem Namen"})
+
+
+def friends_list(me, p, q, body):
+    return 200, freunde.friends(me["sub"])
+
+
+def friend_common(me, p, q, body):
+    books = freunde.common_books(me["sub"], p["id"])
+    return (200, books) if books is not None else (404, {"message": "Kein Freund"})
+
+
+def friend_remove(me, p, q, body):
+    freunde.remove(me["sub"], p["id"])
+    return 204, None
+
+
+def request_send(me, p, q, body):
+    return 200, {"state": freunde.send_request(me["sub"], str(body.get("id") or ""))}
+
+
+def request_accept(me, p, q, body):
+    freunde.accept(me["sub"], p["id"])
+    return 204, None
+
+
+def request_drop(me, p, q, body):
+    freunde.drop_request(me["sub"], p["id"])
+    return 204, None
+
+
+def shares_list(me, p, q, body):
+    return 200, freunde.shares(me["sub"])
+
+
+def share_send(me, p, q, body):
+    n = freunde.share(me["sub"], str(body.get("bookId") or ""), body.get("kind"), body.get("to"))
+    return (200, {"sent": n}) if n is not None else (404, {"message": "Buch nicht gefunden"})
+
+
+def share_dismiss(me, p, q, body):
+    freunde.dismiss(me["sub"], p["id"])
+    return 204, None
+
+
+def share_heart(me, p, q, body):
+    return (204, None) if freunde.heart(me["sub"], p["id"]) else (404, {"message": "Nicht gefunden"})
+
+
+ID = r"(?P<id>[\w.-]{1,100})"
+ROUTES = [
+    ("GET", r"/api/books", books_list),
+    ("POST", r"/api/books", books_add),
+    ("GET", r"/api/books/search", books_search),
+    ("GET", r"/api/books/cover", books_cover),
+    ("GET", r"/api/books/height", books_height),
+    ("GET", r"/api/books/together", books_together),
+    ("PUT", rf"/api/books/{ID}", books_update),
+    ("DELETE", rf"/api/books/{ID}", books_delete),
+    ("GET", r"/api/me", me_get),
+    ("POST", r"/api/invite", invite_new),
+    ("GET", r"/api/invite/(?P<code>[\w-]{1,40})", invite_check),
+    ("GET", r"/api/users", user_search),
+    ("GET", r"/api/friends", friends_list),
+    ("GET", rf"/api/friends/{ID}/common", friend_common),
+    ("DELETE", rf"/api/friends/{ID}", friend_remove),
+    ("POST", r"/api/requests", request_send),
+    ("POST", rf"/api/requests/{ID}/accept", request_accept),
+    ("DELETE", rf"/api/requests/{ID}", request_drop),
+    ("GET", r"/api/shares", shares_list),
+    ("POST", r"/api/shares", share_send),
+    ("DELETE", rf"/api/shares/{ID}", share_dismiss),
+    ("POST", rf"/api/shares/{ID}/heart", share_heart),
+]
+PUBLIC = {invite_check}
+
+
+def default(o):
+    if isinstance(o, Decimal):
+        return int(o) if o == o.to_integral_value() else float(o)
+    raise TypeError(type(o))
+
+
+def respond(status, body):
+    out = {"statusCode": status, "headers": {"Cache-Control": "no-store"}}
+    if body is not None:
+        out["headers"]["Content-Type"] = "application/json"
+        out["body"] = json.dumps(body, default=default)
+    return out
+
+
+def handler(event, context):
+    method = event.get("requestContext", {}).get("http", {}).get("method", "")
+    path = event.get("rawPath", "")
+    hits = ((fn, re.fullmatch(pattern, path)) for verb, pattern, fn in ROUTES if verb == method)
+    found = next(((fn, m) for fn, m in hits if m), None)
+    if not found:
+        return respond(404, {"message": "Unbekannt"})
+    fn, match = found
+    c = claims(event)
+    name = c.get("cognito:username") or c.get("username")
+    if fn not in PUBLIC and not (c.get("sub") and name):
+        return respond(401, {"message": "Nicht angemeldet"})
+    me = {"sub": c.get("sub"), "name": freunde.ensure_profile(c["sub"], name) if name else None}
+    body = body_of(event)
+    if body is None:
+        return respond(400, {"message": "JSON-Objekt erwartet"})
+    try:
+        status, out = fn(me, match.groupdict(), event.get("queryStringParameters") or {}, body)
+    except ValueError as e:
+        status, out = 400, {"message": str(e)}
+    return respond(status, out)
