@@ -47,3 +47,9 @@ def test_eigene_domain(template):
     template.has_resource_properties(
         "AWS::CloudFront::Distribution", {"DistributionConfig": Match.object_like({"Aliases": [DOMAIN]})}
     )
+
+
+def test_api_hat_crypto_layer_fuer_web_push(template):
+    template.has_resource_properties(
+        "AWS::Lambda::LayerVersion", {"CompatibleArchitectures": ["arm64"], "CompatibleRuntimes": ["python3.12"]}
+    )
