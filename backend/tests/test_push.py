@@ -1,0 +1,122 @@
+import urllib.error
+
+import pytest
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+
+import push
+from conftest import call
+from test_freunde import people  # noqa: F401
+
+
+def abo(name="a"):
+    pub = ec.generate_private_key(ec.SECP256R1()).public_key()
+    p256dh = push.b64u(pub.public_bytes(serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint))
+    return {
+        "endpoint": f"https://push.example/{name}",
+        "keys": {"p256dh": p256dh, "auth": push.b64u(b"0123456789abcdef")},
+    }
+
+
+@pytest.fixture
+def gesendet(monkeypatch):
+    log = []
+    monkeypatch.setattr(push, "send", lambda sub, msg: log.append((sub["endpoint"], msg)) or 201)
+    return log
+
+
+def test_schluessel_einmal_erzeugt_und_stabil(profile):
+    push.vapid_keys.cache_clear()
+    first = push.vapid_keys()
+    push.vapid_keys.cache_clear()
+    assert push.vapid_keys() == first
+    assert call("GET", "/api/push/key")[1] == {"key": first["publicKey"]}
+    assert push.vapid_header("https://push.example/x").startswith("vapid t=")
+
+
+def test_abo_speichern_testen_und_loeschen(profile, gesendet):
+    a = abo()
+    assert call("POST", "/api/push", a)[0] == 204
+    assert call("POST", "/api/push/test")[1] == {"sent": 1}
+    assert gesendet[0][0] == a["endpoint"]
+    assert call("DELETE", "/api/push", {"endpoint": a["endpoint"]})[0] == 204
+    assert call("POST", "/api/push/test")[1] == {"sent": 0}
+
+
+def test_ungueltiges_abo_400(profile):
+    assert call("POST", "/api/push", {"endpoint": "http://x", "keys": {}})[0] == 400
+    assert call("POST", "/api/push", {})[0] == 400
+
+
+def test_totes_abo_wird_geloescht_fehler_bleiben_still(profile, monkeypatch):
+    call("POST", "/api/push", abo())
+    monkeypatch.setattr(push, "send", lambda sub, msg: 410)
+    assert push.notify("u1", "t", "b") == 0
+    monkeypatch.setattr(push, "send", lambda sub, msg: 1 / 0)
+    call("POST", "/api/push", abo())
+    assert push.notify("u1", "t", "b") == 0
+
+
+def test_verschluesselung_und_versand(monkeypatch):
+    body = push.encrypt(abo()["keys"]["p256dh"], abo()["keys"]["auth"], b"hallo")
+    assert len(body) > 86 + 5 and body[16:20] == (4096).to_bytes(4, "big")
+
+    seen = {}
+
+    class Antwort:
+        status = 201
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def fake(request, timeout):
+        seen["h"] = dict(request.header_items())
+        return Antwort()
+
+    monkeypatch.setattr(push.urllib.request, "urlopen", fake)
+    monkeypatch.setattr(push, "vapid_header", lambda endpoint: "vapid x")
+    assert push.send(abo(), {"title": "x"}) == 201
+    assert seen["h"]["Content-encoding"] == "aes128gcm"
+    with pytest.raises(ValueError):
+        push.send({"endpoint": "http://x", "keys": abo()["keys"]}, {})
+
+    def kaputt(request, timeout):
+        raise urllib.error.HTTPError("u", 410, "gone", {}, None)
+
+    monkeypatch.setattr(push.urllib.request, "urlopen", kaputt)
+    assert push.send(abo(), {}) == 410
+
+    def offline(request, timeout):
+        raise OSError("weg")
+
+    monkeypatch.setattr(push.urllib.request, "urlopen", offline)
+    assert push.send(abo(), {}) == 0
+
+
+def test_mitteilungen_bei_anfrage_annehmen_und_teilen(people, gesendet):  # noqa: F811
+    david, judith, _ = people
+    judith("POST", "/api/push", abo("judith"))
+    david("POST", "/api/push", abo("david"))
+    assert david("POST", "/api/requests", {"id": "u2"})[1] == {"state": "out"}
+    assert gesendet[-1][1]["title"] == "Neue Freundschaftsanfrage"
+    assert "david" in gesendet[-1][1]["body"]
+    assert judith("POST", "/api/requests/u1/accept")[0] == 204
+    assert gesendet[-1][0].endswith("/david") and gesendet[-1][1]["title"] == "Anfrage angenommen"
+    # Gegenanfrage verbindet sofort
+    judith("DELETE", "/api/friends/u1")
+    david("POST", "/api/requests", {"id": "u2"})
+    assert judith("POST", "/api/requests", {"id": "u1"})[1] == {"state": "friend"}
+    assert gesendet[-1][1]["title"] == "Neue Freundschaft"
+
+
+def test_mitteilung_beim_teilen(people, gesendet):  # noqa: F811
+    david, judith, _ = people
+    judith("POST", "/api/push", abo("judith"))
+    david("POST", "/api/requests", {"id": "u2"})
+    judith("POST", "/api/requests/u1/accept")
+    david("POST", "/api/books", {"googleId": "g1", "title": "Eva", "status": "lese"})
+    assert david("POST", "/api/shares", {"bookId": "g1", "kind": "lese", "to": ["u2"]})[1] == {"sent": 1}
+    assert gesendet[-1][1]["title"] == "david teilt ein Buch" and gesendet[-1][1]["body"] == "Eva"

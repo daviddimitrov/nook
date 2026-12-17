@@ -7,6 +7,7 @@ from decimal import Decimal
 
 import buecher
 import freunde
+import push
 import umzug
 from db import table
 
@@ -117,11 +118,36 @@ def friend_remove(me, p, q, body):
 
 
 def request_send(me, p, q, body):
-    return 200, {"state": freunde.send_request(me["sub"], str(body.get("id") or ""))}
+    other = str(body.get("id") or "")
+    state = freunde.send_request(me["sub"], other)
+    if state == "out":
+        push.notify(
+            other,
+            "Neue Freundschaftsanfrage",
+            f"{freunde.name_of(me['sub'])} möchte mit dir befreundet sein.",
+            "/#freunde",
+            "anfrage",
+        )
+    else:
+        push.notify(
+            other,
+            "Neue Freundschaft",
+            f"{freunde.name_of(me['sub'])} und du seid jetzt befreundet.",
+            "/#freunde",
+            "freund",
+        )
+    return 200, {"state": state}
 
 
 def request_accept(me, p, q, body):
     freunde.accept(me["sub"], p["id"])
+    push.notify(
+        p["id"],
+        "Anfrage angenommen",
+        f"{freunde.name_of(me['sub'])} und du seid jetzt befreundet.",
+        "/#freunde",
+        "freund",
+    )
     return 204, None
 
 
@@ -136,7 +162,12 @@ def shares_list(me, p, q, body):
 
 def share_send(me, p, q, body):
     n = freunde.share(me["sub"], str(body.get("bookId") or ""), body.get("kind"), body.get("to"))
-    return (200, {"sent": n}) if n is not None else (404, {"message": "Buch nicht gefunden"})
+    if n is None:
+        return 404, {"message": "Buch nicht gefunden"}
+    book = freunde.get(buecher.key(me["sub"], str(body.get("bookId") or "")))
+    for t in dict.fromkeys(map(str, body.get("to"))):
+        push.notify(t, f"{freunde.name_of(me['sub'])} teilt ein Buch", book.get("title", ""), "/", "teilen")
+    return 200, {"sent": n}
 
 
 def share_dismiss(me, p, q, body):
@@ -146,6 +177,24 @@ def share_dismiss(me, p, q, body):
 
 def share_heart(me, p, q, body):
     return (204, None) if freunde.heart(me["sub"], p["id"]) else (404, {"message": "Nicht gefunden"})
+
+
+def push_key(me, p, q, body):
+    return 200, {"key": push.vapid_keys()["publicKey"]}
+
+
+def push_save(me, p, q, body):
+    push.save_subscription(me["sub"], body)
+    return 204, None
+
+
+def push_drop(me, p, q, body):
+    push.delete_subscription(me["sub"], str(body.get("endpoint") or ""))
+    return 204, None
+
+
+def push_test(me, p, q, body):
+    return 200, {"sent": push.notify(me["sub"], "Nook", "Mitteilungen funktionieren.", "/", "test")}
 
 
 ID = r"(?P<id>[\w.-]{1,100})"
@@ -172,6 +221,10 @@ ROUTES = [
     ("POST", r"/api/shares", share_send),
     ("DELETE", rf"/api/shares/{ID}", share_dismiss),
     ("POST", rf"/api/shares/{ID}/heart", share_heart),
+    ("GET", r"/api/push/key", push_key),
+    ("POST", r"/api/push", push_save),
+    ("DELETE", r"/api/push", push_drop),
+    ("POST", r"/api/push/test", push_test),
 ]
 PUBLIC = {invite_check}
 

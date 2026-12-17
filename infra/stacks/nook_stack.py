@@ -3,9 +3,12 @@
 from __future__ import annotations
 
 import os
+import subprocess
+import sys
 from pathlib import Path
 
-from aws_cdk import CfnOutput, Duration, RemovalPolicy, Stack
+import jsii
+from aws_cdk import BundlingOptions, CfnOutput, Duration, ILocalBundling, RemovalPolicy, Stack
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
@@ -24,6 +27,24 @@ from aws_cdk import aws_s3_deployment as s3deploy
 from constructs import Construct
 
 ROOT = Path(__file__).resolve().parents[2]
+
+
+@jsii.implements(ILocalBundling)
+class CryptoBundling:
+    """cryptography für Web Push: Wheels für ARM64 lokal per pip holen, ohne Docker."""
+
+    def try_bundle(self, output_dir: str, *_args, **_kwargs) -> bool:
+        subprocess.run(  # noqa: S603 - feste Argumente
+            [
+                sys.executable, "-m", "pip", "install", "-q", "-r", str(ROOT / "infra" / "layer" / "requirements.txt"),
+                "--platform", "manylinux2014_aarch64", "--only-binary=:all:", "--python-version", "3.12",
+                "--implementation", "cp", "-t", f"{output_dir}/python",
+            ],
+            check=True,
+        )  # fmt: skip
+        return True
+
+
 ZONE_NAME = "daviddimitrov.de"
 DOMAIN = f"nook.{ZONE_NAME}"
 # Quarto im selben Konto: Bücher einmalig umziehen (nur lesen), Höhenvergleich vom KI-Assistenten
@@ -68,7 +89,9 @@ class NookStack(Stack):
             removal_policy=RemovalPolicy.RETAIN,
         )
 
-        def function(name: str, handler: str, env: dict[str, str], timeout: int = 10) -> lambda_.Function:
+        def function(
+            name: str, handler: str, env: dict[str, str], timeout: int = 10, layers: list | None = None
+        ) -> lambda_.Function:
             return lambda_.Function(
                 self,
                 name,
@@ -79,6 +102,7 @@ class NookStack(Stack):
                 memory_size=256,
                 timeout=Duration.seconds(timeout),
                 environment=env,
+                layers=layers,
                 log_group=logs.LogGroup(
                     self, f"{name}Logs", retention=logs.RetentionDays.ONE_MONTH, removal_policy=RemovalPolicy.DESTROY
                 ),
@@ -120,6 +144,20 @@ class NookStack(Stack):
             refresh_token_validity=Duration.days(365),
         )
 
+        crypto_layer = lambda_.LayerVersion(
+            self,
+            "CryptoLayer",
+            compatible_runtimes=[lambda_.Runtime.PYTHON_3_12],
+            compatible_architectures=[lambda_.Architecture.ARM_64],
+            code=lambda_.Code.from_asset(
+                str(ROOT / "infra" / "layer"),
+                bundling=BundlingOptions(
+                    image=lambda_.Runtime.PYTHON_3_12.bundling_image,
+                    command=["bash", "-c", "pip install -r requirements.txt -t /asset-output/python"],
+                    local=CryptoBundling(),
+                ),
+            ),
+        )
         api_fn = function(
             "ApiFn",
             "api.handler",
@@ -133,6 +171,7 @@ class NookStack(Stack):
                 **start_invite,
             },
             timeout=29,  # Nachschlagen von Covern, Genres, Seiten kann dauern; das HTTP API bricht nach 30 s ab
+            layers=[crypto_layer],
         )
         table.grant_read_write_data(api_fn)
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
