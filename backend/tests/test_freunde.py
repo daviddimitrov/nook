@@ -35,14 +35,25 @@ def test_ohne_login_401_und_unbekannte_route():
     assert call("POST", "/api/books", raw="kaputt")[0] == 400
 
 
-def test_einladung_oeffentlich_pruefen_und_erneuern(profile):
-    code = call("GET", "/api/me")[1]["invite"]
-    assert call("GET", "/api/me")[1] == {"name": "david", "invite": code}
+def test_einladung_oeffentlich_pruefen_immer_neu_14_tage(profile, monkeypatch):
+    assert call("GET", "/api/me")[1] == {"name": "david", "avatar": freunde.avatar_of("u1")}
+    code = call("POST", "/api/invite")[1]["invite"]
     assert call("GET", f"/api/invite/{code}", sub=None) == (200, {"name": "david"})
     new = call("POST", "/api/invite")[1]["invite"]
     assert new != code
-    assert call("GET", f"/api/invite/{code}", sub=None)[0] == 404
+    assert call("GET", f"/api/invite/{code}", sub=None)[0] == 200  # alter Link gilt weiter
     assert freunde.invite_owner("../x") is None
+    later = time.time() + 15 * 86400
+    monkeypatch.setattr(freunde.time, "time", lambda: later)
+    assert call("GET", f"/api/invite/{code}", sub=None)[0] == 404  # abgelaufen
+
+
+def test_profilbild_waehlen_und_standard(profile):
+    start = call("GET", "/api/me")[1]["avatar"]
+    assert start in freunde.AVATARS
+    assert call("PUT", "/api/me", {"avatar": "drache"})[0] == 204
+    assert call("GET", "/api/me")[1]["avatar"] == "drache"
+    assert call("PUT", "/api/me", {"avatar": "nix"})[0] == 400
 
 
 def test_registrieren_nur_mit_link_und_gueltigem_namen(profile):
@@ -69,14 +80,24 @@ def test_startlink_fuer_das_erste_konto(monkeypatch):
 
 def test_name_wie_gewaehlt_suche_ohne_gross_klein(profile):
     call("GET", "/api/me", sub="m", name="MoonBoy")
-    assert call("GET", "/api/users", query={"name": "moonboy"})[1] == {"id": "m", "name": "MoonBoy", "state": "none"}
+    assert call("GET", "/api/users", query={"name": "moonboy"})[1] == {
+        "id": "m",
+        "name": "MoonBoy",
+        "avatar": freunde.avatar_of("m"),
+        "state": "none",
+    }
 
 
 def test_suche_nur_exakt_und_anfrage_annehmen(people):
     david, judith, lena = people
     assert david("GET", "/api/users", query={"name": "jud"})[0] == 404
     assert david("GET", "/api/users", query={"name": "david"})[0] == 404  # sich selbst nicht
-    assert david("GET", "/api/users", query={"name": " Judith "})[1] == {"id": "u2", "name": "judith", "state": "none"}
+    assert david("GET", "/api/users", query={"name": " Judith "})[1] == {
+        "id": "u2",
+        "name": "judith",
+        "avatar": freunde.avatar_of("u2"),
+        "state": "none",
+    }
     befreunden(david, judith, "u2", "u1")
     assert david("GET", "/api/users", query={"name": "judith"})[1]["state"] == "friend"
     assert david("POST", "/api/requests", {"id": "u2"})[1] == {"state": "friend"}
@@ -86,7 +107,9 @@ def test_suche_nur_exakt_und_anfrage_annehmen(people):
     lena("POST", "/api/requests", {"id": "u1"})
     assert david("GET", "/api/users", query={"name": "lena"})[1]["state"] == "in"
     assert lena("GET", "/api/users", query={"name": "david"})[1]["state"] == "out"
-    assert david("GET", "/api/friends")[1]["incoming"] == [{"id": "u3", "name": "lena"}]
+    assert david("GET", "/api/friends")[1]["incoming"] == [
+        {"id": "u3", "name": "lena", "avatar": freunde.avatar_of("u3")}
+    ]
     assert david("POST", "/api/requests", {"id": "u3"})[1] == {"state": "friend"}
     assert [f["name"] for f in david("GET", "/api/friends")[1]["friends"]] == ["judith", "lena"]
     assert david("POST", "/api/requests/u3/accept")[0] == 400  # keine offene Anfrage mehr
@@ -122,7 +145,8 @@ def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
     gelesen("u3", "b", "Heimat: Roman", 2, year=2025)
     friends = {f["name"]: f["common"] for f in david("GET", "/api/friends")[1]["friends"]}
     assert friends == {"judith": 1, "lena": 1}
-    assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Eva"]
+    common = david("GET", "/api/friends/u2/common")[1]
+    assert [(b["title"], b["mine"], b["theirs"]) for b in common] == [("Eva", 2, 3)]
     assert david("GET", "/api/friends/u9/common")[0] == 404
     status, body = david("GET", "/api/books/together", query={"year": "2026"})
     assert status == 200

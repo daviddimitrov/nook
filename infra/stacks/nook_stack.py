@@ -17,7 +17,6 @@ from aws_cdk import aws_cloudfront as cf
 from aws_cdk import aws_cloudfront_origins as origins
 from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as ddb
-from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_route53 as route53
@@ -49,7 +48,6 @@ ZONE_NAME = "daviddimitrov.de"
 DOMAIN = f"nook.{ZONE_NAME}"
 # Quarto im selben Konto: Bücher einmalig umziehen (nur lesen), Höhenvergleich vom KI-Assistenten
 QUARTO_TABLE = "quarto"
-ASSISTENT_FUNCTION = "quarto-assistent"
 
 # Wie Quarto: nur eigene Skripte, Cover von Google Books und Open Library, Login direkt bei Cognito
 CONTENT_SECURITY_POLICY = "; ".join(
@@ -164,7 +162,6 @@ class NookStack(Stack):
             {
                 "TABLE_NAME": table.table_name,
                 "QUARTO_TABLE": QUARTO_TABLE,
-                "ASSISTENT_FUNCTION": ASSISTENT_FUNCTION,
                 "GOOGLE_BOOKS_KEY": os.environ.get("GOOGLE_BOOKS_KEY", ""),
                 # "nookname=quartoname", mehrere mit Komma: einmaliger Bücher-Umzug aus Quarto
                 "NOOK_IMPORT": os.environ.get("NOOK_IMPORT", ""),
@@ -175,12 +172,6 @@ class NookStack(Stack):
         )
         table.grant_read_write_data(api_fn)
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
-        api_fn.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["lambda:InvokeFunction"],
-                resources=[f"arn:aws:lambda:{self.region}:{self.account}:function:{ASSISTENT_FUNCTION}"],
-            )
-        )
 
         session_fn = function(
             "SessionFn", "session.handler", {"CLIENT_ID": client.user_pool_client_id, "APP_ORIGIN": f"https://{DOMAIN}"}

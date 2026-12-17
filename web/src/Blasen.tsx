@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
 
 import type { NookApi } from "./api";
+import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import type { BookHit, Share } from "./types";
+import { POLL_MS } from "./poll";
+import type { BookHit, Person, Share } from "./types";
 
 const MAX = 3;
 const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerkt", herz: "mag, dass du es geteilt hast" } as const;
 
-type Request = { id: string; name: string };
+type Request = Person;
 
 /** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“. */
 export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: BookHit) => void; onMine: (title: string) => boolean }) {
@@ -16,9 +18,22 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
   const [requests, setRequests] = useState<Request[]>([]);
   const [open, setOpen] = useState<Share | Request | null>(null);
   const [all, setAll] = useState(false);
+  // Neue Blasen sofort: alle 15 s, beim Zurückkehren in die App und wenn eine Mitteilung ankommt (sw.js meldet sie)
   useEffect(() => {
-    api.shares().then(setShares, () => undefined);
-    api.friends().then((f) => setRequests(f.incoming), () => undefined);
+    const load = () => {
+      if (document.visibilityState !== "visible") return;
+      api.shares().then(setShares, () => undefined);
+      api.friends().then((f) => setRequests(f.incoming), () => undefined);
+    };
+    load();
+    const timer = window.setInterval(load, POLL_MS);
+    document.addEventListener("visibilitychange", load);
+    navigator.serviceWorker?.addEventListener("message", load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+      navigator.serviceWorker?.removeEventListener("message", load);
+    };
   }, [api]);
 
   const items: (Share | Request)[] = [...requests, ...shares];
@@ -38,9 +53,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
           {shown.map((x) =>
             "kind" in x ? (
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
-                <span className="bubble-cover">
-                  <Cover src={x.book.cover} title={x.book.title} />
-                </span>
+                <Avatar id={x.avatar} size="s" />
                 <span>
                   <b>{x.name}</b>
                   {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} brain={x.sachbuch} /> : <small>{TEXT[x.kind]}</small>}
@@ -48,9 +61,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               </button>
             ) : (
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
-                <span className="bubble-icon">
-                  <i className="bi bi-person-plus-fill" />
-                </span>
+                <Avatar id={x.avatar} size="s" />
                 <span>
                   <b>{x.name}</b>
                   <small>möchte befreundet sein</small>

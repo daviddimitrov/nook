@@ -86,6 +86,37 @@ export function heightText(cm: number): string {
   return cm < 100 ? `${cm} cm` : `${(cm / 100).toLocaleString("de-DE", { maximumFractionDigits: 2 })} m`;
 }
 
+/** Feste Beispiele für die Stapelhöhe, Höhe in cm. */
+export const HEIGHT_EXAMPLES: [number, string][] = [
+  [10, "eine Kaffeetasse"],
+  [15, "ein Smartphone"],
+  [100, "eine Gitarre"],
+  [180, "ein Kühlschrank"],
+  [205, "eine Tür"],
+  [305, "ein Basketballkorb"],
+  [440, "ein Doppeldeckerbus"],
+  [550, "eine Giraffe"],
+  [800, "ein Einfamilienhaus"],
+];
+
+/** Das Beispiel mit der ähnlichsten Höhe (im Verhältnis, nicht im Abstand). */
+export function heightExample(cm: number): string {
+  const near = (h: number) => Math.abs(Math.log(h / cm));
+  return HEIGHT_EXAMPLES.reduce((best, x) => (near(x[0]) < near(best[0]) ? x : best))[1];
+}
+
+/** Nachbarjahr in der Liste der Lesejahre (neuestes zuerst): dir -1 = neueres, +1 = älteres. Null am Rand. */
+export function neighborYear(years: number[], year: number, dir: -1 | 1): number | null {
+  const i = years.indexOf(year);
+  return i < 0 ? null : (years[i + dir] ?? null);
+}
+
+/** Wisch-Richtung aus Fingerweg: nur deutlich waagerecht zählt. */
+export function swipeDir(dx: number, dy: number): -1 | 1 | null {
+  if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return null;
+  return dx < 0 ? 1 : -1;
+}
+
 export interface BookYear {
   year: number;
   read: number;

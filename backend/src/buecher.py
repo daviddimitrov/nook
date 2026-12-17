@@ -112,11 +112,24 @@ def volume(v):
         "cover": cover.replace("http://", "https://").replace("&edge=curl", "") if cover else None,
         "genre": genre_of(info.get("categories")),
         "pages": info.get("pageCount") or None,
+        "votes": info.get("ratingsCount") or 0,
     }
 
 
+def fold(text):
+    """Ohne Akzente und Häkchen: „Saša Stanišić“ wird „Sasa Stanisic“."""
+    return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
+
+
 def search(q):
-    return [volume(v) for v in google(q=q, maxResults=10)]
+    """Treffer wie eingetippt und ohne Sonderzeichen, die meistbewerteten zuerst (sonst Googles Reihenfolge)."""
+    hits = {}
+    for query in dict.fromkeys([q, fold(q)]):
+        for v in google(q=query, maxResults=20):
+            hit = volume(v)
+            hits.setdefault(hit["googleId"], hit)
+    ranked = sorted(hits.values(), key=lambda h: -h["votes"])
+    return [{k: v for k, v in h.items() if k != "votes"} for h in ranked[:10]]
 
 
 def matches(hit, title, author):
@@ -345,6 +358,9 @@ def update(user_id, book_id, body):
     if isinstance(body.get("cover"), str) and body["cover"].startswith("https://"):
         item["cover"] = body["cover"]
         item["cover_manual"] = True  # selbst gewählt, nie automatisch ersetzen
+    elif "cover" in body and body["cover"] is None:
+        item.pop("cover", None)
+        item["cover_manual"] = True  # bewusst ohne Cover, nie automatisch ergänzen
     for field in ("started", "finished"):
         if moment(body.get(field)):
             item[field] = moment(body[field])
@@ -517,7 +533,8 @@ def fill_covers(user_id, items):
         if i["SK"].startswith("BOOK#sheet-") and i.get("cover_v") != COVER_V and not i.get("cover_manual"):
             i.pop("cover", None)
             i.pop("cover_lookup", None)
-    for i, hit in look([i for i in items if not i.get("cover") and i.get("cover_lookup") != now], lookup, "Cover"):
+    missing = [i for i in items if not i.get("cover") and not i.get("cover_manual") and i.get("cover_lookup") != now]
+    for i, hit in look(missing, lookup, "Cover"):
         i["cover_lookup"] = now
         i["cover_v"] = COVER_V
         if hit:
@@ -555,32 +572,3 @@ def cover_data(url):
     if not kind.startswith("image/"):
         return None
     return f"data:{kind};base64,{base64.b64encode(data).decode()}"
-
-
-def assistent(payload):
-    """Direkter Aufruf des KI-Assistenten (Lambda quarto-assistent, Claude Haiku mit Monatsdeckel)."""
-    import boto3
-    from botocore.config import Config
-
-    client = boto3.client("lambda", config=Config(connect_timeout=2, read_timeout=15, retries={"max_attempts": 1}))
-    res = client.invoke(
-        FunctionName=os.environ.get("ASSISTENT_FUNCTION", "quarto-assistent"), Payload=json.dumps(payload).encode()
-    )
-    return {} if res.get("FunctionError") else json.loads(res["Payload"].read() or b"{}")
-
-
-def height_comparison(cm):
-    """„eine Giraffe“ o. Ä. für einen Bücherstapel von cm Zentimetern, je Höhe nur einmal gefragt (gilt für alle).
-    None, wenn der Assistent nicht antwortet; dann zeigt der Rückblick nur die Höhe."""
-    cache = {"PK": "BOOK_HEIGHT", "SK": str(cm)}
-    item = table.get_item(Key=cache).get("Item")
-    if item:
-        return item["text"]
-    try:
-        text = assistent({"aktion": "hoehe", "cm": cm}).get("vergleich")
-    except Exception as e:  # Höhe ohne Vergleich ist auch gut
-        print(f"Höhenvergleich: {type(e).__name__}: {e}")
-        return None
-    if text:
-        table.put_item(Item={**cache, "text": text})
-    return text or None

@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { Book, BookHit, Friends, Partner, Share, ShareKind } from "./types";
+import type { Book, BookHit, CommonBook, Friends, Partner, Person, Share, ShareKind } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -76,13 +76,14 @@ export class NookApi {
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
   booksTogether = (year: number) => this.request<Partner[]>("GET", `/books/together?year=${year}`);
   bookCover = async (url: string) => (await this.request<{ data: string }>("GET", `/books/cover?url=${id(url)}`)).data;
-  bookHeight = async (cm: number) => (await this.request<{ vergleich: string | null }>("GET", `/books/height?cm=${cm}`)).vergleich;
 
-  me = () => this.request<{ name: string; invite: string }>("GET", "/me");
-  newInvite = () => this.request<{ invite: string }>("POST", "/invite");
-  findUser = (name: string) => this.request<{ id: string; name: string; state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
+  me = () => this.request<{ name: string; avatar: string }>("GET", "/me");
+  setAvatar = (avatar: string) => this.request<null>("PUT", "/me", { avatar });
+  /** Immer ein neuer Link, 14 Tage gültig; frühere bleiben gültig. */
+  newInvite = async () => (await this.request<{ invite: string }>("POST", "/invite")).invite;
+  findUser = (name: string) => this.request<Person & { state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
   friends = () => this.request<Friends>("GET", "/friends");
-  common = (friend: string) => this.request<Pick<Book, "id" | "title" | "author" | "cover">[]>("GET", `/friends/${id(friend)}/common`);
+  common = (friend: string) => this.request<CommonBook[]>("GET", `/friends/${id(friend)}/common`);
   removeFriend = (friend: string) => this.request<null>("DELETE", `/friends/${id(friend)}`);
   sendRequest = (to: string) => this.request<{ state: "out" | "friend" }>("POST", "/requests", { id: to });
   acceptRequest = (from: string) => this.request<null>("POST", `/requests/${id(from)}/accept`);

@@ -1,17 +1,17 @@
 import { useEffect, useState } from "react";
 
 import type { NookApi } from "./api";
-import { logout, userName } from "./auth";
 import { Buecher } from "./Buecher";
+import { Einstellungen } from "./Einstellungen";
 import { Freunde } from "./Freunde";
-import { PushToggle } from "./PushToggle";
+import { POLL_MS } from "./poll";
 
-type Page = "buecher" | "freunde";
-const TITLES: Record<Page, string> = { buecher: "Bücher", freunde: "Freunde" };
+type Page = "buecher" | "freunde" | "einstellungen";
+const TITLES: Record<Page, string> = { buecher: "Bücher", freunde: "Freunde", einstellungen: "Einstellungen" };
 
-const pageOf = (hash: string): Page => (hash === "#freunde" ? "freunde" : "buecher");
+export const pageOf = (hash: string): Page => (hash === "#freunde" ? "freunde" : hash === "#einstellungen" ? "einstellungen" : "buecher");
 
-/** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Abmelden) und die Seite. */
+/** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
 export function App({ api }: { api: NookApi }) {
   const [page, setPage] = useState<Page>(() => pageOf(window.location.hash));
   const [menu, setMenu] = useState(false);
@@ -22,7 +22,14 @@ export function App({ api }: { api: NookApi }) {
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
   useEffect(() => {
-    api.friends().then((f) => setRequests(f.incoming.length), () => undefined);
+    const load = () => api.friends().then((f) => setRequests(f.incoming.length), () => undefined);
+    void load();
+    const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), POLL_MS);
+    document.addEventListener("visibilitychange", load);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", load);
+    };
   }, [api, page]);
 
   return (
@@ -49,18 +56,19 @@ export function App({ api }: { api: NookApi }) {
                   <span>Freunde</span>
                   <span className="count mono">{requests || ""}</span>
                 </a>
-                <PushToggle api={api} />
-                <button type="button" className="side-link" onClick={logout}>
-                  <i className="bi bi-box-arrow-right" />
-                  <span>Abmelden · {userName()}</span>
-                </button>
+                <a className={`side-link${page === "einstellungen" ? " active" : ""}`} href="#einstellungen" onClick={() => setMenu(false)}>
+                  <i className="bi bi-gear" />
+                  <span>Einstellungen</span>
+                </a>
               </nav>
             </>
           )}
-          <div className="page-head">
-            <h1>{TITLES[page]}</h1>
-          </div>
-          {page === "buecher" ? <Buecher api={api} /> : <Freunde api={api} />}
+          {page !== "buecher" && (
+            <div className="page-head">
+              <h1>{TITLES[page]}</h1>
+            </div>
+          )}
+          {page === "buecher" ? <Buecher api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
         </div>
       </main>
     </div>

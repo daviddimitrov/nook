@@ -48,13 +48,31 @@ export interface BookRead {
 export interface Friend {
   id: string;
   name: string;
+  avatar: string;
   common: number;
+}
+
+export interface Person {
+  id: string;
+  name: string;
+  avatar: string;
 }
 
 export interface Friends {
   friends: Friend[];
-  incoming: { id: string; name: string }[];
-  outgoing: { id: string; name: string }[];
+  incoming: Person[];
+  outgoing: Person[];
+}
+
+/** Gemeinsam gelesenes Buch mit meiner und seiner Bewertung */
+export interface CommonBook {
+  id: string;
+  title: string;
+  author: string;
+  cover?: string | null;
+  sachbuch: boolean;
+  mine: number;
+  theirs: number;
 }
 
 export type ShareKind = "lese" | "bewertet" | "merk" | "herz";
@@ -64,6 +82,7 @@ export interface Share {
   id: string;
   from: string;
   name: string;
+  avatar: string;
   kind: ShareKind;
   bookId: string;
   book: { title: string; author?: string; cover?: string; published?: string; genre?: string };
