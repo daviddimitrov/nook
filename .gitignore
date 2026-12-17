@@ -11,3 +11,4 @@ cdk-outputs.json
 cdk.context.json
 .pytest_cache/
 .ruff_cache/
+*.tsbuildinfo
