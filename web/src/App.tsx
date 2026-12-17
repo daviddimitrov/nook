@@ -4,6 +4,7 @@ import type { NookApi } from "./api";
 import { logout, userName } from "./auth";
 import { Buecher } from "./Buecher";
 import { Freunde } from "./Freunde";
+import { PushToggle } from "./PushToggle";
 
 type Page = "buecher" | "freunde";
 const TITLES: Record<Page, string> = { buecher: "Bücher", freunde: "Freunde" };
@@ -48,6 +49,7 @@ export function App({ api }: { api: NookApi }) {
                   <span>Freunde</span>
                   <span className="count mono">{requests || ""}</span>
                 </a>
+                <PushToggle api={api} />
                 <button type="button" className="side-link" onClick={logout}>
                   <i className="bi bi-box-arrow-right" />
                   <span>Abmelden · {userName()}</span>

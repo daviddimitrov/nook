@@ -90,6 +90,10 @@ export class NookApi {
   shares = () => this.request<Share[]>("GET", "/shares");
   share = (bookId: string, kind: Exclude<ShareKind, "herz">, to: string[]) => this.request<{ sent: number }>("POST", "/shares", { bookId, kind, to });
   dismissShare = (shareId: string) => this.request<null>("DELETE", `/shares/${id(shareId)}`);
+  pushKey = async () => (await this.request<{ key: string }>("GET", "/push/key")).key;
+  pushSave = (sub: PushSubscriptionJSON) => this.request<null>("POST", "/push", sub);
+  pushDrop = (endpoint: string) => this.request<null>("DELETE", "/push", { endpoint });
+  pushTest = async () => (await this.request<{ sent: number }>("POST", "/push/test")).sent;
   heartShare = (shareId: string) => this.request<null>("POST", `/shares/${id(shareId)}/heart`);
 }
 

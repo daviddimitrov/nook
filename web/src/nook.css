@@ -65,3 +65,5 @@
 .br-stack-bar { width: clamp(26px, 12vw, 74px); }
 .br-stack b { font-size: 15px; }
 .br-stack span:last-child { font-size: 12px; }
+.menu button.side-link .small { font-size: 11px; text-align: right; max-width: 45%; line-height: 1.2; }
+.menu button.side-link:disabled { opacity: 0.6; }
