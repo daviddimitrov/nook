@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { heightExample, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import type { Book } from "./types";
 
 const book = (id: string, rating: number | null, year = 2025, status: Book["status"] = "gelesen"): Book => ({ id, title: id, author: "", status, rating, year });
@@ -174,5 +174,30 @@ describe("Stapel im Vergleich", () => {
   it("zählt nur gelesene mit Seitenzahl", () => {
     expect(stackOf([{ rating: 2, pages: 3875 }, { rating: 0, pages: 900 }, { rating: 1, pages: null }])).toBe(stackCm(3875, 1));
     expect(stackOf([{ rating: 0, pages: 900 }])).toBe(0);
+  });
+});
+
+describe("Höhenvergleich, Jahre, Wischen", () => {
+  it("nimmt das Beispiel mit der ähnlichsten Höhe", () => {
+    expect(heightExample(3)).toBe("eine Kaffeetasse");
+    expect(heightExample(182)).toBe("ein Kühlschrank");
+    expect(heightExample(430)).toBe("ein Doppeldeckerbus");
+    expect(heightExample(5000)).toBe("ein Einfamilienhaus");
+  });
+
+  it("findet das Nachbarjahr", () => {
+    const years = [2026, 2025, 2024];
+    expect(neighborYear(years, 2025, 1)).toBe(2024);
+    expect(neighborYear(years, 2025, -1)).toBe(2026);
+    expect(neighborYear(years, 2026, -1)).toBeNull();
+    expect(neighborYear(years, 2024, 1)).toBeNull();
+    expect(neighborYear(years, 1999, 1)).toBeNull();
+  });
+
+  it("wertet nur deutliches waagerechtes Wischen", () => {
+    expect(swipeDir(-100, 10)).toBe(1);
+    expect(swipeDir(100, 10)).toBe(-1);
+    expect(swipeDir(-30, 0)).toBeNull();
+    expect(swipeDir(-100, 90)).toBeNull();
   });
 });

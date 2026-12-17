@@ -20,6 +20,8 @@ from db import query_all, table
 NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
 KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
 SHARE_DAYS = 14
+INVITE_DAYS = 14
+AVATARS = ("hut", "hexe", "tee", "hase", "rose", "fuchs", "feder", "schluessel", "mond", "lupe", "burg", "drache")
 BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
 
 
@@ -46,16 +48,27 @@ def name_of(sub):
     return (get(user_key(sub, "PROFILE")) or {}).get("name", "?")
 
 
-def invite_code(sub, renew=False):
-    """Eigener Einladungslink (Code). renew: alter Link gilt nicht mehr."""
-    item = get(user_key(sub, "INVITE"))
-    if item and not renew:
-        return item["code"]
-    if item:
-        table.delete_item(Key={"PK": f"INVITE#{item['code']}", "SK": "INVITE"})
+def avatar_of(sub):
+    """Gewähltes Profilbild, sonst eins aus dem Namen, damit jede Person von Anfang an eins hat."""
+    profile = get(user_key(sub, "PROFILE")) or {}
+    if profile.get("avatar") in AVATARS:
+        return profile["avatar"]
+    return AVATARS[sum(map(ord, profile.get("name", "?"))) % len(AVATARS)]
+
+
+def set_avatar(sub, avatar):
+    if avatar not in AVATARS:
+        raise ValueError("Unbekanntes Profilbild")
+    table.update_item(
+        Key=user_key(sub, "PROFILE"), UpdateExpression="SET avatar = :a", ExpressionAttributeValues={":a": avatar}
+    )
+
+
+def invite_code(sub):
+    """Neuer Einladungslink (Code), 14 Tage gültig. Frühere Links bleiben bis dahin gültig."""
     code = secrets.token_urlsafe(9)
-    table.put_item(Item={"PK": f"INVITE#{code}", "SK": "INVITE", "by": sub, "name": name_of(sub)})
-    table.put_item(Item={**user_key(sub, "INVITE"), "code": code})
+    expires = int(time.time()) + INVITE_DAYS * 86400
+    table.put_item(Item={"PK": f"INVITE#{code}", "SK": "INVITE", "by": sub, "name": name_of(sub), "expires": expires})
     return code
 
 
@@ -68,7 +81,8 @@ def invite_owner(code):
     if len(start) >= 16 and secrets.compare_digest(code, start):
         return "Nook"
     item = get({"PK": f"INVITE#{code}", "SK": "INVITE"})
-    return item["name"] if item else None
+    # DynamoDB löscht abgelaufene Einträge erst später per TTL, deshalb hier prüfen
+    return item["name"] if item and int(item["expires"]) > time.time() else None
 
 
 # ---------- Freunde ----------
@@ -88,7 +102,7 @@ def find(sub, name):
     for prefix, s in (("FRIEND#", "friend"), ("REQ_OUT#", "out"), ("REQ_IN#", "in")):
         if get(user_key(sub, f"{prefix}{other}")):
             state = s
-    return {"id": other, "name": name_of(other), "state": state}
+    return {"id": other, "name": name_of(other), "avatar": avatar_of(other), "state": state}
 
 
 def send_request(sub, other):
@@ -165,9 +179,11 @@ def friends(sub):
     out = []
     for other, name in friend_ids(sub):
         pairs = common(mine, buecher.books_of(other))
-        out.append({"id": other, "name": name, "common": len({m["SK"] for m, _ in pairs})})
+        out.append({"id": other, "name": name, "avatar": avatar_of(other), "common": len({m["SK"] for m, _ in pairs})})
     reqs = lambda p: [  # noqa: E731
-        {"id": i["SK"].removeprefix(p), "name": i["name"]} for i in items if i["SK"].startswith(p)
+        {"id": i["SK"].removeprefix(p), "name": i["name"], "avatar": avatar_of(i["SK"].removeprefix(p))}
+        for i in items
+        if i["SK"].startswith(p)
     ]
     return {
         "friends": sorted(out, key=lambda f: f["name"]),
@@ -177,14 +193,16 @@ def friends(sub):
 
 
 def common_books(sub, other):
-    """Cover der gemeinsam gelesenen Bücher (meine Ausgabe)."""
+    """Gemeinsam gelesene Bücher (meine Ausgabe) mit meiner und seiner Bewertung."""
     if not is_friend(sub, other):
         return None
     seen, out = set(), []
-    for m, _ in common(buecher.books_of(sub), buecher.books_of(other)):
+    for m, t in common(buecher.books_of(sub), buecher.books_of(other)):
         if m["SK"] not in seen:
             seen.add(m["SK"])
-            out.append({k: buecher.to_dto(m)[k] for k in ("id", "title", "author", "cover")})
+            dto = buecher.to_dto(m)
+            out.append({k: dto[k] for k in ("id", "title", "author", "cover", "sachbuch")})
+            out[-1] |= {"mine": int(m["rating"]), "theirs": int(t["rating"])}
     return out
 
 
@@ -260,6 +278,7 @@ def shares(sub):
             "id": i["SK"].removeprefix("SHARE#"),
             "from": i["from"],
             "name": i["name"],
+            "avatar": avatar_of(i["from"]),
             "kind": i["kind"],
             "bookId": i["bookId"],
             "book": i["book"],

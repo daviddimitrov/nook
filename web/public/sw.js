@@ -94,6 +94,8 @@ self.addEventListener("push", (event) => {
   if (typeof data.badge === "number" && self.navigator.setAppBadge) {
     jobs.push((data.badge ? self.navigator.setAppBadge(data.badge) : self.navigator.clearAppBadge()).catch(() => {}));
   }
+  // Offene Fenster laden Blasen und Anfragen gleich neu
+  jobs.push(self.clients.matchAll({ type: "window" }).then((list) => list.forEach((c) => c.postMessage({ type: "push" }))));
   event.waitUntil(Promise.all(jobs));
 });
 

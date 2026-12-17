@@ -1,9 +1,9 @@
-import { Fragment, useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
@@ -45,8 +45,10 @@ function Count({ to, format = String }: { to: number; format?: (n: number) => st
 
 /** Cover oder, wenn keins gefunden wurde, eine Fläche im Bereichsverlauf mit dem Titel. */
 export function Cover({ src, title, className = "book-cover", eager = false }: { src?: string | null; title?: string; className?: string; eager?: boolean }) {
-  return src ? (
-    <img className={className} src={src} alt="" loading={eager ? "eager" : "lazy"} />
+  // Lädt das Bild nicht (kaputte Adresse, offline), kommt dieselbe Fläche wie ohne Cover
+  const [failed, setFailed] = useState<string | null>(null);
+  return src && failed !== src ? (
+    <img className={className} src={src} alt="" loading={eager ? "eager" : "lazy"} onError={() => setFailed(src)} />
   ) : (
     <div className={`${className} empty`}>
       <span>{title}</span>
@@ -55,16 +57,39 @@ export function Cover({ src, title, className = "book-cover", eager = false }: {
 }
 
 /** Gehirn (Tabler Icons, MIT), gebrochen mit Riss. Sachbücher bekommen Gehirne statt Herzen. */
+const BRAIN_PATHS = [
+  "M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8",
+  "M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8",
+  "M17.5 16a3.5 3.5 0 0 0 0 -7h-.5",
+  "M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0",
+  "M6.5 16a3.5 3.5 0 0 1 0 -7h.5",
+  "M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10",
+];
+
 export function Brain({ on = true, broken = false }: { on?: boolean; broken?: boolean }) {
+  const id = useId().replace(/:/g, "");
+  const paths = BRAIN_PATHS.map((d) => <path key={d} d={d} />);
   return (
     <svg viewBox="0 0 24 24" className={`brain${on ? "" : " off"}${broken ? " broken" : ""}`} aria-hidden="true">
-      <path d="M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8" />
-      <path d="M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8" />
-      <path d="M17.5 16a3.5 3.5 0 0 0 0 -7h-.5" />
-      <path d="M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0" />
-      <path d="M6.5 16a3.5 3.5 0 0 1 0 -7h.5" />
-      <path d="M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10" />
-      {broken && <path className="crack" d="M13 2.5l-2.5 5 3 2.5-3 4 2 3" />}
+      {broken ? (
+        <>
+          <clipPath id={`${id}l`}>
+            <rect x="0" y="0" width="12" height="24" />
+          </clipPath>
+          <clipPath id={`${id}r`}>
+            <rect x="12" y="0" width="12" height="24" />
+          </clipPath>
+          {/* zwei Hälften, leicht auseinander gekippt */}
+          <g clipPath={`url(#${id}l)`} className="half-l">
+            <g transform="translate(-1 0.5) rotate(-6 12 12)">{paths}</g>
+          </g>
+          <g clipPath={`url(#${id}r)`} className="half-r">
+            <g transform="translate(1 0.5) rotate(6 12 12)">{paths}</g>
+          </g>
+        </>
+      ) : (
+        paths
+      )}
     </svg>
   );
 }
@@ -122,13 +147,13 @@ function Icon({ rating, brain = false, beat = false }: { rating: number; brain?:
 export type Step = { rating: number; one: string; many: string; brain?: boolean };
 
 const STEPS: Step[] = [
-  { rating: 0, one: "Buch abgebrochen", many: "Bücher abgebrochen" },
-  { rating: 1, one: "Buch mit einem Herz", many: "Bücher mit einem Herz" },
-  { rating: 2, one: "Buch mit zwei Herzen", many: "Bücher mit zwei Herzen" },
   { rating: 0, one: "Sachbuch abgebrochen", many: "Sachbücher abgebrochen", brain: true },
   { rating: 1, one: "Sachbuch mit einem Gehirn", many: "Sachbücher mit einem Gehirn", brain: true },
   { rating: 2, one: "Sachbuch mit zwei Gehirnen", many: "Sachbücher mit zwei Gehirnen", brain: true },
   { rating: 3, one: "Highlight mit drei Gehirnen", many: "Highlights mit drei Gehirnen", brain: true },
+  { rating: 0, one: "Buch abgebrochen", many: "Bücher abgebrochen" },
+  { rating: 1, one: "Buch mit einem Herz", many: "Bücher mit einem Herz" },
+  { rating: 2, one: "Buch mit zwei Herzen", many: "Bücher mit zwei Herzen" },
   { rating: 3, one: "Highlight mit drei Herzen", many: "Highlights mit drei Herzen" },
 ];
 
@@ -153,14 +178,19 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
     }),
     ...extra,
   ];
-  const next = () => (slide + 1 < slides.length ? setSlide(slide + 1) : onClose());
+  // Nach der letzten Seite bleibt die Story stehen: geschlossen wird nur über das X
+  const next = () => setSlide(Math.min(slide + 1, slides.length - 1));
   const tap = (e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (e.clientX - r.left < r.width / 3) setSlide(Math.max(0, slide - 1));
     else next();
   };
   return (
-    <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="rate-backdrop">
+      <div className="br-wrap">
+      <button type="button" className="rate-x br-x" aria-label="Schließen" onClick={onClose}>
+        <i className="bi bi-x-lg" />
+      </button>
       <button type="button" className="br-story" aria-label={`${label}, weiter`} onClick={tap}>
         <div className="br-bars">
           {slides.map((_, i) => (
@@ -172,6 +202,7 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
         {/* key: jede Seite neu einhängen, damit Zähler und Animationen von vorn laufen */}
         <Fragment key={slide}>{slides[slide]}</Fragment>
       </button>
+      </div>
     </div>
   );
 }
@@ -314,7 +345,7 @@ function pageSlides(p: NonNullable<ReturnType<typeof pageStats>>, cm: number, co
           ] as const
         ).map(([label, b]) => {
           // Höhe der Cover im Verhältnis der Seitenzahlen
-          const h = Math.max(44, Math.round((190 * (b.pages as number)) / big));
+          const h = Math.max(110, Math.round((190 * (b.pages as number)) / big));
           return (
             <div key={label} className="br-tt-col">
               <div className="br-tt-cover" style={{ height: `${h}px` }}>
@@ -458,10 +489,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const x = extremes(y.books);
   const pages = pageStats(y.books);
   const cm = pages ? stackCm(pages.total, pages.books.length) : 0;
-  const [compare, setCompare] = useState<string | null>(null);
-  useEffect(() => {
-    if (cm) api.bookHeight(cm).then(setCompare, () => undefined);
-  }, [api, cm]);
+  const compare = cm ? heightExample(cm) : null;
   const t = timeline(y.books, y.year);
   const month = bestMonth(y.books);
   const genre = topGenre(y.books);

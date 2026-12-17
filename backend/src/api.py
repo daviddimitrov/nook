@@ -53,13 +53,6 @@ def books_cover(me, p, q, body):
     return (200, {"data": data}) if data else (400, {"message": "Nur Cover von Google Books oder Open Library"})
 
 
-def books_height(me, p, q, body):
-    cm = str(q.get("cm") or "")
-    if not cm.isdigit() or not 0 < int(cm) < 100000:
-        return 400, {"message": "cm nötig"}
-    return 200, {"vergleich": buecher.height_comparison(int(cm))}
-
-
 def books_together(me, p, q, body):
     year = str(q.get("year") or "")
     if not year.isdigit():
@@ -86,11 +79,16 @@ def books_delete(me, p, q, body):
 
 
 def me_get(me, p, q, body):
-    return 200, {"name": me["name"], "invite": freunde.invite_code(me["sub"])}
+    return 200, {"name": me["name"], "avatar": freunde.avatar_of(me["sub"])}
+
+
+def me_put(me, p, q, body):
+    freunde.set_avatar(me["sub"], body.get("avatar"))
+    return 204, None
 
 
 def invite_new(me, p, q, body):
-    return 200, {"invite": freunde.invite_code(me["sub"], renew=True)}
+    return 200, {"invite": freunde.invite_code(me["sub"])}
 
 
 def invite_check(me, p, q, body):
@@ -203,11 +201,11 @@ ROUTES = [
     ("POST", r"/api/books", books_add),
     ("GET", r"/api/books/search", books_search),
     ("GET", r"/api/books/cover", books_cover),
-    ("GET", r"/api/books/height", books_height),
     ("GET", r"/api/books/together", books_together),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/me", me_get),
+    ("PUT", r"/api/me", me_put),
     ("POST", r"/api/invite", invite_new),
     ("GET", r"/api/invite/(?P<code>[\w-]{1,40})", invite_check),
     ("GET", r"/api/users", user_search),

@@ -1,8 +1,23 @@
 import { useEffect, useState, type FormEvent } from "react";
 
+import { NookApi } from "./api";
+import { AVATARS, Avatar } from "./Avatar";
 import { forgotPassword, login, register, resetPassword, type AppConfig } from "./auth";
 
 type Mode = "login" | "register" | "forgot" | "reset";
+
+/** Passwortfeld mit Auge zum Anzeigen. */
+function PasswordInput({ value, onChange, autoComplete, minLength }: { value: string; onChange: (v: string) => void; autoComplete: string; minLength?: number }) {
+  const [shown, setShown] = useState(false);
+  return (
+    <span className="pw-field">
+      <input type={shown ? "text" : "password"} autoComplete={autoComplete} minLength={minLength} value={value} onChange={(e) => onChange(e.target.value)} required />
+      <button type="button" className="pw-eye" aria-label={shown ? "Passwort verbergen" : "Passwort anzeigen"} aria-pressed={shown} onClick={() => setShown(!shown)}>
+        <i className={`bi ${shown ? "bi-eye-slash" : "bi-eye"}`} />
+      </button>
+    </span>
+  );
+}
 
 /** Anmelden, Registrieren (nur mit Einladungslink ?einladung=…) und Passwort vergessen. */
 export function Login({ config, invite, onDone }: { config: AppConfig; invite: string | null; onDone: () => void }) {
@@ -12,6 +27,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
+  const [avatar, setAvatar] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -53,7 +69,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
           </label>
           <label className="field">
             <span>Passwort</span>
-            <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <PasswordInput autoComplete="current-password" value={password} onChange={setPassword} />
           </label>
           <button className="btn primary" disabled={busy}>Anmelden</button>
           <button type="button" className="link-muted" onClick={() => setMode("forgot")}>Passwort vergessen?</button>
@@ -64,6 +80,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
       {mode === "register" && (
         <form className="login-form" onSubmit={run(async () => {
             await register(config, invite ?? "", name, email, password);
+            if (avatar) await new NookApi().setAvatar(avatar).catch(() => undefined);
             window.history.replaceState(null, "", "/");
             onDone();
           })}>
@@ -72,6 +89,16 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
           </p>
           {inviter !== false && (
             <>
+              <div className="field">
+                <span>Dein Bild</span>
+                <div className="avatar-row" role="radiogroup" aria-label="Profilbild">
+                  {AVATARS.map((a) => (
+                    <button key={a.id} type="button" role="radio" aria-checked={avatar === a.id} aria-label={a.name} onClick={() => setAvatar(a.id)}>
+                      <Avatar id={a.id} selected={avatar === a.id} />
+                    </button>
+                  ))}
+                </div>
+              </div>
               <label className="field">
                 <span>E-Mail</span>
                 <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -83,7 +110,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
               </label>
               <label className="field">
                 <span>Passwort</span>
-                <input type="password" autoComplete="new-password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} required />
+                <PasswordInput autoComplete="new-password" minLength={10} value={password} onChange={setPassword} />
                 <small className="muted">Mindestens 10 Zeichen mit Kleinbuchstaben und Ziffern.</small>
               </label>
               <button className="btn primary" disabled={busy || !nameOk || !inviter}>Konto anlegen</button>
@@ -120,7 +147,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
           </label>
           <label className="field">
             <span>Neues Passwort</span>
-            <input type="password" autoComplete="new-password" minLength={10} value={password} onChange={(e) => setPassword(e.target.value)} required />
+            <PasswordInput autoComplete="new-password" minLength={10} value={password} onChange={setPassword} />
           </label>
           <button className="btn primary" disabled={busy}>Passwort setzen</button>
         </form>

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, sameBook, durationText, publishedText, readHours, readings, recommendPrompt, reviewYear, shelves, sinceText, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { Brain, BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
@@ -46,6 +46,11 @@ export function Hearts({ rating, big = false, brain = false }: { rating: number;
 }
 
 /** Bücher: Lese ich gerade, Merkliste, Regal nach Herzen. Suche über Google Books. */
+const yearOfHash = () => {
+  const m = /^#jahr-(\d{4})$/.exec(window.location.hash);
+  return m ? Number(m[1]) : null;
+};
+
 export function Buecher({ api }: { api: NookApi }) {
   const [items, setItems] = useState<Book[] | null>(() => cache.get<Book[]>(BOOKS));
   const [query, setQuery] = useState("");
@@ -70,9 +75,20 @@ export function Buecher({ api }: { api: NookApi }) {
       .catch(() => setCovers("error"));
   };
   const [message, setMessage] = useState("");
-  const [copied, setCopied] = useState("");
   // Startseite (null) oder Unterseite eines Lesejahrs
-  const [year, setYear] = useState<number | null>(null);
+  // im Hash (#jahr-2025), damit die Zurück-Taste des Handys vom Jahr zur Startseite führt
+  const [year, setYearState] = useState<number | null>(yearOfHash);
+  useEffect(() => {
+    const onHash = () => setYearState(yearOfHash());
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const setYear = (y: number | null) => {
+    window.location.hash = y === null ? "#" : `#jahr-${y}`;
+    window.scrollTo(0, 0);
+  };
+  const [menu, setMenu] = useState(false);
+  const swipe = useRef<{ x: number; y: number } | null>(null);
   const [story, setStory] = useState<BookYear | null>(null);
   // Buch an Freunde teilen (Auswahl zum Anhaken)
   const [sharing, setSharing] = useState<Book | null>(null);
@@ -240,22 +256,56 @@ export function Buecher({ api }: { api: NookApi }) {
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
   const januar = years.find((y) => y.year === reviewYear());
+  const yearList = years.map((y) => y.year);
+  const yearSwitch = (
+    <div className="year-switch">
+      <button type="button" className="chip-btn year-btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>
+        {shown ? shown.year : "Bücher"} <i className={`bi ${menu ? "bi-chevron-up" : "bi-chevron-down"}`} />
+      </button>
+      {menu && (
+        <div className="year-menu">
+          {[null, ...years].map((y) => (
+            <button
+              key={y?.year ?? "alle"}
+              type="button"
+              className={(y?.year ?? null) === year ? "on" : ""}
+              onClick={() => {
+                setMenu(false);
+                setYear(y?.year ?? null);
+              }}
+            >
+              <span>{y ? y.year : "Alle Jahre"}</span>
+              {y && <span className="muted">{y.read} Bücher</span>}
+            </button>
+          ))}
+        </div>
+      )}
+      {shown && shown.year < new Date().getFullYear() && (
+        <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
+          <i className="bi bi-stars" /> Jahresrückblick
+        </button>
+      )}
+    </div>
+  );
 
   return (
-    <section className="media books">
+    <section
+      className="media books"
+      onTouchStart={(e) => {
+        swipe.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+      }}
+      onTouchEnd={(e) => {
+        const s0 = swipe.current;
+        swipe.current = null;
+        if (!s0 || !shown || rate || story) return;
+        const dir = swipeDir(e.changedTouches[0].clientX - s0.x, e.changedTouches[0].clientY - s0.y);
+        const next = dir && neighborYear(yearList, shown.year, dir);
+        if (next) setYear(next);
+      }}
+    >
+      {yearSwitch}
       {shown ? (
         <>
-          <div className="br-head">
-            <button type="button" className="chip-btn" onClick={() => setYear(null)}>
-              <i className="bi bi-chevron-left" /> Bücher
-            </button>
-            {shown.year < new Date().getFullYear() && (
-              <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
-                <i className="bi bi-stars" /> Jahresrückblick
-              </button>
-            )}
-          </div>
-          <div className="br-year">{shown.year}</div>
           {[yearKing(shown.books)]
             .filter((b) => b !== undefined)
             .map((b) => (
@@ -272,7 +322,7 @@ export function Buecher({ api }: { api: NookApi }) {
             ))}
           {[false, true].map((sach) => {
             // Romane oben, Sachbücher als eigener Block darunter
-            const list = shelves(allReads.filter((b) => b.year === shown.year && !!b.sachbuch === sach));
+            const list = shelves(allReads.filter((b) => b.year === shown.year && !!b.sachbuch === sach)).filter((x) => x.rating > 0);
             return (
               <div key={String(sach)}>
                 {sach && list.length > 0 && (
@@ -335,7 +385,6 @@ export function Buecher({ api }: { api: NookApi }) {
                     const old = readBefore(r);
                     return (
                       <div key={r.googleId} className="media-result">
-                        <Cover src={r.cover} title={r.title} className="media-poster" />
                         <span className="media-result-title">
                           {r.title}
                           <br />
@@ -415,48 +464,6 @@ export function Buecher({ api }: { api: NookApi }) {
           {strip("Erscheint bald", soon, true)}
           {strip("Merkliste", wish.filter((b) => !soon.includes(b)), false)}
 
-          {years.length > 0 && (
-            <>
-              <div className="section-head static">
-                <span>Gelesen</span>
-                <span className="rule" />
-              </div>
-              {years.map((y) => (
-                <button key={y.year} type="button" className="row br-row" onClick={() => {
-                    setYear(y.year);
-                    window.scrollTo(0, 0);
-                  }}>
-                  <span className="br-row-year">{y.year}</span>
-                  <span className="br-row-stats">
-                    <span>
-                      <b>{y.read}</b> gelesen
-                    </span>
-                    {y.aborted > 0 && (
-                      <span>
-                        <i className="bi bi-heartbreak-fill" /> <b>{y.aborted}</b>
-                      </span>
-                    )}
-                  </span>
-                  <i className="bi bi-chevron-right muted" />
-                </button>
-              ))}
-            </>
-          )}
-
-          {years.length > 0 && (
-            <button
-              type="button"
-              className="chip-btn book-prompt"
-              onClick={() =>
-                navigator.clipboard
-                  .writeText(recommendPrompt(items ?? []))
-                  .then(() => setCopied("Kopiert, jetzt in Claude einfügen"))
-                  .catch(() => setCopied("Kopieren hat nicht geklappt"))
-              }
-            >
-              <i className={`bi ${copied ? "bi-clipboard-check" : "bi-clipboard"}`} /> {copied || "Prompt fürs nächste Buch kopieren"}
-            </button>
-          )}
         </>
       )}
 
@@ -528,25 +535,52 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             )}
-            {rate.status !== "merk" && (
-              <button type="button" className={`read-since rate-pill${edit === "dur" ? " on" : ""}`} aria-expanded={edit === "dur"} onClick={() => setEdit(edit === "dur" ? null : "dur")}>
-                {rate.status === "lese" ? (
+            {edit === null || edit === "dur" || edit === "pages" ? (
+              <div className="rate-tiles">
+                {rate.status !== "merk" && (
+                  <button type="button" className={`btn rate-tile${edit === "dur" ? " on" : ""}`} aria-expanded={edit === "dur"} onClick={() => setEdit(edit === "dur" ? null : "dur")}>
+                    <i className="bi bi-hourglass-split" />{" "}
+                    {rate.status === "lese"
+                      ? rate.started
+                        ? sinceText(rate.started)
+                        : "Start eintragen"
+                      : readHours(rate) != null
+                        ? `in ${durationText(readHours(rate) as number).replace("Tage", "Tagen")}`
+                        : "Dauer eintragen"}
+                  </button>
+                )}
+                {rate.status === "gelesen" && (
+                  <button type="button" className={`btn rate-tile${edit === "pages" ? " on" : ""}`} aria-expanded={edit === "pages"} onClick={() => setEdit(edit === "pages" ? null : "pages")}>
+                    <i className="bi bi-file-text" /> {rate.pages ? `${rate.pages.toLocaleString("de-DE")} Seiten` : "Seiten eintragen"}
+                  </button>
+                )}
+                {rate.status === "gelesen" && (
+                  <button type="button" className="btn rate-tile" onClick={() => readAgain(rate)}>
+                    <i className="bi bi-arrow-repeat" /> Noch mal lesen
+                  </button>
+                )}
+                {rate.status === "lese" && (
                   <>
-                    <i className="bi bi-hourglass-split" /> {rate.started ? sinceText(rate.started) : "Start eintragen"}
+                    <button type="button" className="btn rate-tile" onClick={() => setEdit("rate")}>
+                      <i className="bi bi-check-lg" /> Fertig gelesen
+                    </button>
+                    <button type="button" className="btn rate-tile" onClick={() => change(rate, { status: "merk" })}>
+                      <i className="bi bi-pause" /> Pause
+                    </button>
                   </>
-                ) : readHours(rate) != null ? (
-                  `in ${durationText(readHours(rate) as number).replace("Tage", "Tagen")} gelesen`
-                ) : (
-                  "Dauer eintragen"
-                )}{" "}
-                <i className="bi bi-pencil" />
-              </button>
-            )}
-            {rate.status === "gelesen" && (
-              <button type="button" className={`read-since rate-pill${edit === "pages" ? " on" : ""}`} aria-expanded={edit === "pages"} onClick={() => setEdit(edit === "pages" ? null : "pages")}>
-                {rate.pages ? `${rate.pages.toLocaleString("de-DE")} Seiten` : "Seiten eintragen"} <i className="bi bi-pencil" />
-              </button>
-            )}
+                )}
+                {rate.status === "merk" && (
+                  <button type="button" className="btn rate-tile" onClick={() => change(rate, { status: "lese" })}>
+                    <i className="bi bi-book" /> Lesen
+                  </button>
+                )}
+                {(rate.status !== "gelesen" || (rate.rating ?? 0) > 0) && edit === null && (
+                  <button type="button" className="btn rate-tile share-tile" onClick={() => setSharing(rate)}>
+                    <i className="bi bi-send-fill" /> Teilen
+                  </button>
+                )}
+              </div>
+            ) : null}
             {edit === "pages" && (
               <div className="rate-dates">
                 <label className="field">
@@ -590,41 +624,16 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             ) : null}
-            {rate.status === "gelesen" && edit === null && (
-              <div className="rate-actions">
-                <button type="button" className="btn primary" onClick={() => readAgain(rate)}>
-                  <i className="bi bi-arrow-repeat" /> Noch mal lesen
-                </button>
-              </div>
-            )}
-            {rate.status !== "gelesen" && edit !== "rate" && (
-              <div className="rate-actions">
-                {rate.status === "lese" ? (
-                  <>
-                    <button type="button" className="btn primary" onClick={() => setEdit("rate")}>
-                      <i className="bi bi-check-lg" /> Fertig gelesen
-                    </button>
-                    <button type="button" className="btn" onClick={() => change(rate, { status: "merk" })}>
-                      <i className="bi bi-pause" /> Pause
-                    </button>
-                  </>
-                ) : (
-                  <button type="button" className="btn primary" onClick={() => change(rate, { status: "lese" })}>
-                    <i className="bi bi-book" /> Lesen
-                  </button>
-                )}
-              </div>
-            )}
-            {(rate.status !== "gelesen" || (rate.rating ?? 0) > 0) && edit === null && (
-              <button type="button" className="btn share-btn" onClick={() => setSharing(rate)}>
-                <i className="bi bi-send-fill" /> Teilen
-              </button>
-            )}
             {!late && coverPick}
             <div className="rate-links">
               {!covers && (
                 <button type="button" onClick={() => findCovers(rate)}>
                   Cover ändern
+                </button>
+              )}
+              {rate.cover && (
+                <button type="button" onClick={() => change(rate, { cover: null }, true)}>
+                  Cover entfernen
                 </button>
               )}
               <button type="button" className="danger" onClick={() => remove(rate)}>

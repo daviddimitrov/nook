@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 
 import { cache, errorText, type NookApi } from "./api";
+import { Avatar } from "./Avatar";
+import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import type { Book, Friend, Friends } from "./types";
+import type { CommonBook, Friend, Friends } from "./types";
 
 const STATE_TEXT = { friend: "Ihr seid befreundet", out: "Anfrage gesendet", in: "Hat dich angefragt" } as const;
 
@@ -17,7 +19,7 @@ export function Freunde({ api }: { api: NookApi }) {
   const [hit, setHit] = useState<Awaited<ReturnType<NookApi["findUser"]>> | "none" | null>(null);
   const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Friend | null>(null);
-  const [common, setCommon] = useState<Pick<Book, "id" | "title" | "cover">[] | null>(null);
+  const [common, setCommon] = useState<CommonBook[] | null>(null);
 
   const load = () =>
     api.friends().then((d) => {
@@ -46,7 +48,8 @@ export function Freunde({ api }: { api: NookApi }) {
     );
   const invite = async () => {
     try {
-      const link = inviteLink((await api.me()).invite);
+      // Jeder Druck macht einen neuen Link (14 Tage gültig), die früheren bleiben gültig
+      const link = inviteLink(await api.newInvite());
       if (navigator.share) await navigator.share({ title: "Nook", text: "Komm zu Nook, unseren Bücher-Regalen:", url: link });
       else {
         await navigator.clipboard.writeText(link);
@@ -68,12 +71,30 @@ export function Freunde({ api }: { api: NookApi }) {
         <button type="button" className="chip-btn" onClick={() => setOpen(null)}>
           <i className="bi bi-chevron-left" /> Freunde
         </button>
-        <div className="friend-name">{open.name}</div>
-        <div className="friend-big">{open.common}</div>
-        <div className="muted friend-cap">gemeinsam gelesen</div>
-        <div className="friend-grid">
-          {common?.map((b) => <Cover key={b.id} src={b.cover} title={b.title} />)}
+        <div className="friend-head">
+          <Avatar id={open.avatar} size="l" />
+          <div>
+            <div className="friend-name">{open.name}</div>
+            <div className="friend-big">{open.common}</div>
+            <div className="muted friend-cap">gemeinsam gelesen</div>
+          </div>
         </div>
+        {common && common.length > 0 && (
+          <div className="common-list">
+            <div className="common-head">
+              <span>Du</span>
+              <span>{open.name}</span>
+            </div>
+            {common.map((b) => (
+              <div key={b.id} className="row common-row">
+                <Cover src={b.cover} title={b.title} className="common-cover" />
+                <b>{b.title}</b>
+                <Hearts rating={b.mine} brain={b.sachbuch} />
+                <Hearts rating={b.theirs} brain={b.sachbuch} />
+              </div>
+            ))}
+          </div>
+        )}
         <button
           type="button"
           className="link-danger"
@@ -106,6 +127,7 @@ export function Freunde({ api }: { api: NookApi }) {
       {hit === "none" && <div className="empty">Niemand mit genau diesem Namen</div>}
       {hit && hit !== "none" && (
         <div className="friend-hit">
+          <Avatar id={hit.avatar} size="s" />
           <b>{hit.name}</b>
           {hit.state === "none" ? (
             <button type="button" className="btn primary" onClick={() => void act(api.sendRequest(hit.id), `Anfrage an ${hit.name} gesendet.`)}>
@@ -130,6 +152,7 @@ export function Freunde({ api }: { api: NookApi }) {
           </div>
           {data.incoming.map((r) => (
             <div key={r.id} className="row friend-row">
+              <Avatar id={r.avatar} size="s" />
               <b>{r.name}</b>
               <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(r.id), `Du bist jetzt mit ${r.name} befreundet.`)}>
                 Annehmen
@@ -150,6 +173,7 @@ export function Freunde({ api }: { api: NookApi }) {
       {data?.friends.length === 0 && <div className="empty">Noch keine Freunde. Lade jemanden ein oder such nach dem Benutzernamen.</div>}
       {data?.friends.map((f) => (
         <button key={f.id} type="button" className="row friend-row" onClick={() => openFriend(f)}>
+          <Avatar id={f.avatar} size="s" />
           <b>{f.name}</b>
           <span className="chip">{f.common} gemeinsam</span>
           <i className="bi bi-chevron-right muted" />
@@ -163,9 +187,6 @@ export function Freunde({ api }: { api: NookApi }) {
 
       <button type="button" className="btn invite-btn" onClick={() => void invite()}>
         <i className="bi bi-link-45deg" /> Einladungslink teilen
-      </button>
-      <button type="button" className="link-muted" onClick={() => api.newInvite().then(() => setMessage("Neuer Link erstellt, der alte gilt nicht mehr."), () => undefined)}>
-        Neuen Link erzeugen
       </button>
     </section>
   );

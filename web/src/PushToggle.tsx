@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import type { NookApi } from "./api";
 import { currentSubscription, pushState, pushStatusText, urlB64ToUint8Array, type PushState } from "./push";
 
-/** Menüeintrag: Mitteilungen auf diesem Gerät an oder aus. Beim Einschalten kommt gleich eine Testmitteilung. */
+/** Mitteilungen auf diesem Gerät an oder aus. Beim Einschalten kommt gleich eine Testmitteilung. */
 export function PushToggle({ api }: { api: NookApi }) {
   const [state, setState] = useState<PushState>("off");
   const [busy, setBusy] = useState(false);
@@ -35,10 +35,10 @@ export function PushToggle({ api }: { api: NookApi }) {
   }
 
   return (
-    <button type="button" className="side-link" onClick={toggle} disabled={busy} aria-pressed={state === "on"}>
+    <button type="button" className={`btn settings-btn push-btn${state === "on" ? " on" : ""}`} onClick={toggle} disabled={busy} aria-pressed={state === "on"}>
       <i className={`bi ${state === "on" ? "bi-bell-fill" : "bi-bell"}`} />
-      <span>Mitteilungen</span>
-      <span className="muted small">{pushStatusText(state)}</span>
+      <span>Auf diesem Gerät</span>
+      <small>{pushStatusText(state)}</small>
     </button>
   );
 }

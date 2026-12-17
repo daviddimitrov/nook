@@ -62,6 +62,31 @@ def test_suche_liefert_https_cover():
     }
 
 
+def test_suche_ohne_akzente_dedupliziert_und_meistbewertet_zuerst(monkeypatch):
+    asked = []
+
+    def google(**kw):
+        asked.append(kw["q"])
+        return [
+            {"id": "a", "volumeInfo": {"title": "Wenig", "ratingsCount": 1}},
+            {"id": "b", "volumeInfo": {"title": "Viel", "ratingsCount": 50}},
+        ]
+
+    monkeypatch.setattr(buecher, "google", google)
+    hits = buecher.search("Saša Stanišić")
+    assert asked == ["Saša Stanišić", "Sasa Stanisic"]
+    assert [h["title"] for h in hits] == ["Viel", "Wenig"]
+    assert "votes" not in hits[0]
+    assert buecher.fold("Čapek") == "Capek"
+
+
+def test_cover_entfernen_bleibt_leer(profile, monkeypatch):
+    buecher.add(USER, {"googleId": "c1", "title": "Mit Cover", "status": "merk", "cover": "https://x/c.jpg"})
+    assert buecher.update(USER, "c1", {"cover": None})["cover"] is None
+    monkeypatch.setattr(buecher, "lookup", lambda t, a: pytest.fail("kein automatisches Cover"))
+    assert buecher.list_books(USER)[0]["cover"] is None
+
+
 def test_merken_lesen_bewerten():
     b = buecher.add(
         USER,
@@ -424,20 +449,3 @@ def test_seiten_nachschlagen_und_aendern(monkeypatch):
     for bad in (0, "12", True, 10000):
         with pytest.raises(ValueError, match="pages"):
             buecher.update(USER, "a", {"pages": bad})
-
-
-def test_hoehenvergleich_einmal_je_hoehe(monkeypatch, profile):
-    asked = []
-    monkeypatch.setattr(buecher, "assistent", lambda p: asked.append(p) or {"vergleich": "ein Bowlingkegel"})
-    assert buecher.height_comparison(26) == "ein Bowlingkegel"
-    assert buecher.height_comparison(26) == "ein Bowlingkegel"
-    assert asked == [{"aktion": "hoehe", "cm": 26}]
-
-    def kaputt(p):
-        raise TimeoutError
-
-    monkeypatch.setattr(buecher, "assistent", kaputt)
-    assert buecher.height_comparison(27) is None
-    status, body = call("GET", "/api/books/height", query={"cm": "26"})
-    assert (status, body) == (200, {"vergleich": "ein Bowlingkegel"})
-    assert call("GET", "/api/books/height", query={"cm": "x"})[0] == 400
