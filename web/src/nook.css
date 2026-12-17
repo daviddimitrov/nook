@@ -1,0 +1,67 @@
+/* Nook: Ergänzungen zu neon.css (Bereichsfarbe Türkis über data-area="freizeit"), Pink nur fürs Teilen und die Blasen */
+:root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); }
+.nook .main { max-width: 640px; margin: 0 auto; }
+.topbar-title { font-weight: 900; font-style: italic; letter-spacing: .04em; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.icon-btn { position: relative; }
+.menu-dot { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pink); color: #fff; font: 700 11px/18px var(--font); box-shadow: 0 0 10px var(--pink); }
+.menu .count.mono:not(:empty) { background: var(--pink); color: #fff; border-radius: 10px; padding: 0 7px; box-shadow: 0 0 10px var(--pink); }
+.menu button.side-link { width: 100%; background: none; border: 0; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+
+/* Teilen */
+.btn.share-btn { background: var(--pink-gr); border: 0; color: #fff; box-shadow: 0 0 20px -4px var(--pink); width: 100%; }
+.btn.share-btn:disabled { opacity: .45; }
+.share-checks { display: flex; flex-direction: column; gap: 8px; width: 100%; }
+.share-check { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid var(--border); background: transparent; color: var(--text); font: inherit; font-size: 15px; text-align: left; }
+.share-check i { font-size: 20px; color: var(--faint); }
+.share-check.on { border-color: var(--pink); background: color-mix(in srgb, var(--pink) 12%, transparent); }
+.share-check.on i { color: var(--pink); }
+
+/* Blasen rechts unten, schweben leicht */
+@keyframes nook-float { 50% { transform: translateY(-6px); } }
+.bubbles { position: fixed; right: 14px; bottom: calc(env(safe-area-inset-bottom) + 24px); z-index: 40; display: flex; flex-direction: column; align-items: flex-end; gap: 10px; }
+.bubble { display: flex; align-items: center; gap: 8px; max-width: 230px; padding: 6px 14px 6px 6px; border-radius: 30px; border: 1.5px solid var(--pink); background: rgba(58, 14, 53, .93); color: var(--text); font: inherit; font-size: 12px; text-align: left; box-shadow: 0 0 22px -2px var(--pink); animation: nook-float 3s ease-in-out infinite; cursor: pointer; }
+.bubble:nth-child(2) { margin-right: 18px; animation-delay: -1s; }
+.bubble:nth-child(3) { margin-right: 6px; animation-delay: -2s; }
+.bubble b { display: block; font-size: 13px; }
+.bubble small { color: #FFC2E4; }
+.bubble .hearts i { color: #FF8CCB; font-size: 11px; filter: none; }
+.bubble-cover, .bubble-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--pink); }
+.bubble-cover img, .bubble-cover > * { width: 100%; height: 100%; object-fit: cover; }
+.bubble-more { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--pink); color: #fff; font: 800 14px var(--font); box-shadow: 0 0 20px var(--pink); }
+.rate-sheet.bubble-sheet { border-color: var(--pink) !important; box-shadow: 0 0 46px -6px var(--pink); }
+.bubble-who { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #FF8CCB; }
+@media (prefers-reduced-motion: reduce) { .bubble { animation: none; } }
+
+/* Freunde */
+.friends .quick { margin-bottom: 8px; }
+.friend-hit { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 14px; border-radius: 16px; background: color-mix(in srgb, var(--glow) 12%, transparent); }
+.friend-row { display: flex; align-items: center; gap: 10px; width: 100%; font: inherit; color: inherit; text-align: left; }
+.friend-row b { flex: 1; font-size: 16px; }
+.friend-row .btn { padding: 6px 12px; }
+.friend-out { margin: 6px 2px 0; }
+.invite-btn { width: 100%; margin-top: 22px; }
+.link-muted, .link-danger { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--glow); font: inherit; font-size: 13px; cursor: pointer; }
+.link-danger { color: #FF6B9A; }
+.friend-page { text-align: center; }
+.friend-page > .chip-btn { float: left; }
+.friend-name { clear: both; padding-top: 10px; font-size: 22px; font-weight: 800; }
+.friend-big { font-size: 64px; font-weight: 900; color: var(--glow); text-shadow: 0 0 22px var(--glow); line-height: 1.1; }
+.friend-cap { margin-bottom: 16px; }
+.friend-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
+.friend-grid > * { width: 100%; aspect-ratio: 2 / 3; border-radius: 9px; object-fit: cover; }
+
+/* Login */
+.login { max-width: 380px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 40px) 20px 40px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
+.login-logo { margin: 0 auto; border-radius: 24px; box-shadow: 0 0 40px -6px #7B6CF6; }
+.brand-title { text-align: center; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: .04em; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.login-form { display: flex; flex-direction: column; gap: 12px; }
+.login-form .field { display: flex; flex-direction: column; gap: 5px; }
+.login-form input { font: inherit; font-size: 16px; padding: 12px; color: var(--text); background: #10061f; border: 1px solid var(--border); }
+.center { text-align: center; }
+.error-text { color: #FF6B9A; }
+
+/* Rückblick: alle Stapel nebeneinander */
+.br-stacks { gap: 14px; }
+.br-stack-bar { width: clamp(26px, 12vw, 74px); }
+.br-stack b { font-size: 15px; }
+.br-stack span:last-child { font-size: 12px; }

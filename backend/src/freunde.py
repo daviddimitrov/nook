@@ -1,0 +1,286 @@
+"""Freunde, Einladungslinks und Teilen.
+
+Datenmodell (PK / SK):
+- USER#<sub> / PROFILE: name (Benutzername aus Cognito, fest)
+- NAME#<name> / NAME: sub (Suche nur nach exaktem Namen)
+- USER#<sub> / INVITE: code; INVITE#<code> / INVITE: by, name (Link mehrfach nutzbar, jederzeit neu)
+- USER#<sub> / REQ_IN#<other>, REQ_OUT#<other>: offene Anfragen
+- USER#<sub> / FRIEND#<other>: name, since (immer beide Seiten)
+- USER#<sub> / SHARE#<zeit>.<von>: geteiltes Buch an mich (Blase), läuft nach 14 Tagen ab (TTL expires)
+"""
+
+import os
+import re
+import secrets
+import time
+
+import buecher
+from db import query_all, table
+
+NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
+KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
+SHARE_DAYS = 14
+BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
+
+
+def user_key(sub, sk):
+    return {"PK": f"USER#{sub}", "SK": sk}
+
+
+def get(key):
+    return table.get_item(Key=key).get("Item")
+
+
+# ---------- Profil und Einladung ----------
+
+
+def ensure_profile(sub, name):
+    """Beim ersten Aufruf: Profil (Name wie gewählt, etwa MoonBoy) und Namens-Eintrag für die Suche (klein)."""
+    if get(user_key(sub, "PROFILE")) is None:
+        table.put_item(Item={**user_key(sub, "PROFILE"), "name": name})
+        table.put_item(Item={"PK": f"NAME#{name.lower()}", "SK": "NAME", "sub": sub})
+    return name
+
+
+def name_of(sub):
+    return (get(user_key(sub, "PROFILE")) or {}).get("name", "?")
+
+
+def invite_code(sub, renew=False):
+    """Eigener Einladungslink (Code). renew: alter Link gilt nicht mehr."""
+    item = get(user_key(sub, "INVITE"))
+    if item and not renew:
+        return item["code"]
+    if item:
+        table.delete_item(Key={"PK": f"INVITE#{item['code']}", "SK": "INVITE"})
+    code = secrets.token_urlsafe(9)
+    table.put_item(Item={"PK": f"INVITE#{code}", "SK": "INVITE", "by": sub, "name": name_of(sub)})
+    table.put_item(Item={**user_key(sub, "INVITE"), "code": code})
+    return code
+
+
+def invite_owner(code):
+    """Name der Person, deren Link das ist, sonst None. Der Startlink (NOOK_START_INVITE) gehört „Nook“:
+    damit legt sich das erste Konto an, bevor es Einladungen gibt."""
+    if not isinstance(code, str) or not re.fullmatch(r"[\w-]{6,40}", code):
+        return None
+    start = os.environ.get("NOOK_START_INVITE", "")
+    if len(start) >= 16 and secrets.compare_digest(code, start):
+        return "Nook"
+    item = get({"PK": f"INVITE#{code}", "SK": "INVITE"})
+    return item["name"] if item else None
+
+
+# ---------- Freunde ----------
+
+
+def is_friend(sub, other):
+    return get(user_key(sub, f"FRIEND#{other}")) is not None
+
+
+def find(sub, name):
+    """Person mit genau diesem Benutzernamen und wie wir verbunden sind, sonst None."""
+    item = get({"PK": f"NAME#{str(name).strip().lower()}", "SK": "NAME"})
+    if not item or item["sub"] == sub:
+        return None
+    other = item["sub"]
+    state = "none"
+    for prefix, s in (("FRIEND#", "friend"), ("REQ_OUT#", "out"), ("REQ_IN#", "in")):
+        if get(user_key(sub, f"{prefix}{other}")):
+            state = s
+    return {"id": other, "name": name_of(other), "state": state}
+
+
+def send_request(sub, other):
+    """Anfrage senden. Hat die andere Person mich schon gefragt, sind wir sofort verbunden."""
+    if other == sub or get(user_key(other, "PROFILE")) is None:
+        raise ValueError("Unbekannte Person")
+    if is_friend(sub, other):
+        return "friend"
+    if get(user_key(sub, f"REQ_IN#{other}")):
+        accept(sub, other)
+        return "friend"
+    now = buecher.now()
+    table.put_item(Item={**user_key(other, f"REQ_IN#{sub}"), "name": name_of(sub), "at": now})
+    table.put_item(Item={**user_key(sub, f"REQ_OUT#{other}"), "name": name_of(other), "at": now})
+    return "out"
+
+
+def drop_request(sub, other):
+    """Anfrage ablehnen oder zurückziehen, in beide Richtungen."""
+    for a, b in ((sub, other), (other, sub)):
+        table.delete_item(Key=user_key(a, f"REQ_IN#{b}"))
+        table.delete_item(Key=user_key(a, f"REQ_OUT#{b}"))
+
+
+def accept(sub, other):
+    if not get(user_key(sub, f"REQ_IN#{other}")):
+        raise ValueError("Keine Anfrage")
+    drop_request(sub, other)
+    since = buecher.today()
+    table.put_item(Item={**user_key(sub, f"FRIEND#{other}"), "name": name_of(other), "since": since})
+    table.put_item(Item={**user_key(other, f"FRIEND#{sub}"), "name": name_of(sub), "since": since})
+
+
+def remove(sub, other):
+    table.delete_item(Key=user_key(sub, f"FRIEND#{other}"))
+    table.delete_item(Key=user_key(other, f"FRIEND#{sub}"))
+
+
+def friend_ids(sub):
+    return [(i["SK"].removeprefix("FRIEND#"), i["name"]) for i in query_all(f"USER#{sub}", "FRIEND#")]
+
+
+# ---------- Gemeinsam gelesen ----------
+
+
+def surnames(author):
+    return {buecher.norm((n.strip().split() or [""])[-1]) for n in (author or "").split(",")} - {""}
+
+
+def same_book(a, b):
+    """Gleiches Buch: gleiche ID, sonst gleicher Titel ohne Untertitel und ein gemeinsamer Autoren-Nachname."""
+    if a["SK"] == b["SK"]:
+        return True
+    if buecher.norm(a["title"]) != buecher.norm(b["title"]):
+        return False
+    sa, sb = surnames(a.get("author")), surnames(b.get("author"))
+    return not sa or not sb or bool(sa & sb)
+
+
+def read(items):
+    """Gelesene Bücher mit Bewertung (0 = abgebrochen zählt wie in Quarto mit)."""
+    return [i for i in items if i.get("rating") is not None and buecher.lesungen(i)]
+
+
+def common(mine, theirs):
+    """Paare (meins, deins) der Bücher, die beide gelesen haben."""
+    return [(m, t) for m in read(mine) for t in read(theirs) if same_book(m, t)]
+
+
+def friends(sub):
+    """Freundesliste mit Zahl gemeinsam gelesener Bücher, dazu offene Anfragen."""
+    items = query_all(f"USER#{sub}")
+    mine = [i for i in items if i["SK"].startswith("BOOK#")]
+    out = []
+    for other, name in friend_ids(sub):
+        pairs = common(mine, buecher.books_of(other))
+        out.append({"id": other, "name": name, "common": len({m["SK"] for m, _ in pairs})})
+    reqs = lambda p: [  # noqa: E731
+        {"id": i["SK"].removeprefix(p), "name": i["name"]} for i in items if i["SK"].startswith(p)
+    ]
+    return {
+        "friends": sorted(out, key=lambda f: f["name"]),
+        "incoming": reqs("REQ_IN#"),
+        "outgoing": reqs("REQ_OUT#"),
+    }
+
+
+def common_books(sub, other):
+    """Cover der gemeinsam gelesenen Bücher (meine Ausgabe)."""
+    if not is_friend(sub, other):
+        return None
+    seen, out = set(), []
+    for m, _ in common(buecher.books_of(sub), buecher.books_of(other)):
+        if m["SK"] not in seen:
+            seen.add(m["SK"])
+            out.append({k: buecher.to_dto(m)[k] for k in ("id", "title", "author", "cover")})
+    return out
+
+
+def together(sub, year):
+    """Für den Rückblick: je Freund die gemeinsam gelesenen Bücher des Jahres mit Herzen beider, dazu Seitenzahlen
+    aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort weder Titel noch Cover."""
+
+    def in_year(items):
+        return [i for i in read(items) if any(r.get("year") == year for r in buecher.lesungen(i))]
+
+    mine = in_year(buecher.books_of(sub))
+    out = []
+    for other, name in friend_ids(sub):
+        books = []
+        for t in in_year(buecher.books_of(other)):
+            entry = {"rating": int(t["rating"]), "pages": int(t["pages"]) if t.get("pages") else None}
+            if any(same_book(m, t) for m in mine):
+                m = next(m for m in mine if same_book(m, t))
+                entry |= {"id": t["SK"].removeprefix("BOOK#"), "title": m["title"], "author": m.get("author") or ""}
+                entry |= {"cover": m.get("cover"), "sachbuch": bool(t.get("sachbuch"))}
+            else:
+                entry |= {"id": "", "title": "", "author": "", "cover": None, "sachbuch": False}
+            books.append(entry)
+        out.append({"name": name, "books": books})
+    return out
+
+
+# ---------- Teilen ----------
+
+
+def share(sub, book_id, kind, to):
+    """Buch an ausgewählte Freunde teilen: lese (Lese ich gerade), bewertet (mit Herzen), merk (Merkliste)."""
+    if kind not in KINDS or not isinstance(to, list) or not to or len(to) > 100:
+        raise ValueError("kind lese, bewertet oder merk, to: Liste von Freunden")
+    book = get(buecher.key(sub, book_id))
+    if book is None:
+        return None
+    if book["status"] != KINDS[kind] or (kind == "bewertet" and not book.get("rating")):
+        raise ValueError("Passt nicht zum Stand des Buchs")
+    targets = [t for t in dict.fromkeys(map(str, to)) if is_friend(sub, t)]
+    if len(targets) != len(set(map(str, to))):
+        raise ValueError("Nur an Freunde")
+    snapshot = {k: book[k] for k in BOOK_FIELDS if book.get(k)}
+    rating = int(book["rating"]) if kind == "bewertet" else None
+    for t in targets:
+        put_share(t, sub, kind, book_id, snapshot, rating, bool(book.get("sachbuch")))
+    return len(targets)
+
+
+def put_share(to, sub, kind, book_id, snapshot, rating=None, sachbuch=False):
+    stamp = f"{time.time_ns()}"
+    item = {
+        **user_key(to, f"SHARE#{stamp}.{sub}"),
+        "from": sub,
+        "name": name_of(sub),
+        "kind": kind,
+        "bookId": book_id,
+        "book": snapshot,
+        "rating": rating,
+        "sachbuch": sachbuch or None,
+        "at": buecher.now(),
+        "expires": int(time.time()) + SHARE_DAYS * 86400,
+    }
+    table.put_item(Item={k: v for k, v in item.items() if v is not None})
+
+
+def shares(sub):
+    """Meine Blasen, neueste zuerst. Abgelaufene filtert der Code, DynamoDB löscht sie später per TTL."""
+    now = int(time.time())
+    items = [i for i in query_all(f"USER#{sub}", "SHARE#") if int(i["expires"]) > now]
+    return [
+        {
+            "id": i["SK"].removeprefix("SHARE#"),
+            "from": i["from"],
+            "name": i["name"],
+            "kind": i["kind"],
+            "bookId": i["bookId"],
+            "book": i["book"],
+            "rating": int(i["rating"]) if i.get("rating") is not None else None,
+            "sachbuch": bool(i.get("sachbuch")),
+            "at": i["at"],
+        }
+        for i in reversed(items)
+    ]
+
+
+def dismiss(sub, share_id):
+    table.delete_item(Key=user_key(sub, f"SHARE#{share_id}"))
+
+
+def heart(sub, share_id):
+    """Herz zurück: der Teilende bekommt eine eigene Blase, meine verschwindet."""
+    item = get(user_key(sub, f"SHARE#{share_id}"))
+    if item is None or item["kind"] == "herz":
+        return False
+    if is_friend(sub, item["from"]):
+        put_share(item["from"], sub, "herz", item["bookId"], item["book"])
+    dismiss(sub, share_id)
+    return True

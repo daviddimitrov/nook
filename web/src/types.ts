@@ -1,0 +1,79 @@
+/** Bücher (`buecher.py`): rating 1 bis 3 Herzen, 0 = abgebrochen. */
+export interface BookHit {
+  googleId: string;
+  title: string;
+  author: string;
+  published?: string | null;
+  cover?: string | null;
+  genre?: string | null;
+}
+
+export interface Book {
+  id: string;
+  title: string;
+  author: string;
+  cover?: string | null;
+  published?: string | null;
+  status: "merk" | "lese" | "gelesen";
+  rating?: number | null;
+  year?: number | null;
+  started?: string | null;
+  finished?: string | null;
+  /** Nachtrag ohne Start/Ende: Lesedauer in Tagen */
+  days?: number | null;
+  /** Jahr der Erstausgabe (Open Library) */
+  firstYear?: number | null;
+  genre?: string | null;
+  /** Buch des Jahres, höchstens eins je Lesejahr */
+  crown?: boolean;
+  /** Sachbuch: Gehirne statt Herzen (DNB erkennt es, im Bewerten umschaltbar) */
+  sachbuch?: boolean;
+  /** Seitenzahl (DNB, sonst Google, sonst Open Library; im Buch-Menü änderbar) */
+  pages?: number | null;
+  /** Frühere Lesungen, älteste zuerst, ohne eigene Bewertung (eine je Buch); die aktuelle steht in den Feldern oben */
+  reads?: BookRead[];
+  /** Nur im Regal und Rückblick (readings): wievielte Lesung */
+  n?: number;
+}
+
+export interface BookRead {
+  year: number | null;
+  started?: string | null;
+  finished?: string | null;
+  days?: number | null;
+  crown?: boolean;
+}
+
+/** Freund mit Zahl gemeinsam gelesener Bücher */
+export interface Friend {
+  id: string;
+  name: string;
+  common: number;
+}
+
+export interface Friends {
+  friends: Friend[];
+  incoming: { id: string; name: string }[];
+  outgoing: { id: string; name: string }[];
+}
+
+export type ShareKind = "lese" | "bewertet" | "merk" | "herz";
+
+/** Geteiltes Buch an mich: schwebt als pinke Blase auf der Startseite */
+export interface Share {
+  id: string;
+  from: string;
+  name: string;
+  kind: ShareKind;
+  bookId: string;
+  book: { title: string; author?: string; cover?: string; published?: string; genre?: string };
+  rating: number | null;
+  sachbuch: boolean;
+  at: string;
+}
+
+/** Für den Rückblick: Bücher eines Freunds im Jahr. Nicht gemeinsam gelesene ohne Titel (nur Herzen und Seiten). */
+export interface Partner {
+  name: string;
+  books: { id: string; title: string; author: string; cover: string | null; rating: number; pages: number | null; sachbuch: boolean }[];
+}

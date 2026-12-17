@@ -1,0 +1,113 @@
+import { idToken, logout } from "./auth";
+import type { Book, BookHit, Friends, Partner, Share, ShareKind } from "./types";
+
+const TIMEOUT_MS = 30_000;
+
+export class OfflineError extends Error {
+  constructor() {
+    super("Keine Verbindung");
+  }
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    /** Meldung des Servers (`{"message": …}`), wenn es eine gab. Wird so angezeigt. */
+    readonly serverMessage: string | null = null,
+  ) {
+    super(message);
+  }
+}
+
+/** Text für die Oberfläche: die Meldung des Servers, sonst der Ersatz. */
+export function errorText(err: unknown, fallback: string): string {
+  return err instanceof ApiError && err.serverMessage ? err.serverMessage : fallback;
+}
+
+function serverMessage(text: string): string | null {
+  try {
+    const m = (JSON.parse(text) as { message?: unknown }).message;
+    return typeof m === "string" ? m : null;
+  } catch {
+    return null;
+  }
+}
+
+const id = (s: string) => encodeURIComponent(s);
+
+export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "sachbuch" | "pages" | "year" | "days">> & { again?: boolean };
+
+export class NookApi {
+  async request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
+    let token: string | null;
+    try {
+      token = await idToken({ force: !retry });
+    } catch {
+      throw new OfflineError();
+    }
+    if (!token) {
+      logout();
+      throw new ApiError(401, "Nicht angemeldet");
+    }
+    let res: Response;
+    try {
+      res = await fetch(`/api${path}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
+        body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
+      });
+    } catch {
+      throw new OfflineError();
+    }
+    // Einmal mit frischem Token versuchen, danach abmelden
+    if (res.status === 401 && retry) return this.request<T>(method, path, body, false);
+    if (res.status === 401) logout();
+    const text = await res.text();
+    if (!res.ok) throw new ApiError(res.status, `${method} ${path}: ${res.status}`, serverMessage(text));
+    return (text ? JSON.parse(text) : null) as T;
+  }
+
+  books = () => this.request<Book[]>("GET", "/books");
+  searchBooks = (q: string) => this.request<BookHit[]>("GET", `/books/search?q=${id(q)}`);
+  addBook = (hit: BookHit, status: "merk" | "lese") => this.request<Book>("POST", "/books", { ...hit, status });
+  updateBook = (bookId: string, patch: BookPatch) => this.request<Book>("PUT", `/books/${id(bookId)}`, patch);
+  deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
+  booksTogether = (year: number) => this.request<Partner[]>("GET", `/books/together?year=${year}`);
+  bookCover = async (url: string) => (await this.request<{ data: string }>("GET", `/books/cover?url=${id(url)}`)).data;
+  bookHeight = async (cm: number) => (await this.request<{ vergleich: string | null }>("GET", `/books/height?cm=${cm}`)).vergleich;
+
+  me = () => this.request<{ name: string; invite: string }>("GET", "/me");
+  newInvite = () => this.request<{ invite: string }>("POST", "/invite");
+  findUser = (name: string) => this.request<{ id: string; name: string; state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
+  friends = () => this.request<Friends>("GET", "/friends");
+  common = (friend: string) => this.request<Pick<Book, "id" | "title" | "author" | "cover">[]>("GET", `/friends/${id(friend)}/common`);
+  removeFriend = (friend: string) => this.request<null>("DELETE", `/friends/${id(friend)}`);
+  sendRequest = (to: string) => this.request<{ state: "out" | "friend" }>("POST", "/requests", { id: to });
+  acceptRequest = (from: string) => this.request<null>("POST", `/requests/${id(from)}/accept`);
+  dropRequest = (other: string) => this.request<null>("DELETE", `/requests/${id(other)}`);
+  shares = () => this.request<Share[]>("GET", "/shares");
+  share = (bookId: string, kind: Exclude<ShareKind, "herz">, to: string[]) => this.request<{ sent: number }>("POST", "/shares", { bookId, kind, to });
+  dismissShare = (shareId: string) => this.request<null>("DELETE", `/shares/${id(shareId)}`);
+  heartShare = (shareId: string) => this.request<null>("POST", `/shares/${id(shareId)}/heart`);
+}
+
+/** Letzter Stand im localStorage, damit die App sofort etwas zeigt. */
+export const cache = {
+  get<T>(key: string): T | null {
+    try {
+      const raw = window.localStorage.getItem(`nook.${key}`);
+      return raw ? (JSON.parse(raw) as T) : null;
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: unknown): void {
+    try {
+      window.localStorage.setItem(`nook.${key}`, JSON.stringify(value));
+    } catch {
+      /* voll oder gesperrt: dann eben ohne */
+    }
+  },
+};
