@@ -179,9 +179,10 @@ describe("Stapel im Vergleich", () => {
 
 describe("Höhenvergleich, Jahre, Wischen", () => {
   it("nimmt das Beispiel mit der ähnlichsten Höhe", () => {
-    expect(heightExample(3)).toBe("eine Kaffeetasse");
-    expect(heightExample(182)).toBe("ein Kühlschrank");
-    expect(heightExample(430)).toBe("ein Doppeldeckerbus");
+    expect(heightExample(2)).toBe("eine Kirschtomate");
+    expect(heightExample(26)).toBe("eine Gurke");
+    expect(heightExample(145)).toBe("eine Kuh");
+    expect(heightExample(560)).toBe("eine Giraffe");
     expect(heightExample(5000)).toBe("ein Einfamilienhaus");
   });
 
