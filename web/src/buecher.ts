@@ -10,9 +10,14 @@ export const SHELVES: { name: string; rating: number }[] = [
   { name: "Abgebrochen", rating: 0 },
 ];
 
+/** Nachname zum Sortieren: letztes Wort des ersten Autors („Sarah Kuttner“, „A. B & C. D“ → erster). */
+export const authorKey = (author: string) => (author.split(/,| & | und /)[0].trim().split(/\s+/).pop() ?? "").toLowerCase();
+
+const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
+
 /** Gelesenes je Herzen-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
-export function shelves(books: Book[]): { name: string; rating: number; books: Book[] }[] {
-  const read = books.filter((b) => b.status === "gelesen").sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
+export function shelves(books: Book[], byAuthor = false): { name: string; rating: number; books: Book[] }[] {
+  const read = books.filter((b) => b.status === "gelesen").sort(byAuthor ? authorThenYear : (a, b) => (b.year ?? 0) - (a.year ?? 0));
   return SHELVES.map((s) => ({ ...s, books: read.filter((b) => b.rating === s.rating) })).filter((s) => s.books.length);
 }
 

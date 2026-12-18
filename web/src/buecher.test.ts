@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { heightExample, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, heightExample, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import type { Book } from "./types";
 
 const book = (id: string, rating: number | null, year = 2025, status: Book["status"] = "gelesen"): Book => ({ id, title: id, author: "", status, rating, year });
@@ -199,5 +199,17 @@ describe("Höhenvergleich, Jahre, Wischen", () => {
     expect(swipeDir(100, 10)).toBe(-1);
     expect(swipeDir(-30, 0)).toBeNull();
     expect(swipeDir(-100, 90)).toBeNull();
+  });
+});
+
+describe("Alle Jahre sortiert nach Autor", () => {
+  const mk = (id: string, author: string, year: number): Book => ({ id, title: id, author, status: "gelesen", rating: 2, year }) as Book;
+  it("authorKey nimmt den Nachnamen des ersten Autors", () => {
+    expect(authorKey("Sarah Kuttner")).toBe("kuttner");
+    expect(authorKey("Eva Lohmann & Max Frisch")).toBe("lohmann");
+  });
+  it("sortiert nach Autor, dann Jahr", () => {
+    const list = shelves([mk("a", "Zoe Zed", 2020), mk("b", "Anna Abel", 2024), mk("c", "Anna Abel", 2019)], true);
+    expect(list[0].books.map((b) => b.id)).toEqual(["c", "b", "a"]);
   });
 });
