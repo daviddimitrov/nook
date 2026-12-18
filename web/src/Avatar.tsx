@@ -16,11 +16,26 @@ export const AVATARS: { id: string; name: string; shape: ReactNode }[] = [
   { id: "drache", name: "Drache", shape: <><path d="M3 17c3 3 8 3 11 0 2.5-2.5 2-6-1-7 1-3 4-4.5 7-3-1 2-1 3.5 0 4.5 1.5 1.5 1 4-1 5.5" /><path d="M13 10l-3-2 .5 3.5" /><path d="M17.5 8.5h.01" /></> },
 ];
 
+/** Neonfarben; Türkis ist der Standard und steht ohne Suffix im Backend ("hase.pink"). */
+export const COLORS = [
+  { id: "", name: "Türkis", hex: "#6BF5E0" },
+  { id: "pink", name: "Pink", hex: "#FF6FC0" },
+  { id: "lila", name: "Lila", hex: "#A08CFF" },
+  { id: "gold", name: "Gold", hex: "#FFC24D" },
+  { id: "blau", name: "Blau", hex: "#4DA6FF" },
+];
+
+export const splitAvatar = (value?: string | null) => {
+  const [base, color = ""] = (value ?? "").split(".");
+  return { base, color };
+};
+
 /** Bild einer Person; ohne gültige Id ein Standardbild. */
 export function Avatar({ id, size = "m", selected = false }: { id?: string | null; size?: "s" | "m" | "l"; selected?: boolean }) {
-  const a = AVATARS.find((x) => x.id === id) ?? AVATARS[8];
+  const { base, color } = splitAvatar(id);
+  const a = AVATARS.find((x) => x.id === base) ?? AVATARS[8];
   return (
-    <span className={`avatar ${size}${selected ? " sel" : ""}`} role="img" aria-label={a.name}>
+    <span className={`avatar ${size}${selected ? " sel" : ""}${color ? ` c-${color}` : ""}`} role="img" aria-label={a.name}>
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         {a.shape}
       </svg>
@@ -28,16 +43,25 @@ export function Avatar({ id, size = "m", selected = false }: { id?: string | nul
   );
 }
 
-/** Auswahl aus allen zwölf Bildern. */
+/** Auswahl aus allen zwölf Bildern plus fünf Neonfarben. */
 export function AvatarPicker({ value, onPick }: { value: string | null; onPick: (id: string) => void }) {
+  const { base, color } = splitAvatar(value);
+  const join = (b: string, c: string) => (c ? `${b}.${c}` : b);
   return (
-    <div className="avatar-grid" role="radiogroup" aria-label="Profilbild">
-      {AVATARS.map((a) => (
-        <button key={a.id} type="button" role="radio" aria-checked={value === a.id} aria-label={a.name} className="avatar-pick" onClick={() => onPick(a.id)}>
-          <Avatar id={a.id} size="l" selected={value === a.id} />
-          <small>{a.name}</small>
-        </button>
-      ))}
-    </div>
+    <>
+      <div className="avatar-colors" role="radiogroup" aria-label="Neonfarbe">
+        {COLORS.map((c) => (
+          <button key={c.id} type="button" role="radio" aria-checked={color === c.id} aria-label={c.name} className="avatar-color" style={{ background: c.hex, color: c.hex }} onClick={() => onPick(join(base || AVATARS[0].id, c.id))} />
+        ))}
+      </div>
+      <div className="avatar-grid" role="radiogroup" aria-label="Profilbild">
+        {AVATARS.map((a) => (
+          <button key={a.id} type="button" role="radio" aria-checked={base === a.id} aria-label={a.name} className="avatar-pick" onClick={() => onPick(join(a.id, color))}>
+            <Avatar id={join(a.id, color)} size="l" selected={base === a.id} />
+            <small>{a.name}</small>
+          </button>
+        ))}
+      </div>
+    </>
   );
 }

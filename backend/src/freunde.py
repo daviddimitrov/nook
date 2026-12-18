@@ -21,6 +21,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
 KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
 SHARE_DAYS = 14
 INVITE_DAYS = 14
+COLORS = ("pink", "lila", "gold", "blau")  # ohne Farbe = Türkis
 AVATARS = ("hut", "hexe", "tee", "hase", "rose", "fuchs", "feder", "schluessel", "mond", "lupe", "burg", "drache")
 BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
 
@@ -48,16 +49,22 @@ def name_of(sub):
     return (get(user_key(sub, "PROFILE")) or {}).get("name", "?")
 
 
+def valid_avatar(value):
+    """Profilbild-Id, optional mit Neonfarbe: "hase" oder "hase.pink"."""
+    base, _, color = str(value).partition(".")
+    return base in AVATARS and (color == "" or color in COLORS)
+
+
 def avatar_of(sub):
     """Gewähltes Profilbild, sonst eins aus dem Namen, damit jede Person von Anfang an eins hat."""
     profile = get(user_key(sub, "PROFILE")) or {}
-    if profile.get("avatar") in AVATARS:
+    if valid_avatar(profile.get("avatar")):
         return profile["avatar"]
     return AVATARS[sum(map(ord, profile.get("name", "?"))) % len(AVATARS)]
 
 
 def set_avatar(sub, avatar):
-    if avatar not in AVATARS:
+    if not valid_avatar(avatar):
         raise ValueError("Unbekanntes Profilbild")
     table.update_item(
         Key=user_key(sub, "PROFILE"), UpdateExpression="SET avatar = :a", ExpressionAttributeValues={":a": avatar}
