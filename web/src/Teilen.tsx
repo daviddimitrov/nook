@@ -25,7 +25,7 @@ export function ShareSheet({ api, book, onClose, onSent }: { api: NookApi; book:
       (e: unknown) => setError(errorText(e, "Teilen hat nicht geklappt.")),
     );
   return (
-    <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div className="rate-backdrop share-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="rate-sheet share-sheet" role="dialog" aria-label={`${book.title} teilen`}>
         <button type="button" className="rate-x" aria-label="Schließen" onClick={onClose}>
           <i className="bi bi-x-lg" />
