@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { Brain, BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
@@ -292,16 +292,23 @@ export function Buecher({ api }: { api: NookApi }) {
           </div>
         )}
       </div>
-      {/* Jahresrückblick sitzt ganz oben rechts in der Kopfzeile */}
-      {shown &&
-        shown.year < new Date().getFullYear() &&
-        slot &&
-        createPortal(
-          <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
-            <i className="bi bi-stars" /> Jahresrückblick
-          </button>,
-          slot,
-        )}
+      {/* Jahresrückblick bzw. Lebenswerk sitzt ganz oben rechts in der Kopfzeile */}
+      {slot &&
+        (shown && shown.year < new Date().getFullYear()
+          ? createPortal(
+              <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
+                <i className="bi bi-stars" /> Jahresrückblick
+              </button>,
+              slot,
+            )
+          : alle && years.length > 0
+            ? createPortal(
+                <button type="button" className="chip-btn br-chip" onClick={() => setStory(lifetime(allReads))}>
+                  <i className="bi bi-stars" /> Lebenswerk
+                </button>,
+                slot,
+              )
+            : null)}
     </div>
   );
 
@@ -339,7 +346,7 @@ export function Buecher({ api }: { api: NookApi }) {
             ))}
           {[false, true].map((sach) => {
             // Romane oben, Sachbücher als eigener Block darunter
-            const list = shelves(alle ? (items ?? []).filter((b) => !!b.sachbuch === sach) : allReads.filter((b) => b.year === shown?.year && !!b.sachbuch === sach), alle).filter((x) => x.rating > 0);
+            const list = shelves(alle ? (items ?? []).filter((b) => !!b.sachbuch === sach) : allReads.filter((b) => b.year === shown?.year && !!b.sachbuch === sach), alle);
             return (
               <div key={String(sach)}>
                 {sach && list.length > 0 && (

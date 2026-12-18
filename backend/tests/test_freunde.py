@@ -160,6 +160,7 @@ def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
     assert hidden == {"rating": 1, "pages": 100, "id": "", "title": "", "author": "", "cover": None, "sachbuch": False}
     assert next(p for p in body if p["name"] == "lena")["books"] == []  # Freunde ohne Bücher bleiben drin
     assert david("GET", "/api/books/together", query={"year": "x"})[0] == 400
+    assert david("GET", "/api/books/together", query={"year": "alle"})[0] == 200
 
 
 def test_teilen_nur_an_freunde_mit_herz_zurueck(people):

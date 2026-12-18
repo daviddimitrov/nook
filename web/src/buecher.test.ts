@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, heightExample, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import type { Book } from "./types";
 
 const book = (id: string, rating: number | null, year = 2025, status: Book["status"] = "gelesen"): Book => ({ id, title: id, author: "", status, rating, year });
@@ -183,7 +183,8 @@ describe("Höhenvergleich, Jahre, Wischen", () => {
     expect(heightExample(26)).toBe("eine Gurke");
     expect(heightExample(145)).toBe("eine Kuh");
     expect(heightExample(560)).toBe("eine Giraffe");
-    expect(heightExample(5000)).toBe("ein Einfamilienhaus");
+    expect(heightExample(5000)).toBe("ein Kirchturm");
+    expect(heightExample(50000)).toBe("die Freiheitsstatue");
   });
 
   it("findet das Nachbarjahr", () => {
@@ -212,5 +213,12 @@ describe("Alle Jahre sortiert nach Autor", () => {
   it("sortiert nach Autor, dann Jahr", () => {
     const list = shelves([mk("a", "Zoe Zed", 2020), mk("b", "Anna Abel", 2024), mk("c", "Anna Abel", 2019)], true);
     expect(list[0].books.map((b) => b.id)).toEqual(["c", "b", "a"]);
+  });
+});
+
+describe("Lebenswerk", () => {
+  it("fasst alle Jahre zusammen", () => {
+    const l = lifetime([book("a", 3, 2020), book("b", 0, 2021), book("c", 2, 2022), book("d", null, 2022, "merk")]);
+    expect([l.year, l.read, l.aborted, l.highlights.length, l.books.length]).toEqual([0, 2, 1, 1, 3]);
   });
 });

@@ -475,6 +475,7 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
 
 /** Letzte Seite: Fächer der Lieblinge und die Zahlen als Bild zum Teilen. Cover als data-URL, sonst bleibt das Bild leer. */
 function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string | null }) {
+  const life = y.year === 0;
   // Buch des Jahres (sonst das beste) in die Mitte, die nächsten abwechselnd links und rechts daneben
   const king = y.books.find((b) => b.id === crowned) ?? yearKing(y.books);
   const best = king ? [king, ...shareFan(y.books.filter((b) => b !== king)).slice(0, 4)] : shareFan(y.books);
@@ -491,8 +492,8 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
   return (
     <>
       <div ref={ref} className="br-share">
-        <div className="br-s-eyebrow">Mein Lesejahr</div>
-        <div className="br-share-year">{y.year}</div>
+        <div className="br-s-eyebrow">{life ? "Meine Bücher" : "Mein Lesejahr"}</div>
+        <div className="br-share-year">{life ? "Lebenswerk" : y.year}</div>
         <div className="br-share-fan">
           {fan.map((b, i) => (
             <span key={b.id} className={`br-share-book${b === king ? " king" : ""}`} style={{ transform: `rotate(${(i - (fan.length - 1) / 2) * 9}deg)`, zIndex: Math.round(10 - 2 * Math.abs(i - (fan.length - 1) / 2)) }}>
@@ -503,7 +504,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
         </div>
         {king && (
           <div className="br-share-king">
-            Buch des Jahres: <b>{king.title}</b>
+            {life ? "Lieblingsbuch" : "Buch des Jahres"}: <b>{king.title}</b>
           </div>
         )}
         <div className="br-share-stats">
@@ -514,43 +515,45 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
         <div className="br-share-brand">NOOK</div>
       </div>
       <span onClick={(e) => e.stopPropagation()}>
-        <ShareImageButton target={ref} filename={`lesejahr-${y.year}.png`} version={Object.keys(data).join()} />
+        <ShareImageButton target={ref} filename={life ? "lebenswerk.png" : `lesejahr-${y.year}.png`} version={Object.keys(data).join()} />
       </span>
     </>
   );
 }
 
 export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; y: BookYear; onCrown: (b: Book) => void; onClose: () => void }) {
+  // Lebenswerk (year 0): abgespeckt, nur Mengen, Bewertungen, Freunde und Teilen
+  const life = y.year === 0;
   const x = extremes(y.books);
   const pages = pageStats(y.books);
   const cm = pages ? stackCm(pages.total, pages.books.length) : 0;
   const compare = cm ? heightExample(cm) : null;
-  const t = timeline(y.books, y.year);
+  const t = life ? null : timeline(y.books, y.year);
   const month = bestMonth(y.books);
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
   const time = timeTravel(y.books);
-  const choices = crownChoices(y.books);
+  const choices = life ? [] : crownChoices(y.books);
   const again = y.books.filter((b) => (b.n ?? 1) > 1);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
   const [partners, setPartners] = useState<Partner[]>([]);
   useEffect(() => {
-    api.booksTogether(y.year).then(setPartners, () => undefined);
-  }, [api, y.year]);
+    api.booksTogether(life ? "alle" : y.year).then(setPartners, () => undefined);
+  }, [api, y.year, life]);
   return (
     <Rueckblick
-      label={`Jahresrückblick ${y.year}`}
+      label={life ? "Lebenswerk" : `Jahresrückblick ${y.year}`}
       intro={
         <>
-          <div className="br-s-eyebrow">Dein Lesejahr {y.year}</div>
+          <div className="br-s-eyebrow">{life ? "Dein Lebenswerk" : `Dein Lesejahr ${y.year}`}</div>
           <div className="br-s-num">
             <Count to={y.read} />
           </div>
-          <div className="br-s-label">{y.read === 1 ? "Buch gelesen" : "Bücher gelesen"}</div>
+          <div className="br-s-label">{life ? "Bücher gesamt" : y.read === 1 ? "Buch gelesen" : "Bücher gelesen"}</div>
         </>
       }
       // Spannungsbogen: Mengen, wie das Jahr lief, Geschmack, dann die Bewertungen bis zu den Highlights, ihr zwei, Buch des Jahres
-      lead={[
+      lead={life ? (pages ? pageSlides(pages, cm, compare).slice(0, 2) : []) : [
         ...(pages ? pageSlides(pages, cm, compare) : []),
         ...(t ? [<Timeline key="t" t={t} />] : []),
         ...(month ? [<Feature key="m" eyebrow="Stärkster Lesemonat" value={month.month} label={`${month.books.length} Bücher fertig gelesen`} books={month.books} />] : []),

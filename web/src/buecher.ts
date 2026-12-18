@@ -108,9 +108,19 @@ export const HEIGHT_EXAMPLES: [number, string][] = [
   [90, "ein Schwein"],
   [140, "eine Kuh"],
   [165, "ein Pferd"],
+  [180, "ein Lama"],
+  [205, "eine Tür"],
+  [250, "ein aufgerichteter Braunbär"],
   [300, "ein Elefant"],
+  [305, "ein Basketballkorb"],
+  [400, "ein Apfelbaum"],
+  [440, "ein Doppeldeckerbus"],
   [550, "eine Giraffe"],
+  [600, "eine Straßenlaterne"],
   [800, "ein Einfamilienhaus"],
+  [2500, "eine Eiche"],
+  [4500, "ein Kirchturm"],
+  [9300, "die Freiheitsstatue"],
 ];
 
 /** Das Beispiel mit der ähnlichsten Höhe (im Verhältnis, nicht im Abstand). */
@@ -153,6 +163,18 @@ export function yearReview(books: Book[]): BookYear[] {
       books: inYear,
     };
   });
+}
+
+/** Lebenswerk: alle Lesungen aller Jahre wie ein einziges Jahr (year 0). */
+export function lifetime(books: Book[]): BookYear {
+  const done = books.filter((b) => b.status === "gelesen" && b.rating != null);
+  return {
+    year: 0,
+    read: done.filter((b) => (b.rating ?? 0) > 0).length,
+    aborted: done.filter((b) => b.rating === 0).length,
+    highlights: done.filter((b) => b.rating === 3),
+    books: done,
+  };
 }
 
 /** Im Januar das Vorjahr, sonst null: dann zeigt die Startseite den Rückblick. */

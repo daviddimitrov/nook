@@ -214,10 +214,13 @@ def common_books(sub, other):
 
 
 def together(sub, year):
-    """Für den Rückblick: je Freund die gemeinsam gelesenen Bücher des Jahres mit Herzen beider, dazu Seitenzahlen
-    aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort weder Titel noch Cover."""
+    """Für den Rückblick: je Freund die gemeinsam gelesenen Bücher des Jahres (year None = Lebenswerk, alle Jahre)
+    mit Herzen beider, dazu Seitenzahlen aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort
+    weder Titel noch Cover."""
 
     def in_year(items):
+        if year is None:
+            return read(items)
         return [i for i in read(items) if any(r.get("year") == year for r in buecher.lesungen(i))]
 
     mine = in_year(buecher.books_of(sub))
