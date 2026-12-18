@@ -243,6 +243,11 @@ export function Buecher({ api }: { api: NookApi }) {
   // Beim Nachtrag oben (Cover zuerst wählen), sonst ganz unten
   const coverPick = rate && covers && (
       <div className="cover-pick">
+        {rate.cover && (
+          <button type="button" className="cover-remove" onClick={() => change(rate, { cover: null }, late !== null)}>
+            Cover entfernen
+          </button>
+        )}
         {covers === "loading" && <div className="empty">Cover werden gesucht …</div>}
         {covers === "error" && <div className="empty">Suche nicht erreichbar</div>}
         {Array.isArray(covers) && covers.length === 0 && <div className="empty">Keine Cover gefunden</div>}
@@ -634,11 +639,6 @@ export function Buecher({ api }: { api: NookApi }) {
               {!covers && (
                 <button type="button" onClick={() => findCovers(rate)}>
                   Cover ändern
-                </button>
-              )}
-              {rate.cover && (
-                <button type="button" onClick={() => change(rate, { cover: null }, true)}>
-                  Cover entfernen
                 </button>
               )}
               <button type="button" className="danger" onClick={() => remove(rate)}>
