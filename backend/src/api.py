@@ -55,9 +55,9 @@ def books_cover(me, p, q, body):
 
 def books_together(me, p, q, body):
     year = str(q.get("year") or "")
-    if not year.isdigit():
-        return 400, {"message": "year nötig"}
-    return 200, freunde.together(me["sub"], int(year))
+    if year != "alle" and not year.isdigit():
+        return 400, {"message": "year nötig (Jahr oder alle)"}
+    return 200, freunde.together(me["sub"], None if year == "alle" else int(year))
 
 
 def books_add(me, p, q, body):
