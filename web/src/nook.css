@@ -148,3 +148,7 @@
 .year-shade { position: fixed; inset: 0; z-index: -1; border: 0; padding: 0; background: rgba(10,4,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
 
 .cover-pick .cover-remove { grid-column: 1 / -1; padding: 8px; color: var(--danger); background: none; border: 1px dashed currentColor; border-radius: 10px; font: inherit; font-size: 13px; }
+
+/* Jahresrückblick-Knopf in der Kopfzeile, X des Rückblicks über den Slide-Linien */
+#topbar-slot .br-chip { margin: 0; }
+.br-wrap .br-x { top: -52px; right: 0; }
