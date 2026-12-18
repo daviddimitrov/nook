@@ -73,7 +73,7 @@
 .rate-dates { width: 100%; text-align: left; display: grid; gap: 10px; }
 .rate-dates .field { margin-bottom: 0; }
 /* Lese ich gerade: Karussell, mehrere Bücher nebeneinander zum Wischen */
-.read-carousel { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px 10px; padding: 8px calc(50% - 70px) 16px; }
+.read-carousel { display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; margin: 0 -16px 10px; padding: 8px calc(50% - 54px) 16px; }
 .read-slide { flex: 0 0 140px; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
 .read-cover { padding: 0; margin-bottom: 8px; }
 .read-cover .book-cover { width: 120px; height: 180px; border-radius: 14px; border: 2px solid var(--glow); box-shadow: 0 0 34px -4px var(--glow), 0 20px 40px -16px #000; }
