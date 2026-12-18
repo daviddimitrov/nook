@@ -398,7 +398,7 @@ function pageSlides(p: NonNullable<ReturnType<typeof pageStats>>, cm: number, co
   ];
 }
 
-/** Alle Stapel nebeneinander (du und deine Freunde), Höhe im Verhältnis. Der höchste leuchtet, wenn er fertig gewachsen ist. */
+/** Alle Stapel nebeneinander (du und deine Freunde), Höhe im Verhältnis. Der höchste leuchtet und die Zahlen erscheinen erst, wenn alle fertig gewachsen sind. */
 function Stacks({ stacks }: { stacks: [string, number][] }) {
   const max = Math.max(...stacks.map(([, cm]) => cm));
   const [grown, setGrown] = useState(reducedMotion);
@@ -411,7 +411,7 @@ function Stacks({ stacks }: { stacks: [string, number][] }) {
           .map(([who, cm]) => {
             const h = Math.max(4, Math.round((240 * cm) / max));
             return (
-              <div key={who} className={`br-stack${grown && cm === max ? " win" : ""}${who === "Du" ? " me" : ""}`}>
+              <div key={who} className={`br-stack${grown ? " fin" : ""}${grown && cm === max ? " win" : ""}${who === "Du" ? " me" : ""}`}>
                 <b>{heightText(cm)}</b>
                 {/* Dauer proportional zur Höhe (100 px/s): alle wachsen gleich schnell */}
                 <span className="br-stack-bar" style={{ height: `${h}px`, animationDuration: `${h / 100}s` }} onAnimationEnd={() => cm === max && setGrown(true)} />
