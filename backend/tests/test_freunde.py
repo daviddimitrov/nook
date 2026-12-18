@@ -53,6 +53,9 @@ def test_profilbild_waehlen_und_standard(profile):
     assert start in freunde.AVATARS
     assert call("PUT", "/api/me", {"avatar": "drache"})[0] == 204
     assert call("GET", "/api/me")[1]["avatar"] == "drache"
+    assert call("PUT", "/api/me", {"avatar": "drache.gold"})[0] == 204
+    assert call("GET", "/api/me")[1]["avatar"] == "drache.gold"
+    assert call("PUT", "/api/me", {"avatar": "drache.grün"})[0] == 400
     assert call("PUT", "/api/me", {"avatar": "nix"})[0] == 400
 
 
