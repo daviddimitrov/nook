@@ -42,6 +42,7 @@ export function App({ api }: { api: NookApi }) {
               {requests > 0 && !menu && <span className="menu-dot">{requests}</span>}
             </button>
             <div className="topbar-title">NOOK</div>
+            <div id="topbar-slot" />
           </header>
           {menu && (
             <>

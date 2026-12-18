@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
@@ -264,6 +265,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const januar = years.find((y) => y.year === reviewYear());
   const yearList = years.map((y) => y.year);
   const alle = year === "alle";
+  const slot = document.getElementById("topbar-slot");
   const yearSwitch = (
     <div className={`year-switch${menu ? " open" : ""}`}>
       {menu && <button type="button" className="year-shade" aria-label="Menü schließen" onClick={() => setMenu(false)} />}
@@ -290,11 +292,16 @@ export function Buecher({ api }: { api: NookApi }) {
           </div>
         )}
       </div>
-      {shown && shown.year < new Date().getFullYear() && (
-        <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
-          <i className="bi bi-stars" /> Jahresrückblick
-        </button>
-      )}
+      {/* Jahresrückblick sitzt ganz oben rechts in der Kopfzeile */}
+      {shown &&
+        shown.year < new Date().getFullYear() &&
+        slot &&
+        createPortal(
+          <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
+            <i className="bi bi-stars" /> Jahresrückblick
+          </button>,
+          slot,
+        )}
     </div>
   );
 
