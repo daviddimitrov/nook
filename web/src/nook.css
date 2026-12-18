@@ -126,3 +126,11 @@
 .year-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 20; min-width: 220px; padding: 6px; border-radius: 16px; background: var(--card); border: 1.5px solid var(--glow); box-shadow: 0 12px 30px -8px var(--glow); display: flex; flex-direction: column; }
 .year-menu button { display: flex; justify-content: space-between; gap: 16px; padding: 11px 12px; border: 0; border-radius: 10px; background: none; color: var(--text); font: inherit; }
 .year-menu button.on { background: rgba(255,255,255,.08); }
+
+/* Teilen liegt über dem Buch-Menü, Titel läuft nicht unter das X */
+.share-backdrop { z-index: 70; }
+.share-sheet .rate-title { padding: 0 44px; }
+/* Jahres-Select immer oben rechts, Jahresrückblick links */
+.year-switch { justify-content: flex-end; }
+.year-switch .br-chip { order: -1; margin-right: auto; }
+.year-menu { left: auto; right: 0; }
