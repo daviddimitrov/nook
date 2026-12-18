@@ -146,3 +146,5 @@
 .year-drop .year-menu { top: calc(100% + 6px); left: auto; right: 0; }
 .year-switch.open { z-index: 51; }
 .year-shade { position: fixed; inset: 0; z-index: -1; border: 0; padding: 0; background: rgba(10,4,20,.55); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+
+.cover-pick .cover-remove { grid-column: 1 / -1; padding: 8px; color: var(--danger); background: none; border: 1px dashed currentColor; border-radius: 10px; font: inherit; font-size: 13px; }
