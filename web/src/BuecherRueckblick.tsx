@@ -510,7 +510,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
           <div><b>{y.highlights.length}</b>Lieblinge</div>
           {pages && <div><b>{fmt(pages.total)}</b>Seiten</div>}
         </div>
-        <div className="br-share-brand">NOOK</div>
+        <div className="br-share-brand">PURL</div>
       </div>
       <span onClick={(e) => e.stopPropagation()}>
         <ShareImageButton target={ref} filename={life ? "lebenswerk.png" : `lesejahr-${y.year}.png`} version={Object.keys(data).join()} />

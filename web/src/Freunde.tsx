@@ -52,7 +52,7 @@ export function Freunde({ api }: { api: NookApi }) {
     try {
       // Jeder Druck macht einen neuen Link (14 Tage gültig), die früheren bleiben gültig
       const link = inviteLink(await api.newInvite());
-      if (navigator.share) await navigator.share({ title: "Nook", text: "Komm zu Nook, unseren Bücher-Regalen:", url: link });
+      if (navigator.share) await navigator.share({ title: "Purl", text: "Komm zu Purl und teile, was du liest:", url: link });
       else {
         await navigator.clipboard.writeText(link);
         setMessage("Einladungslink kopiert.");

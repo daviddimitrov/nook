@@ -161,7 +161,7 @@ def openlibrary_docs(title, author, field):
     query = urllib.parse.urlencode(
         {"title": main, "author": author, "limit": 10, "fields": f"title,author_name,{field}"}
     )
-    request = urllib.request.Request(f"{OPENLIBRARY}?{query}", headers={"User-Agent": "Nook (privat)"})  # noqa: S310
+    request = urllib.request.Request(f"{OPENLIBRARY}?{query}", headers={"User-Agent": "Purl (privat)"})  # noqa: S310
     with urllib.request.urlopen(request, timeout=6) as response:  # noqa: S310 - feste https-URL
         docs = json.loads(response.read()).get("docs") or []
     hit = lambda d: {"title": d.get("title") or "", "author": ", ".join(d.get("author_name") or [])}  # noqa: E731

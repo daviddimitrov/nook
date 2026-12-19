@@ -76,7 +76,7 @@ def test_registrieren_nur_mit_link_und_gueltigem_namen(profile):
 
 def test_startlink_fuer_das_erste_konto(monkeypatch):
     monkeypatch.setenv("NOOK_START_INVITE", "s" * 20)
-    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Nook"})
+    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Purl"})
     monkeypatch.setenv("NOOK_START_INVITE", "kurz")  # zu kurze Startcodes gelten nie
     assert call("GET", "/api/invite/kurz12", sub=None)[0] == 404
 

@@ -41,7 +41,7 @@ export function App({ api }: { api: NookApi }) {
       <main className="main">
         <div className="content todo-content">
           {/* Titel scrollt mit, Menü und Rückblick-Knopf bleiben oben stehen */}
-          <div className="topbar-title">NOOK</div>
+          <div className="topbar-title">PURL</div>
           <header className="topbar">
             <button type="button" className={`icon-btn${menu ? " active" : ""}`} onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
