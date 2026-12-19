@@ -203,13 +203,15 @@ def search(q, editions=False):
             group, key=lambda x: (x[1]["lang"] != "de", not x[1]["cover"], not x[1]["pages"], -x[1]["votes"], x[0])
         )
         years = [p[:4] for _, x in group if (p := x.get("published")) and p[:4].isdigit()]
-        title = norm(fold(h["title"]))
+        title, author = norm(fold(h["title"])), norm(fold(h["author"]))
         return {
             **public(h),
             "title": clean_title(h["title"]),
             "published": min(years) if years else None,
+            # Suchwort im Autor zählt wie im Titel; Bücher VON der Person vor Büchern ÜBER sie
             "_rank": (
-                not all(w in title for w in words),
+                not all(w in title + author for w in words),
+                not any(w in author for w in words),
                 -len(group),
                 -sum(x["votes"] for _, x in group),
                 group[0][0],
