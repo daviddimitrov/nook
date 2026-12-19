@@ -237,7 +237,8 @@
 .br-stack > b { opacity: 0; transition: opacity .5s; }
 .br-stack.fin > b { opacity: 1; }
 .br-share-year.life { font-size: 40px; }
-.br-page { display: contents; }
+/* eigene Ebene je Seite: iOS Safari ließ Leucht-Reste (drop-shadow) der vorigen Seite stehen, mit eigener Ebene wird sie beim Blättern ganz verworfen */
+.br-page { align-self: stretch; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; transform: translateZ(0); }
 /* Unter 4 Bücher: mittig. Auto-Ränder statt justify-content, damit ein überlaufendes Band links erreichbar bleibt */
 .book-strip:not(:has(> :nth-child(4))) > :first-child,
 .read-carousel:not(:has(> :nth-child(4))) > :first-child { margin-left: auto; }
