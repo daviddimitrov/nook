@@ -42,11 +42,13 @@ export function Hearts({ rating, big = false }: { rating: number; big?: boolean 
 }
 
 /** Bücher: Lese ich gerade, Merkliste, Regal nach Herzen. Suche über Google Books. */
-type YearView = number | "alle" | null;
+type YearView = number | "alle" | "frueher" | null;
 const yearOfHash = (): YearView => {
-  const m = /^#jahr-(\d{4}|alle)$/.exec(window.location.hash);
-  return m ? (m[1] === "alle" ? "alle" : Number(m[1])) : null;
+  const m = /^#jahr-(\d{4}|alle|frueher)$/.exec(window.location.hash);
+  return m ? (m[1] === "alle" || m[1] === "frueher" ? m[1] : Number(m[1])) : null;
 };
+/** Auswahl fürs Lesejahr: die letzten 40 Jahre, 0 = unbekannt (steht dann unter „Früher“). */
+const YEAR_OPTIONS = [...Array.from({ length: 40 }, (_, i) => new Date().getFullYear() - i), 0];
 
 export function Buecher({ api }: { api: NookApi }) {
   const [items, setItems] = useState<Book[] | null>(() => cache.get<Book[]>(BOOKS));
@@ -54,7 +56,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const [results, setResults] = useState<BookHit[] | "error" | null>(null);
   const [rate, setRateBook] = useState<Book | null>(null);
   const [covers, setCovers] = useState<BookHit[] | "loading" | "error" | null>(null);
-  const [edit, setEdit] = useState<"rate" | "dur" | "pages" | null>(null);
+  const [edit, setEdit] = useState<"rate" | "dur" | "pages" | "year" | null>(null);
   // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Herzen es speichern
   const [late, setLate] = useState<{ year: number; days: string } | null>(null);
   const setRate = (b: Book | null) => {
@@ -275,17 +277,20 @@ export function Buecher({ api }: { api: NookApi }) {
   const januar = years.find((y) => y.year === reviewYear());
   const yearList = years.map((y) => y.year);
   const alle = year === "alle";
+  const frueher = year === "frueher";
+  // Gelesen ohne bekanntes Lesejahr
+  const early = allReads.filter((b) => !b.year);
   const slot = document.getElementById("topbar-slot");
   const yearSwitch = (
     <div className={`year-switch${menu ? " open" : ""}`}>
       {menu && <button type="button" className="year-shade" aria-label="Menü schließen" onClick={() => setMenu(false)} />}
       <div className="year-drop">
         <button type="button" className="chip-btn year-btn" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-          {shown ? shown.year : alle ? "Alle Jahre" : "Heute"} <i className={`bi ${menu ? "bi-chevron-up" : "bi-chevron-down"}`} />
+          {shown ? shown.year : alle ? "Alle Jahre" : frueher ? "Früher" : "Heute"} <i className={`bi ${menu ? "bi-chevron-up" : "bi-chevron-down"}`} />
         </button>
         {menu && (
           <div className="year-menu">
-            {[{ key: "heute", value: null, label: "Heute", count: "" }, { key: "alle", value: "alle" as const, label: "Alle Jahre", count: "" }, ...years.map((y) => ({ key: String(y.year), value: y.year, label: String(y.year), count: `${y.read} Bücher` }))].map((o) => (
+            {[{ key: "heute", value: null, label: "Heute", count: "" }, { key: "alle", value: "alle" as const, label: "Alle Jahre", count: "" }, ...years.map((y) => ({ key: String(y.year), value: y.year, label: String(y.year), count: `${y.read} Bücher` })), ...(early.length ? [{ key: "frueher", value: "frueher" as const, label: "Früher", count: `${early.length} Bücher` }] : [])].map((o) => (
               <button
                 key={o.key}
                 type="button"
@@ -338,7 +343,7 @@ export function Buecher({ api }: { api: NookApi }) {
       }}
     >
       {yearSwitch}
-      {shown || alle ? (
+      {shown || alle || frueher ? (
         <>
           {[shown ? yearKing(shown.books) : undefined]
             .filter((b) => b !== undefined)
@@ -354,7 +359,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 </span>
               </button>
             ))}
-          {shelves(alle ? (items ?? []) : allReads.filter((b) => b.year === shown?.year), alle).map((s) => (
+          {shelves(alle ? (items ?? []) : frueher ? early : allReads.filter((b) => b.year === shown?.year), alle).map((s) => (
             <section key={s.name} className="shelf">
               <div className="section-head static">
                 <span>{s.name}</span>
@@ -415,7 +420,7 @@ export function Buecher({ api }: { api: NookApi }) {
                           </span>
                           {old && (
                             <span className="read-before">
-                              <i className="bi bi-arrow-repeat" /> schon gelesen {old.year} <Hearts rating={old.rating ?? 0} />
+                              <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} <Hearts rating={old.rating ?? 0} />
                             </span>
                           )}
                         </span>
@@ -442,7 +447,6 @@ export function Buecher({ api }: { api: NookApi }) {
               </div>
             )}
           </div>
-          <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
 
           {items?.length === 0 && <div className="empty">Noch keine Bücher. Oben nach einem Buch suchen.</div>}
 
@@ -488,6 +492,8 @@ export function Buecher({ api }: { api: NookApi }) {
       )}
 
 
+      <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
+
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}
 
       {story && <BuecherRueckblick api={api} y={story} onCrown={crown} onClose={() => setStory(null)} />}
@@ -524,9 +530,9 @@ export function Buecher({ api }: { api: NookApi }) {
                 <label className="field">
                   <span>Gelesen</span>
                   <select value={late.year} onChange={(e) => setLate({ ...late, year: Number(e.target.value) })}>
-                    {Array.from({ length: 40 }, (_, i) => new Date().getFullYear() - i).map((y) => (
+                    {YEAR_OPTIONS.map((y) => (
                       <option key={y} value={y}>
-                        {y}
+                        {y || "unbekannt"}
                       </option>
                     ))}
                   </select>
@@ -552,7 +558,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             )}
-            {edit === null || edit === "dur" || edit === "pages" ? (
+            {edit === null || edit === "dur" || edit === "pages" || edit === "year" ? (
               <div className="rate-tiles">
                 {rate.status !== "merk" && (
                   <button type="button" className={`btn rate-tile${edit === "dur" ? " on" : ""}`} aria-expanded={edit === "dur"} onClick={() => setEdit(edit === "dur" ? null : "dur")}>
@@ -569,6 +575,11 @@ export function Buecher({ api }: { api: NookApi }) {
                 {rate.status === "gelesen" && (
                   <button type="button" className={`btn rate-tile${edit === "pages" ? " on" : ""}`} aria-expanded={edit === "pages"} onClick={() => setEdit(edit === "pages" ? null : "pages")}>
                     <i className="bi bi-file-text" /> {rate.pages ? `${rate.pages.toLocaleString("de-DE")} Seiten` : "Seiten eintragen"}
+                  </button>
+                )}
+                {rate.status === "gelesen" && (
+                  <button type="button" className={`btn rate-tile${edit === "year" ? " on" : ""}`} aria-expanded={edit === "year"} onClick={() => setEdit(edit === "year" ? null : "year")}>
+                    <i className="bi bi-calendar3" /> {rate.year ? `Gelesen ${rate.year}` : "Lesejahr unbekannt"}
                   </button>
                 )}
                 {rate.status === "gelesen" && (
@@ -598,6 +609,20 @@ export function Buecher({ api }: { api: NookApi }) {
                 )}
               </div>
             ) : null}
+            {edit === "year" && (
+              <div className="rate-dates">
+                <label className="field">
+                  <span>Lesejahr</span>
+                  <select value={rate.year ?? 0} onChange={(e) => change(rate, { year: Number(e.target.value) }, true)}>
+                    {YEAR_OPTIONS.map((y) => (
+                      <option key={y} value={y}>
+                        {y || "unbekannt"}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              </div>
+            )}
             {edit === "pages" && (
               <div className="rate-dates">
                 <label className="field">

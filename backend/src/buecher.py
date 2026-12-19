@@ -360,7 +360,7 @@ def again(item):
     if item["status"] != "gelesen":
         raise ValueError("Nur gelesene Bücher kann man noch mal lesen")
     item.setdefault("reads", []).append({k: item[k] for k in READ_FIELDS if item.get(k) is not None})
-    for k in (*READ_FIELDS, "rated_at"):
+    for k in (*READ_FIELDS, "rated_at", "year_unknown"):
         item.pop(k, None)
     item["status"] = "lese"
     item["started"] = now()
@@ -447,16 +447,24 @@ def update(user_id, book_id, body):
             item["rated_at"] = now()
         if not item.get("finished") and item.get("started"):
             item["finished"] = now()
-        # Lesejahr folgt dem Ende; ohne Ende (Nachtrag) bleibt es wie bisher
-        late = body.get("year") if "crown" not in body else None  # Nachtrag: Lesejahr selbst gewählt
-        if not (isinstance(late, int) and 1900 < late <= int(today()[:4])):
-            late = None
-        fallback = late or item.get("year") or int(today()[:4])
-        item["year"] = int(item["finished"][:4]) if item.get("finished") else fallback
+        # Lesejahr selbst gewählt (Nachtrag oder nachträglich geändert), 0 = unbekannt („früher“).
+        # Sonst folgt es dem Ende; ein schon gelesenes Buch behält sein Jahr, bis sich das Ende ändert.
+        late = body.get("year") if "crown" not in body else None
+        if late == 0 and not isinstance(late, bool):
+            item.pop("year", None)
+            item["year_unknown"] = True
+        elif isinstance(late, int) and not isinstance(late, bool) and 1900 < late <= int(today()[:4]):
+            item["year"] = late
+            item.pop("year_unknown", None)
+        elif "finished" in body or was[0] != "gelesen" or not (item.get("year") or item.get("year_unknown")):
+            item.pop("year_unknown", None)
+            fallback = item.get("year") or int(today()[:4])
+            item["year"] = int(item["finished"][:4]) if item.get("finished") else fallback
     else:
         if not item.get("reads"):  # noch mal lesen: die eine Bewertung bleibt bis zum Korrigieren
             item.pop("rating", None)
         item.pop("year", None)
+        item.pop("year_unknown", None)
         item.pop("finished", None)
         item.pop("days", None)
         item.pop("crown", None)

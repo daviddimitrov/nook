@@ -146,6 +146,13 @@
 
 .delete-csv { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font-size: 14px; }
 
+/* Kopfzeile: Menü und Rückblick-Knopf bleiben beim Scrollen oben (ohne Hintergrund), der Titel scrollt mit */
+.nook .content { position: relative; }
+.nook .topbar { position: sticky; top: calc(env(safe-area-inset-top) + 12px); z-index: 30; pointer-events: none; }
+.nook .topbar > * { pointer-events: auto; }
+.nook #topbar-slot { margin-left: auto; }
+.nook .topbar-title { position: absolute; top: 0; left: 52px; height: 44px; }
+@media (min-width: 900px) { .nook .topbar-title { display: none; } }
 /* Empfehlungen: Kartenstapel (22A), rechts wischen = Merken (türkis), links = Nö (pink) */
 .recs { padding-bottom: 30px; }
 .rec-count { text-align: right; font-size: 12px; color: var(--faint); }

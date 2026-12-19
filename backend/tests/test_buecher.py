@@ -129,6 +129,19 @@ def test_nachtrag_mit_jahr_und_tagen():
     assert buecher.update(USER, "n1", {"again": True})["reads"][0]["days"] == 3
 
 
+def test_lesejahr_unbekannt_und_aendern():
+    buecher.add(USER, {"googleId": "u1", "title": "Eva", "status": "merk"})
+    b = buecher.update(USER, "u1", {"status": "gelesen", "rating": 2, "year": 0})
+    assert b["year"] is None
+    assert buecher.update(USER, "u1", {"pages": 300})["year"] is None  # bleibt unbekannt
+    assert buecher.update(USER, "u1", {"year": 2021})["year"] == 2021
+    assert buecher.update(USER, "u1", {"rating": 3})["year"] == 2021
+    b = buecher.update(USER, "u1", {"finished": "2024-03-01T10:00"})
+    assert b["year"] == 2024  # neues Ende: Jahr folgt
+    assert buecher.update(USER, "u1", {"year": 0})["year"] is None
+    assert buecher.update(USER, "u1", {"again": True})["reads"][0]["year"] is None
+
+
 def test_routen(profile):
     status, body = call("GET", "/api/books/search", query={"q": "c"})
     assert status == 200
