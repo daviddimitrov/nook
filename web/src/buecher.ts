@@ -23,6 +23,12 @@ export const GENRES = [
   "Sachbuch & Ratgeber",
 ];
 
+/** Drei Genre-Knöpfe im Buch-Menü: KI-Top-3 in fester Reihenfolge; ein selbst gewähltes Genre außerhalb rückt nach vorn. */
+export function genreChoices(b: Pick<Book, "genre" | "genres">): string[] {
+  const top = (b.genres ?? []).slice(0, 3);
+  return !b.genre || top.includes(b.genre) ? top : [b.genre, ...top.slice(0, 2)];
+}
+
 /** Allgemeine Genres, nur wenn nichts Spezifischeres passt. */
 export const FALLBACK_GENRES = ["Jugendbuch", "Gegenwartsroman"];
 

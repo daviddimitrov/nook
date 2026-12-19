@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -255,5 +255,20 @@ describe("CSV-Export", () => {
     expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;");
     expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;");
     expect(lines).toHaveLength(5);
+  });
+});
+
+describe("genreChoices", () => {
+  const genres = ["Dystopie", "Klassiker", "Gegenwartsroman"];
+  it("zeigt die KI-Top-3 in fester Reihenfolge, egal welches gewählt ist", () => {
+    expect(genreChoices({ genre: "Dystopie", genres })).toEqual(genres);
+    expect(genreChoices({ genre: "Klassiker", genres })).toEqual(genres);
+  });
+  it("selbst gewähltes Genre außerhalb der Top 3 steht vorn", () => {
+    expect(genreChoices({ genre: "Horror", genres })).toEqual(["Horror", "Dystopie", "Klassiker"]);
+  });
+  it("ohne KI-Genres nur das gewählte", () => {
+    expect(genreChoices({ genre: "Horror" })).toEqual(["Horror"]);
+    expect(genreChoices({ genre: null })).toEqual([]);
   });
 });

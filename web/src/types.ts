@@ -29,6 +29,8 @@ export interface Book {
   firstYear?: number | null;
   /** Genre aus GENRES (KI ordnet beim Hinzufügen ein, im Buch-Menü änderbar) */
   genre?: string | null;
+  /** Die drei passendsten Genres laut KI, Nische zuerst: Knöpfe im Buch-Menü */
+  genres?: string[];
   /** Buch des Jahres, höchstens eins je Lesejahr */
   crown?: boolean;
   /** Seitenzahl (DNB, sonst Google, sonst Open Library; im Buch-Menü änderbar) */
