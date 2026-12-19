@@ -142,3 +142,42 @@
 /* Jahresrückblick-Knopf in der Kopfzeile, X des Rückblicks über den Slide-Linien */
 #topbar-slot .br-chip { margin: 0; }
 .br-wrap .br-x { top: -52px; right: 0; }
+
+/* Rückmeldung: Laserschrift (Muster A, Sora kursiv), weicher Schein ohne Kanten */
+.fx { --c: #3DE0C8; position: fixed; left: 0; right: 0; top: 42%; z-index: 80; display: flex; justify-content: center; pointer-events: none; animation: fx-out 2.8s ease forwards; }
+.fx.tone-p { --c: #EC4FA8; } .fx.tone-e { --c: #FF6B9A; }
+.fx-in { position: relative; display: block; max-width: 86vw; padding: 6px 4px; isolation: isolate; }
+.fx-in::before { content: ""; position: absolute; inset: -56px -70px; z-index: -1; background: radial-gradient(closest-side, rgba(20,8,38,.88), rgba(20,8,38,.5) 60%, transparent); filter: blur(6px); animation: fx-bg .3s ease-out both; }
+.fx-txt { display: block; text-align: center; font-size: 26px; line-height: 1.15; font-weight: 800; font-style: italic; text-transform: uppercase; color: #EFFFFC; text-shadow: 0 0 6px var(--c), 0 0 18px var(--c), 0 0 34px var(--c); clip-path: inset(-20% 100% -20% 0); animation: fx-write .7s linear forwards; }
+.fx-beam { position: absolute; top: -8%; bottom: -8%; left: 0; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff, 0 0 16px var(--c), 0 0 30px var(--c); opacity: 0; animation: fx-beam .7s linear forwards; }
+@keyframes fx-write { to { clip-path: inset(-20% -2% -20% 0); } }
+@keyframes fx-beam { 0% { left: 0; opacity: 1; } 95% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@keyframes fx-bg { from { opacity: 0; } }
+@keyframes fx-out { 0%, 80% { opacity: 1; filter: none; } 100% { opacity: 0; filter: blur(6px); } }
+
+/* Pop-up: ein Laserstrich klappt es auf */
+.dlg-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(8,3,16,.6); backdrop-filter: blur(6px); }
+.dlg { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; text-align: center; background: #1B0B30; border: 1.5px solid #7B6CF6; border-radius: 24px; padding: 22px 20px 18px; box-shadow: 0 0 46px -8px #7B6CF6; animation: dlg-open .9s ease-out both; }
+.dlg > * { animation: dlg-in .9s ease-out both; }
+.dlg-t { font-size: 19px; font-weight: 800; } .dlg-x { margin: 0; font-size: 14px; color: var(--muted); }
+.dlg-btns { display: flex; gap: 10px; margin-top: 6px; } .dlg-btns .btn { flex: 1; min-height: 48px; justify-content: center; }
+.dlg-ok { background: linear-gradient(120deg, #EC4FA8, #FF6B9A) !important; border: 0 !important; color: #fff !important; box-shadow: 0 0 22px -4px #EC4FA8; }
+@keyframes dlg-open { 0% { transform: scale(0, .006); box-shadow: 0 0 30px 6px #fff; border-color: #fff; } 35% { transform: scale(1, .006); box-shadow: 0 0 30px 6px #EC4FA8; border-color: #fff; } 100% { transform: none; } }
+@keyframes dlg-in { 0%, 70% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fx, .fx-txt, .fx-beam, .fx-in::before, .dlg, .dlg > * { animation-duration: .01s; animation-delay: 0s; } .fx { animation-duration: 2.8s; animation-delay: 0s; } .fx-beam { display: none; } }
+
+/* Desktop (ab 900 px): Seitenleiste statt Burger-Menü, Kopfzeile bleibt für Jahresrückblick und Lebenswerk */
+@media (min-width: 900px) {
+  .nook .topbar { display: flex; }
+  .nook .topbar > .icon-btn { display: none; }
+  .nook .menu-backdrop { display: none; }
+  .nook .menu { display: flex; top: 0; bottom: 0; left: 0; right: auto; width: 232px; border-radius: 0; border-width: 0 1.5px 0 0; padding: 22px 14px; gap: 4px; z-index: 30; }
+  .nook .menu-brand { display: flex; align-items: center; gap: 10px; margin: 0 6px 18px; }
+  .nook .menu-brand .topbar-mark { width: 26px; height: 30px; }
+  .nook .menu-brand .logo-text { font-weight: 900; font-style: italic; font-size: 24px; letter-spacing: .04em; padding-right: .1em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .nook .topbar-title { visibility: hidden; }
+  .nook .main { max-width: none; margin: 0 0 0 232px; padding: 28px 40px 48px; }
+  .nook .content { max-width: 1040px; }
+}
+@media (max-width: 899px) { .menu-brand { display: none; } }
+@media (max-width: 480px) { .fx-txt { font-size: 21px; } }

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { notify } from "./meldungen";
 import type { NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
@@ -109,6 +110,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
                 className="btn share-btn"
                 onClick={() => {
                   void api.heartShare(share.id).catch(() => undefined);
+                  notify("Herz geschickt", "p");
                   done(share);
                 }}
               >
@@ -144,6 +146,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               className="btn primary"
               onClick={() => {
                 void api.acceptRequest(request.id).catch(() => undefined);
+                notify("Neue Lesefreundschaft", "p");
                 done(request);
               }}
             >
