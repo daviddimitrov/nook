@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, seriesGroups, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
@@ -284,6 +284,7 @@ export function Buecher({ api }: { api: NookApi }) {
     });
   };
 
+  const [openSeries, setOpenSeries] = useState<string[]>([]);
   const reading = (items ?? []).filter((b) => b.status === "lese");
   const wish = (items ?? []).filter((b) => b.status === "merk");
   // Erscheint bald: genaues Datum in der Zukunft, nächstes zuerst
@@ -523,15 +524,28 @@ export function Buecher({ api }: { api: NookApi }) {
                 <span className="rule" />
               </div>
               <div className="shelf-grid">
-                {s.books.map((b) => (
-                  <button key={b.id} type="button" className="shelf-book" onClick={() => open(b)}>
+                {seriesGroups(s.books).map((g) => g.length > 1 && !openSeries.includes(g[0].series as string) ? (
+                  <button key={"r" + g[0].id} type="button" className="shelf-book shelf-series" onClick={() => setOpenSeries([...openSeries, g[0].series as string])}>
+                    <span className="series-fan">
+                      {g.slice(0, 5).map((b, i) => (
+                        <span key={b.id} className="series-fan-item" style={{ ["--i" as string]: i - (Math.min(g.length, 5) - 1) / 2, zIndex: 9 - i }}>
+                          <Cover src={b.cover} title={b.title} />
+                        </span>
+                      ))}
+                      <span className="series-count">{g.length}</span>
+                    </span>
+                    <span className="shelf-title">{g[0].series}</span>
+                    <span className="series-sub muted">{g.length} Bände</span>
+                  </button>
+                ) : g.map((b) => (
+                  <button key={b.id} type="button" className={`shelf-book${g.length > 1 ? " in-series" : ""}`} onClick={() => open(b)}>
                     <span className="again-wrap">
                       <Cover src={b.cover} title={b.title} />
                       <Again n={b.n} />
                     </span>
                     <span className="shelf-title">{b.title}</span>
                   </button>
-                ))}
+                )))}
               </div>
             </section>
             ))}

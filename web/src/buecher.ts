@@ -45,6 +45,23 @@ export const authorKey = (author: string) => (author.split(/,| & | und /)[0].tri
 const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
 
 /** Gelesenes je Herzen-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
+/** Bücher einer Reihe als Gruppe an der Stelle des ersten; alle anderen einzeln. Älteste Lesung zuerst. */
+export function seriesGroups(books: Book[]): Book[][] {
+  const groups = new Map<string, Book[]>();
+  const out = books.flatMap((b) => {
+    if (!b.series) return [[b]];
+    const g = groups.get(b.series);
+    if (g) {
+      g.push(b);
+      return [];
+    }
+    const n = [b];
+    groups.set(b.series, n);
+    return [n];
+  });
+  return out.map((g) => [...g].sort((a, b) => String(a.finished).localeCompare(String(b.finished))));
+}
+
 export function shelves(books: Book[], byAuthor = false): { name: string; rating: number; books: Book[] }[] {
   const read = books.filter((b) => b.status === "gelesen").sort(byAuthor ? authorThenYear : (a, b) => (b.year ?? 0) - (a.year ?? 0));
   return SHELVES.map((s) => ({ ...s, books: read.filter((b) => b.rating === s.rating) })).filter((s) => s.books.length);
