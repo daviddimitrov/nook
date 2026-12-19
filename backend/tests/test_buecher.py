@@ -21,8 +21,8 @@ def seed_sheet():
     )
 
 
-def vol(i, title, author="Blake Crouch", published="2019-06-11", cover=True):
-    info = {"title": title, "authors": [author], "publishedDate": published}
+def vol(i, title, author="Blake Crouch", published="2019-06-11", cover=True, lang="de", votes=0):
+    info = {"title": title, "authors": [author], "publishedDate": published, "language": lang, "ratingsCount": votes}
     if cover:
         info["imageLinks"] = {"thumbnail": f"http://books.google.com/c?id={i}&edge=curl"}
     return {"id": i, "volumeInfo": info}
@@ -66,22 +66,48 @@ def test_suche_liefert_https_cover():
     }
 
 
-def test_suche_ohne_akzente_dedupliziert_und_meistbewertet_zuerst(monkeypatch):
+def test_suche_ohne_akzente_ein_treffer_je_werk(monkeypatch):
     asked = []
 
     def google(**kw):
-        asked.append(kw["q"])
+        asked.append((kw["q"], kw.get("langRestrict")))
         return [
-            {"id": "a", "volumeInfo": {"title": "Wenig", "ratingsCount": 1}},
-            {"id": "b", "volumeInfo": {"title": "Viel", "ratingsCount": 50}},
+            vol("a", "Wenig", "Saša Stanišić", votes=1),
+            vol("b", "Viel", "Saša Stanišić", votes=50),
         ]
 
     monkeypatch.setattr(buecher, "google", google)
     hits = buecher.search("Saša Stanišić")
-    assert asked == ["Saša Stanišić", "Sasa Stanisic"]
+    assert asked == [("Saša Stanišić", "de"), ("Saša Stanišić", None), ("Sasa Stanisic", "de"), ("Sasa Stanisic", None)]
     assert [h["title"] for h in hits] == ["Viel", "Wenig"]
-    assert "votes" not in hits[0]
+    assert "votes" not in hits[0] and "lang" not in hits[0]
     assert buecher.fold("Čapek") == "Capek"
+
+
+def test_suche_gruppiert_ausgaben_und_wirft_muell_raus(monkeypatch):
+    rowling = "J.K. Rowling"
+    monkeypatch.setattr(
+        buecher,
+        "google",
+        lambda **kw: [
+            vol("box", "Harry Potter", "J. K. Rowling", "2018", votes=900),
+            vol("e15", "Harry Potter und die Kammer des Schreckens", rowling, "2015", cover=False),
+            vol("stud", "Harry Potter - Forschung", "Christine Garbe", "2006"),
+            {"id": "leer", "volumeInfo": {"language": "de"}},
+            vol("en", "Harry Potter and the Chamber of Secrets", rowling, "1999", lang="en"),
+            vol("fr", "Harry Potter et la Chambre des Secrets", rowling, "1999", lang="fr"),
+            vol("s16", "Harry Potter und die Kammer des Schreckens (Schmuckausgabe) (Harry Potter 2)", rowling, "2016"),
+            vol("e00", "Harry Potter und die Kammer des Schreckens", rowling, "2000", cover=False),
+            vol("hb", "Harry Potter und die Kammer des Schreckens - Hörbuch", rowling, "2010"),
+        ],
+    )
+    hits = buecher.search("Harry Potter Schreckens")
+    assert [(h["googleId"], h["title"], h["published"]) for h in hits] == [
+        ("s16", "Harry Potter und die Kammer des Schreckens", "2000"),
+        ("box", "Harry Potter", "2018"),
+        ("en", "Harry Potter and the Chamber of Secrets", "1999"),
+    ]
+    assert len(buecher.search("Harry Potter", editions=True)) == 9
 
 
 def test_cover_entfernen_bleibt_leer(profile, monkeypatch):

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
@@ -92,7 +92,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const findCovers = (b: Book) => {
     setCovers("loading");
     api
-      .searchBooks(`${b.title} ${b.author}`)
+      .searchBooks(`${b.title} ${b.author}`, true)
       .then((hits) => setCovers(hits.filter((h) => h.cover)))
       .catch(() => setCovers("error"));
   };
@@ -114,6 +114,41 @@ export function Buecher({ api }: { api: NookApi }) {
   // Buch an Freunde teilen (Auswahl zum Anhaken)
   const [sharing, setSharing] = useState<Book | null>(null);
   const searchSeq = useRef(0);
+  // Suchergebnisse sind eine eigene Seite (#suche), beim Tippen kommen nur Vorschläge (Titel, Autor:innen)
+  const [searched, setSearched] = useState<string | null>(null);
+  const [found, setFound] = useState<BookHit[] | "error" | null>(null);
+  const lastSearch = useRef("");
+  useEffect(() => {
+    if (window.location.hash === "#suche") window.history.replaceState(null, "", window.location.pathname);
+    const onHash = () => {
+      if (window.location.hash === "#suche" || window.location.hash.startsWith("#buch-")) return;
+      setSearched(null);
+      setQuery("");
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+  const openSearch = (text: string) => {
+    const t = text.trim();
+    if (t.length < 2) return;
+    (document.activeElement as HTMLElement | null)?.blur(); // Tastatur zu
+    lastSearch.current = t;
+    setQuery(t);
+    setSearched(t);
+    setResults(null);
+    setFound(null);
+    if (window.location.hash !== "#suche") window.location.hash = "#suche";
+    window.scrollTo(0, 0);
+    api
+      .searchBooks(t)
+      .then((r) => lastSearch.current === t && setFound(r))
+      .catch(() => lastSearch.current === t && setFound("error"));
+  };
+  const closeSearch = () => {
+    setQuery("");
+    setResults(null);
+    if (window.location.hash === "#suche") window.history.back();
+  };
 
   const keep = (list: Book[]) => {
     setItems(list);
@@ -139,7 +174,7 @@ export function Buecher({ api }: { api: NookApi }) {
   useEffect(() => {
     const q = query.trim();
     const seq = ++searchSeq.current;
-    if (q.length < 2) {
+    if (q.length < 2 || q === searched) {
       setResults(null);
       return;
     }
@@ -155,11 +190,10 @@ export function Buecher({ api }: { api: NookApi }) {
         });
     }, 300);
     return () => clearTimeout(timer);
-  }, [api, query]);
+  }, [api, query, searched]);
 
   const add = (hit: BookHit, status: "merk" | "lese") => {
-    setQuery("");
-    setResults(null);
+    closeSearch();
     api
       .addBook(hit, status)
       .then((b) => {
@@ -171,8 +205,7 @@ export function Buecher({ api }: { api: NookApi }) {
 
   // Aus der Suche als gelesen nachtragen: erst merken, dann gleich bewerten, Cover zur Auswahl
   const addRead = (hit: BookHit) => {
-    setQuery("");
-    setResults(null);
+    closeSearch();
     api
       .addBook(hit, "merk")
       .then((b) => {
@@ -214,8 +247,7 @@ export function Buecher({ api }: { api: NookApi }) {
 
   const readAgain = (b: Book) => {
     setRate(null);
-    setQuery("");
-    setResults(null);
+    closeSearch();
     api
       .updateBook(b.id, { again: true })
       .then((saved) => {
@@ -304,6 +336,104 @@ export function Buecher({ api }: { api: NookApi }) {
   const frueher = year === "frueher";
   // Gelesen ohne bekanntes Lesejahr
   const early = allReads.filter((b) => !b.year);
+  const searchField = (
+    <div className="media-search">
+      <form
+        className="quick"
+        role="search"
+        onSubmit={(e) => {
+          e.preventDefault();
+          openSearch(query);
+        }}
+      >
+        <i className="bi bi-search" />
+        <input
+          type="search"
+          aria-label="Buch suchen"
+          placeholder="Buch hinzufügen"
+          autoComplete="off"
+          enterKeyHint="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+        {/* Leeres Feld schließt auch die Vorschläge */}
+        {query && (
+          <button type="button" className="info-btn search-clear" aria-label="Suche löschen" onClick={() => setQuery("")}>
+            <i className="bi bi-x-circle-fill" />
+          </button>
+        )}
+      </form>
+      {results && (
+        <div className="media-results">
+          {results === "error" && <div className="empty">Suche nicht erreichbar</div>}
+          {results !== "error" && results.length === 0 && <div className="empty">Nichts gefunden</div>}
+          {results !== "error" &&
+            suggestions(results, query).map((s) => (
+              <button key={s.kind + s.text + s.author} type="button" className="media-result suggest" onClick={() => openSearch(s.text)}>
+                <i className={`bi ${s.kind === "autor" ? "bi-person" : "bi-book"}`} />
+                <span className="media-result-title">
+                  {s.text}
+                  {s.author && <span className="muted small"> · {s.author}</span>}
+                </span>
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
+  );
+  const resultsPage = (
+    <div className="search-page">
+      <div className="search-page-head">
+        <button type="button" className="icon-btn" aria-label="Zurück" onClick={closeSearch}>
+          <i className="bi bi-arrow-left" />
+        </button>
+        {searchField}
+      </div>
+      {found === null && <div className="empty">Suche läuft …</div>}
+      {found === "error" && <div className="empty">Suche nicht erreichbar</div>}
+      {Array.isArray(found) && found.length === 0 && <div className="empty">Nichts gefunden</div>}
+      {Array.isArray(found) &&
+        found.map((r) => {
+          const old = readBefore(r);
+          return (
+            <div key={r.googleId} className="search-hit">
+              <Cover src={r.cover} title={r.title} />
+              <div className="search-hit-body">
+                <div className="search-hit-title">{r.title}</div>
+                <div className="muted small">
+                  {r.author}
+                  {r.published ? ` · ${r.published.slice(0, 4)}` : ""}
+                </div>
+                {old && (
+                  <span className="read-before">
+                    <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} <Hearts rating={old.rating ?? 0} />
+                  </span>
+                )}
+                <div className="search-hit-btns">
+                  {old ? (
+                    <button type="button" className="chip-btn" onClick={() => readAgain(old)}>
+                      Noch mal lesen
+                    </button>
+                  ) : (
+                    <>
+                      <button type="button" className="chip-btn" onClick={() => add(r, "merk")}>
+                        Merken
+                      </button>
+                      <button type="button" className="chip-btn" onClick={() => add(r, "lese")}>
+                        Lese ich
+                      </button>
+                      <button type="button" className="chip-btn" onClick={() => addRead(r)}>
+                        Gelesen
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </div>
+          );
+        })}
+    </div>
+  );
   const slot = document.getElementById("topbar-slot");
   const yearSwitch = (
     <div className={`year-switch${menu ? " open" : ""}`}>
@@ -366,8 +496,8 @@ export function Buecher({ api }: { api: NookApi }) {
         if (next) setYear(next);
       }}
     >
-      {rate ? null : yearSwitch}
-      {rate ? null : shown || alle || frueher ? (
+      {rate ? null : searched !== null ? resultsPage : yearSwitch}
+      {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
           {[shown ? yearKing(shown.books) : undefined]
             .filter((b) => b !== undefined)
@@ -407,70 +537,7 @@ export function Buecher({ api }: { api: NookApi }) {
         </>
       ) : (
         <>
-          <div className="media-search">
-            <div className="quick">
-              <i className="bi bi-search" />
-              <input
-                type="search"
-                aria-label="Buch suchen"
-                placeholder="Buch hinzufügen"
-                autoComplete="off"
-                enterKeyHint="search"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              {/* Leeres Feld schließt auch die Vorschläge */}
-              {query && (
-                <button type="button" className="info-btn search-clear" aria-label="Suche löschen" onClick={() => setQuery("")}>
-                  <i className="bi bi-x-circle-fill" />
-                </button>
-              )}
-            </div>
-            {results && (
-              <div className="media-results">
-                {results === "error" && <div className="empty">Suche nicht erreichbar</div>}
-                {results !== "error" && results.length === 0 && <div className="empty">Nichts gefunden</div>}
-                {results !== "error" &&
-                  results.map((r) => {
-                    const old = readBefore(r);
-                    return (
-                      <div key={r.googleId} className="media-result">
-                        <span className="media-result-title">
-                          {r.title}
-                          <br />
-                          <span className="muted small">
-                            {r.author}
-                            {r.published ? ` · ${r.published.slice(0, 4)}` : ""}
-                          </span>
-                          {old && (
-                            <span className="read-before">
-                              <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} <Hearts rating={old.rating ?? 0} />
-                            </span>
-                          )}
-                        </span>
-                        {old ? (
-                          <button type="button" className="chip-btn" onClick={() => readAgain(old)}>
-                            Noch mal lesen
-                          </button>
-                        ) : (
-                          <>
-                            <button type="button" className="chip-btn" onClick={() => add(r, "merk")}>
-                              Merken
-                            </button>
-                            <button type="button" className="chip-btn" onClick={() => add(r, "lese")}>
-                              Lese ich
-                            </button>
-                            <button type="button" className="chip-btn" onClick={() => addRead(r)}>
-                              Gelesen
-                            </button>
-                          </>
-                        )}
-                      </div>
-                    );
-                  })}
-              </div>
-            )}
-          </div>
+          {searchField}
 
           {items?.length === 0 && <div className="empty">Noch keine Bücher. Oben nach einem Buch suchen.</div>}
 

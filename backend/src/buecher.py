@@ -148,15 +148,75 @@ def fold(text):
     return "".join(c for c in unicodedata.normalize("NFKD", text) if not unicodedata.combining(c))
 
 
-def search(q):
-    """Treffer wie eingetippt und ohne Sonderzeichen, die meistbewerteten zuerst (sonst Googles Reihenfolge)."""
+# Keine eigenen Werke: Sekundärliteratur, Hörbücher, Sammelboxen
+JUNK = re.compile(
+    r"interpretation|lektüreschlüssel|erläuterung|analyse|studien|forschung|unterricht|lesetagebuch"
+    r"|hörbuch|audio|\bcd\b|mp3|band 1\s*[-–]|schuber|box ?set|sammelband|study guide",
+    re.I,
+)
+
+
+def clean_title(title):
+    """„Kammer des Schreckens (Schmuckausgabe) (Harry Potter 2)“ wird „Kammer des Schreckens“."""
+    return re.sub(r"\s*\([^)]*\)", "", title).strip() or title
+
+
+def search(q, editions=False):
+    """Ein Treffer je Werk (Titel ohne Zusatz + Autor-Nachname), nur Deutsch und Englisch.
+
+    shortcut: 2 Google-Abfragen je Suche (4 mit Akzenten), bei Quota-Problemen die Englisch-Abfrage sparen.
+
+    Gezeigt wird die beste Ausgabe (Deutsch, Cover, Seitenzahl, Bewertungen) mit dem frühesten Jahr aller Ausgaben.
+    Zuerst Werke, deren Titel alle Suchwörter enthält, dann die mit mehr Ausgaben und Bewertungen.
+    editions=True: alle Ausgaben einzeln (Cover tauschen im Buch-Menü).
+    """
     hits = {}
     for query in dict.fromkeys([q, fold(q)]):
-        for v in google(q=query, maxResults=20):
-            hit = volume(v)
-            hits.setdefault(hit["googleId"], hit)
-    ranked = sorted(hits.values(), key=lambda h: -h["votes"])
-    return [{k: v for k, v in h.items() if k != "votes"} for h in ranked[:10]]
+        # Einmal nur Deutsch (sonst verdrängen englische Ausgaben die deutschen), einmal alles
+        for lang in ({"langRestrict": "de"}, {}):
+            for v in google(q=query, maxResults=40, **lang):
+                info = v.get("volumeInfo") or {}
+                hit = volume(v)
+                hit["lang"] = info.get("language")
+                hit["junk"] = f"{hit['title']} {info.get('subtitle') or ''}"
+                hits.setdefault(hit["googleId"], hit)
+    if editions:
+        ranked = sorted(hits.values(), key=lambda h: -h["votes"])
+        return [public(h) for h in ranked[:10]]
+    found = [h for h in hits.values() if h["lang"] in ("de", "en")]
+
+    works = {}
+    for i, h in enumerate(found):
+        if h["title"] == "?" or not h["author"] or JUNK.search(h["junk"]):
+            continue
+        surname = norm(h["author"].split(",")[0].split()[-1])
+        works.setdefault((norm(h["title"]), surname), []).append((i, h))
+    words = [norm(w) for w in fold(q).split()]
+
+    def best(group):
+        _, h = min(
+            group, key=lambda x: (x[1]["lang"] != "de", not x[1]["cover"], not x[1]["pages"], -x[1]["votes"], x[0])
+        )
+        years = [p[:4] for _, x in group if (p := x.get("published")) and p[:4].isdigit()]
+        title = norm(fold(h["title"]))
+        return {
+            **public(h),
+            "title": clean_title(h["title"]),
+            "published": min(years) if years else None,
+            "_rank": (
+                not all(w in title for w in words),
+                -len(group),
+                -sum(x["votes"] for _, x in group),
+                group[0][0],
+            ),
+        }
+
+    ranked = sorted(map(best, works.values()), key=lambda w: w.pop("_rank"))
+    return ranked[:10]
+
+
+def public(hit):
+    return {k: v for k, v in hit.items() if k not in ("votes", "lang", "junk")}
 
 
 def matches(hit, title, author):
@@ -632,10 +692,8 @@ def fill_genres(items):
 
 
 def fill_first_years(items):
-    """Erstausgabe-Jahr für die Zeitreise einmal je gelesenem Buch bei Open Library nachschlagen."""
-    for i, year in look(
-        [i for i in items if i.get("status") == "gelesen" and not i.get("first_v")], first_year, "Erstausgabe"
-    ):
+    """Erstausgabe-Jahr einmal je Buch bei Open Library nachschlagen (Zeitreise, Anzeige)."""
+    for i, year in look([i for i in items if not i.get("first_v")], first_year, "Erstausgabe"):
         i["first_v"] = 1
         if year:
             i["first_year"] = year
