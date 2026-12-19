@@ -424,7 +424,15 @@ const plain = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
 /** Vorschläge beim Tippen: Titel der Werke, dazu Autor:innen, deren Name ein Suchwort enthält. */
 export function suggestions(hits: BookHit[], query: string): { text: string; author?: string; kind: "titel" | "autor" }[] {
   const words = plain(query).split(/\s+/).filter((w) => w.length >= 3);
-  const authors = [...new Set(hits.flatMap((h) => h.author.split(", ")))].filter((a) => words.some((w) => plain(a).includes(w)));
+  // „J. K. Rowling“ und „J.K. Rowling“ sind dieselbe Person: ohne Punkte und Leerzeichen vergleichen, erste Schreibweise bleibt
+  const seen = new Set<string>();
+  const authors = hits
+    .flatMap((h) => h.author.split(", "))
+    .filter((a) => words.some((w) => plain(a).includes(w)))
+    .filter((a) => {
+      const key = plain(a).replace(/[^a-z0-9]/g, "");
+      return !seen.has(key) && !!seen.add(key);
+    });
   return [
     ...authors.map((a) => ({ text: a, kind: "autor" as const })),
     ...hits.map((h) => ({ text: h.title, author: h.author, kind: "titel" as const })),

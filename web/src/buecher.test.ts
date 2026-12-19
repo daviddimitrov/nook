@@ -283,5 +283,7 @@ describe("Suchvorschläge", () => {
       ["titel", "Der Ruf des Kuckucks"],
     ]);
     expect(suggestions(hits, "Kammer des")).toHaveLength(2);
+    const twice = [...hits, hit("Aus dem Zaubererarchiv", "J. K. Rowling")];
+    expect(suggestions(twice, "Rowling").filter((s) => s.kind === "autor").map((s) => s.text)).toEqual(["J.K. Rowling"]);
   });
 });
