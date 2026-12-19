@@ -45,7 +45,7 @@ const RULES: Rule[] = [
     nr: 17,
     name: "Lore Obsessed",
     test: (s) => {
-      const share = s.share("Fantasy", "Romantasy", "Science-Fiction");
+      const share = s.share("Fantasy", "Romantasy", "Science-Fiction", "Dystopie");
       return [s.avgPages ? Math.min(share / 0.5, s.avgPages / 500) : 0, `${pct(share)} Fantasy & Sci-Fi, Ø ${s.avgPages ?? 0} Seiten`];
     },
   },
@@ -55,7 +55,7 @@ const RULES: Rule[] = [
     test: (s) => [Math.max(s.again / 2, s.again / (s.books.length + s.again) / 0.2), `${s.again}× noch mal gelesen`],
   },
   genreRule(1, "Delulu in a Fantasy World", 0.4, "Fantasy", "Fantasy", "Romantasy"),
-  genreRule(2, "Avoiding Earth's Plotlines", 0.4, "Science-Fiction", "Science-Fiction"),
+  genreRule(2, "Avoiding Earth's Plotlines", 0.4, "Sci-Fi & Dystopie", "Science-Fiction", "Dystopie"),
   genreRule(3, "Hopeless Romantic", 0.4, "Romance", "Liebesroman", "Romantasy"),
   genreRule(4, "Crime Junkie", 0.4, "Krimi & Thriller", "Krimi & Thriller"),
   genreRule(5, "Little Miss Nightmare", 0.3, "Horror", "Horror"),

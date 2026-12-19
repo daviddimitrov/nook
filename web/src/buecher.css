@@ -63,7 +63,6 @@
 .br-s-hl .book-cover { width: min(72px, 17vw); aspect-ratio: 2/3; border-radius: 12px; margin: 0 -10px; box-shadow: 0 12px 30px -8px rgba(0,0,0,.7); border: 2px solid #1B0B30; }
 .br-s-hl > .book-cover:nth-child(odd), .br-s-hl > .br-fan-item:nth-child(odd) { transform: rotate(-6deg); } .br-s-hl > .book-cover:nth-child(even), .br-s-hl > .br-fan-item:nth-child(even) { transform: rotate(5deg) translateY(-8px); }
 .br-fan-item { position: relative; display: block; }
-.br-s-more { align-self: center; margin-left: 18px; font-weight: 700; opacity: .8; }
 .br-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
 .br-chip { border-color: var(--glow); box-shadow: 0 0 14px -3px var(--glow); color: #fff; }
 .br-januar { margin-bottom: 16px; }
@@ -250,3 +249,5 @@
 .book-strip:not(:has(> :nth-child(4))) .book-cover { width: 100%; max-width: 116px; height: auto; aspect-ratio: 2 / 3; }
 /* Buch-Menü scrollt: Kinder nicht stauchen (Genre-Auswahl war abgeschnitten) */
 .rate-sheet > * { flex-shrink: 0; }
+/* Große Slide-Texte nie umbrechen, fitText() verkleinert zu breite */
+.br-s-num, .br-s-value, .br-year, .br-share-year { white-space: nowrap; max-width: 100%; }

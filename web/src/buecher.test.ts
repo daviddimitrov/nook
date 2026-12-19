@@ -117,6 +117,12 @@ describe("Bücher", () => {
     expect(fan.map((b) => b.id)).toEqual(["b", "d", "g", "a", "e"]);
   });
 
+  it("Lieblingsgenre: Ausweich-Genre verliert bei Gleichstand", () => {
+    const g = (id: string, genre: string) => ({ ...book(id, 2, 2026), genre });
+    expect(topGenre([g("a", "Jugendbuch"), g("b", "Jugendbuch"), g("c", "Dystopie"), g("d", "Dystopie")])?.genre).toBe("Dystopie");
+    expect(topGenre([g("a", "Jugendbuch"), g("b", "Jugendbuch"), g("c", "Jugendbuch"), g("d", "Dystopie"), g("e", "Dystopie")])?.genre).toBe("Jugendbuch");
+  });
+
   it("Genre, Autor:in, Zeitreise und Monat erst mit genug Daten", () => {
     const b = (id: string, rating: number, extra: Partial<Book>) => ({ ...book(id, rating, 2026), ...extra });
     const books = [

@@ -185,9 +185,9 @@
 .fx.tone-p { --c: #EC4FA8; } .fx.tone-e { --c: #FF6B9A; }
 .fx-in { position: relative; display: block; max-width: 86vw; padding: 6px 4px; isolation: isolate; }
 .fx-in::before { content: ""; position: absolute; inset: -56px -70px; z-index: -1; background: radial-gradient(closest-side, rgba(20,8,38,.88), rgba(20,8,38,.5) 60%, transparent); filter: blur(6px); animation: fx-bg .3s ease-out both; }
-.fx-txt { display: block; text-align: center; font-size: 26px; line-height: 1.15; font-weight: 800; font-style: italic; text-transform: uppercase; color: #EFFFFC; text-shadow: 0 0 6px var(--c), 0 0 18px var(--c), 0 0 34px var(--c); clip-path: inset(-20% 100% -20% 0); animation: fx-write .7s linear forwards; }
+.fx-txt { display: block; text-align: center; font-size: 26px; line-height: 1.15; font-weight: 800; font-style: italic; text-transform: uppercase; color: #EFFFFC; text-shadow: 0 0 6px var(--c), 0 0 18px var(--c), 0 0 34px var(--c); clip-path: inset(-150% 100% -150% -40px); animation: fx-write .7s linear forwards; }
 .fx-beam { position: absolute; top: -8%; bottom: -8%; left: 0; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff, 0 0 16px var(--c), 0 0 30px var(--c); opacity: 0; animation: fx-beam .7s linear forwards; }
-@keyframes fx-write { to { clip-path: inset(-20% -2% -20% 0); } }
+@keyframes fx-write { to { clip-path: inset(-150% -40px -150% -40px); } }
 @keyframes fx-beam { 0% { left: 0; opacity: 1; } 95% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
 @keyframes fx-bg { from { opacity: 0; } }
 @keyframes fx-out { 0%, 80% { opacity: 1; filter: none; } 100% { opacity: 0; filter: blur(6px); } }

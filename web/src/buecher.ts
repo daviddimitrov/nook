@@ -8,16 +8,23 @@ export const GENRES = [
   "Fantasy",
   "Romantasy",
   "Science-Fiction",
+  "Dystopie",
   "Liebesroman",
   "Krimi & Thriller",
   "Horror",
   "Klassiker",
   "Gegenwartsroman",
   "Historischer Roman",
+  "Western",
+  "Graphic Novel",
+  "Kinderbuch",
   "Jugendbuch",
   "Biografie & Memoir",
   "Sachbuch & Ratgeber",
 ];
+
+/** Allgemeine Genres, nur wenn nichts Spezifischeres passt. */
+export const FALLBACK_GENRES = ["Jugendbuch", "Gegenwartsroman"];
 
 export const SHELVES: { name: string; rating: number }[] = [
   { name: "Lieblinge", rating: 3 },
@@ -327,7 +334,9 @@ function groups(books: Book[], by: (b: Book) => string): { key: string; books: B
 export function topGenre(books: Book[]): { genre: string; books: Book[] } | null {
   const withGenre = liked(books).filter((b) => b.genre);
   if (withGenre.length < 3) return null;
-  const top = groups(withGenre, (b) => b.genre as string)[0];
+  const all = groups(withGenre, (b) => b.genre as string);
+  // Ausweich-Genres verlieren bei Gleichstand gegen spezifischere
+  const top = all.find((g) => g.books.length === all[0].books.length && !FALLBACK_GENRES.includes(g.key)) ?? all[0];
   return top.books.length >= 2 ? { genre: top.key, books: top.books } : null;
 }
 
