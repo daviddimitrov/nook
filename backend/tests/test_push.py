@@ -120,3 +120,19 @@ def test_mitteilung_beim_teilen(people, gesendet):  # noqa: F811
     david("POST", "/api/books", {"googleId": "g1", "title": "Eva", "status": "lese"})
     assert david("POST", "/api/shares", {"bookId": "g1", "kind": "lese", "to": ["u2"]})[1] == {"sent": 1}
     assert gesendet[-1][1]["title"] == "david teilt ein Buch" and gesendet[-1][1]["body"] == "Eva"
+
+
+def test_neujahr_nur_wer_im_vorjahr_gelesen_hat(db, gesendet, monkeypatch):
+    monkeypatch.setattr(push.buecher, "today", lambda: "2027-01-01")
+    for u, book in {
+        "u1": {"status": "gelesen", "rating": 2, "year": 2026},
+        "u2": {"status": "gelesen", "rating": 2, "year": 2025, "reads": [{"year": 2026}]},
+        "u3": {"status": "gelesen", "rating": 3, "year": 2025},
+        "u4": {"status": "lese", "year": 2026},
+    }.items():
+        db.put_item(Item={"PK": f"USER#{u}", "SK": "PROFILE"})
+        db.put_item(Item={"PK": f"USER#{u}", "SK": "BOOK#b", "title": "T", **book})
+        push.save_subscription(u, abo(u))
+    assert push.new_year(None, None) == {"sent": 2}
+    assert sorted(e for e, _ in gesendet) == ["https://push.example/u1", "https://push.example/u2"]
+    assert gesendet[0][1]["title"] == "Dein Jahr 2026 in Büchern"

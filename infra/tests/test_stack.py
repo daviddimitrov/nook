@@ -60,3 +60,5 @@ def test_alte_domain_leitet_um(template):
 def test_empfehlungen_jede_nacht(template):
     template.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "cron(0 2 * * ? *)"})
     template.has_resource_properties("AWS::Lambda::Function", {"Handler": "empfehlungen.nightly", "Timeout": 900})
+    template.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "cron(0 9 1 1 ? *)"})
+    template.has_resource_properties("AWS::Lambda::Function", {"Handler": "push.new_year"})

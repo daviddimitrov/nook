@@ -335,10 +335,9 @@ export function Buecher({ api }: { api: NookApi }) {
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
   const januar = years.find((y) => y.year === reviewYear());
-  const openJanuar = (y: BookYear) => {
+  const markSeen = (y: BookYear) => {
     localStorage.setItem(SEEN_KEY, String(y.year));
     setSeen(y.year);
-    setStory(y);
   };
   const yearList = years.map((y) => y.year);
   const alle = year === "alle";
@@ -550,8 +549,36 @@ export function Buecher({ api }: { api: NookApi }) {
 
           {items?.length === 0 && <div className="empty">Noch keine Bücher. Oben nach einem Buch suchen.</div>}
 
-          {januar && (
-            <button type="button" className="chip-btn br-chip br-januar" onClick={() => openJanuar(januar)}>
+          {/* Bis zum ersten Öffnen oder Schließen große Neu-Karte, danach der kleine Chip */}
+          {januar && seen !== januar.year && (
+            <div className="news-card">
+              <button type="button" className="news-x" aria-label="Schließen" onClick={() => markSeen(januar)}>
+                <i className="bi bi-x-lg" />
+              </button>
+              <div className="news-fan">
+                {januar.books.slice(0, 3).map((b, i) => (
+                  <Cover key={i} src={b.cover} title={b.title} className="book-cover" />
+                ))}
+              </div>
+              <div>
+                <span className="news-tag">NEU</span>
+                <b>Dein Jahr {januar.year} in Büchern</b>
+                <small>Der Jahresrückblick ist da</small>
+                <button
+                  type="button"
+                  className="news-go"
+                  onClick={() => {
+                    markSeen(januar);
+                    setStory(januar);
+                  }}
+                >
+                  <i className="bi bi-play-fill" /> Ansehen
+                </button>
+              </div>
+            </div>
+          )}
+          {januar && seen === januar.year && (
+            <button type="button" className="chip-btn br-chip br-januar" onClick={() => setStory(januar)}>
               <i className="bi bi-stars" /> Jahresrückblick {januar.year}
             </button>
           )}
@@ -592,12 +619,7 @@ export function Buecher({ api }: { api: NookApi }) {
       )}
 
 
-      <Blasen
-        api={api}
-        onKeep={(hit) => add(hit, "merk")}
-        onMine={(title) => onMyList(title)}
-        news={januar && seen !== januar.year ? { year: januar.year, open: () => openJanuar(januar) } : null}
-      />
+      <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
 
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}
 

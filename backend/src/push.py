@@ -166,3 +166,41 @@ def notify(user_id, title, body, url="/", tag="nook"):
     except Exception as e:  # eine Mitteilung darf die Aktion nie scheitern lassen
         print(f"Push-Fehler: {e!r}")
     return sent
+
+
+# ---------- Neujahr ----------
+
+
+def read_in(books, year):
+    """Hat im Jahr mindestens ein Buch fertig (bewertet oder abgebrochen), auch als frühere Lesung."""
+    return any(
+        (b["status"] == "gelesen" and b.get("rating") is not None and b.get("year") == year)
+        or any(r.get("year") == year for r in b.get("reads", []))
+        for b in books
+    )
+
+
+def new_year(event, context):
+    """EventBridge, 1. Januar: Mitteilung „Jahresrückblick ist da“ an alle, die im Vorjahr gelesen haben."""
+    year = int(buecher.today()[:4]) - 1
+    # shortcut: Scan über die ganze Tabelle wie bei den Empfehlungen, reicht für wenige hundert Personen
+    kwargs = {
+        "FilterExpression": "SK = :p",
+        "ExpressionAttributeValues": {":p": "PROFILE"},
+        "ProjectionExpression": "PK",
+    }
+    subs = []
+    while True:
+        resp = table.scan(**kwargs)
+        subs += [i["PK"].removeprefix("USER#") for i in resp["Items"]]
+        if "LastEvaluatedKey" not in resp:
+            break
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    sent = 0
+    for sub in subs:
+        if read_in(buecher.books_of(sub), year):
+            sent += notify(
+                sub, f"Dein Jahr {year} in Büchern", "Der Jahresrückblick ist da. Schau ihn dir an!", tag="rueckblick"
+            )
+    print(f"Neujahr: {sent} Mitteilungen an {len(subs)} Personen")
+    return {"sent": sent}
