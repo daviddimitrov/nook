@@ -557,7 +557,8 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
       entries={y.books}
       steps={STEPS}
       extra={[
-        ...partners.map((p) => <Together key={`p-${p.name}`} mine={y.books} p={p} />),
+        // Freunde ohne gelesenes Buch im Zeitraum überspringen
+        ...partners.filter((p) => p.books.some((b) => (b.rating ?? 0) > 0)).map((p) => <Together key={`p-${p.name}`} mine={y.books} p={p} />),
         ...(pages && partners.some((p) => stackOf(p.books) > 0)
           ? [<Stacks key="stacks" stacks={[["Du", cm], ...partners.filter((p) => stackOf(p.books) > 0).map((p): [string, number] => [p.name, stackOf(p.books)])]} />]
           : []),
