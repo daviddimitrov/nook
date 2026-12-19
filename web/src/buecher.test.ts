@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import type { Book } from "./types";
 
 const book = (id: string, rating: number | null, year = 2025, status: Book["status"] = "gelesen"): Book => ({ id, title: id, author: "", status, rating, year });
@@ -220,5 +220,21 @@ describe("Lebenswerk", () => {
   it("fasst alle Jahre zusammen", () => {
     const l = lifetime([book("a", 3, 2020), book("b", 0, 2021), book("c", 2, 2022), book("d", null, 2022, "merk")]);
     expect([l.year, l.read, l.aborted, l.highlights.length, l.books.length]).toEqual([0, 2, 1, 1, 3]);
+  });
+});
+
+describe("CSV-Export", () => {
+  it("eine Zeile je Buch, Excel-tauglich, ohne Formeln", () => {
+    const csv = booksCsv([
+      { id: "1", title: 'Momo; "Zeit"', author: "=Ende", status: "gelesen", rating: 3, year: 2025, crown: true, reads: [{ year: 2019 }] },
+      { id: "2", title: "Weg", author: "X", status: "gelesen", rating: 0, year: null },
+      { id: "3", title: "Bald", author: "Y", status: "merk" },
+    ]);
+    const lines = csv.split("\r\n");
+    expect(csv.startsWith("\uFEFFTitel;Autor;Status")).toBe(true);
+    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;;ja;;2019`);
+    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;;");
+    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;;");
+    expect(lines).toHaveLength(5);
   });
 });

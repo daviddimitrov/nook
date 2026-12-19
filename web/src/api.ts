@@ -79,6 +79,8 @@ export class NookApi {
 
   me = () => this.request<{ name: string; avatar: string }>("GET", "/me");
   setAvatar = (avatar: string) => this.request<null>("PUT", "/me", { avatar });
+  /** Konto und alle Daten unwiderruflich löschen; der Server prüft das Passwort. */
+  deleteAccount = (password: string) => this.request<null>("DELETE", "/me", { password });
   /** Immer ein neuer Link, 14 Tage gültig; frühere bleiben gültig. */
   newInvite = async () => (await this.request<{ invite: string }>("POST", "/invite")).invite;
   findUser = (name: string) => this.request<Person & { state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);

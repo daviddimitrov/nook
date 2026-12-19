@@ -8,6 +8,7 @@ from decimal import Decimal
 import buecher
 import freunde
 import push
+import session
 import umzug
 from db import table
 
@@ -84,6 +85,26 @@ def me_get(me, p, q, body):
 
 def me_put(me, p, q, body):
     freunde.set_avatar(me["sub"], body.get("avatar"))
+    return 204, None
+
+
+def me_delete(me, p, q, body):
+    """Konto löschen: erst Passwort bei Cognito prüfen, dann Daten, zuletzt das Cognito-Konto (mit dessen Token)."""
+    password = body.get("password")
+    if not isinstance(password, str) or not password:
+        return 400, {"message": "Passwort nötig"}
+    try:
+        result = session.cognito().initiate_auth(
+            AuthFlow="USER_PASSWORD_AUTH",
+            ClientId=session.CLIENT_ID,
+            AuthParameters={"USERNAME": me["name"].lower(), "PASSWORD": password},
+        )["AuthenticationResult"]
+    except Exception as e:
+        if session.rejected(e):
+            return 403, {"message": "Passwort falsch"}
+        raise
+    freunde.delete_account(me["sub"])
+    session.cognito().delete_user(AccessToken=result["AccessToken"])
     return 204, None
 
 
@@ -206,6 +227,7 @@ ROUTES = [
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/me", me_get),
     ("PUT", r"/api/me", me_put),
+    ("DELETE", r"/api/me", me_delete),
     ("POST", r"/api/invite", invite_new),
     ("GET", r"/api/invite/(?P<code>[\w-]{1,40})", invite_check),
     ("GET", r"/api/users", user_search),
