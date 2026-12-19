@@ -7,7 +7,7 @@ import { forgotPassword, login, register, resetPassword, type AppConfig } from "
 type Mode = "login" | "register" | "forgot" | "reset";
 
 /** Passwortfeld mit Auge zum Anzeigen. */
-function PasswordInput({ value, onChange, autoComplete, minLength }: { value: string; onChange: (v: string) => void; autoComplete: string; minLength?: number }) {
+export function PasswordInput({ value, onChange, autoComplete, minLength }: { value: string; onChange: (v: string) => void; autoComplete: string; minLength?: number }) {
   const [shown, setShown] = useState(false);
   return (
     <span className="pw-field">

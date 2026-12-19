@@ -182,6 +182,8 @@ class NookStack(Stack):
                 "GOOGLE_BOOKS_KEY": os.environ.get("GOOGLE_BOOKS_KEY", ""),
                 # "nookname=quartoname", mehrere mit Komma: einmaliger Bücher-Umzug aus Quarto
                 "NOOK_IMPORT": os.environ.get("NOOK_IMPORT", ""),
+                # Konto löschen: Passwort prüfen und Cognito-Konto mit dessen eigenem Token löschen
+                "CLIENT_ID": client.user_pool_client_id,
                 **start_invite,
             },
             timeout=29,  # Nachschlagen von Covern, Genres, Seiten kann dauern; das HTTP API bricht nach 30 s ab

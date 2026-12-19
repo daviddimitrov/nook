@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -233,5 +233,21 @@ describe("Story-Seite", () => {
     expect(slideMs([])).toBe(9000);
     expect(slideMs([1200, Infinity, NaN])).toBe(9000);
     expect(slideMs([8000, 3000])).toBe(12000);
+  });
+});
+
+describe("CSV-Export", () => {
+  it("eine Zeile je Buch, Excel-tauglich, ohne Formeln", () => {
+    const csv = booksCsv([
+      { id: "1", title: 'Momo; "Zeit"', author: "=Ende", status: "gelesen", rating: 3, year: 2025, crown: true, reads: [{ year: 2019 }] },
+      { id: "2", title: "Weg", author: "X", status: "gelesen", rating: 0, year: null },
+      { id: "3", title: "Bald", author: "Y", status: "merk" },
+    ]);
+    const lines = csv.split("\r\n");
+    expect(csv.startsWith("\uFEFFTitel;Autor;Status")).toBe(true);
+    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;ja;;2019`);
+    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;");
+    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;");
+    expect(lines).toHaveLength(5);
   });
 });

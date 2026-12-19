@@ -375,3 +375,31 @@ export function yearKing(books: Book[]): Book | undefined {
   const choices = crownChoices(books);
   return books.find((b) => b.crown) ?? (choices.length === 1 ? choices[0] : undefined);
 }
+
+const STATUS_TEXT: Record<Book["status"], string> = { merk: "Merkliste", lese: "Lese ich", gelesen: "Gelesen" };
+
+/** Alle Bücher als CSV für Excel (Semikolon, BOM). Zellen mit = + - @ am Anfang bekommen ' davor (keine Formeln). */
+export function booksCsv(books: Book[]): string {
+  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen"];
+  const cell = (v: unknown) => {
+    const s = v === null || v === undefined ? "" : String(v);
+    const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+    return /[";\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
+  };
+  const rows = books.map((b) => [
+    b.title,
+    b.author,
+    b.status === "gelesen" && b.rating === 0 ? "Abgebrochen" : STATUS_TEXT[b.status],
+    b.rating || "",
+    b.year,
+    b.started?.slice(0, 10),
+    b.finished?.slice(0, 10),
+    b.days,
+    b.pages,
+    b.genre,
+    b.crown ? "ja" : "",
+    b.published,
+    (b.reads ?? []).map((r) => r.year ?? "?").join(", "),
+  ]);
+  return "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
+}
