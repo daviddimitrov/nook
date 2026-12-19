@@ -1,7 +1,7 @@
 /** Fachlogik für Bücher ohne React. */
 
 import { fmtDate } from "./dates";
-import type { Book } from "./types";
+import type { Book, BookHit } from "./types";
 
 /** Feste Genre-Liste, gleich wie GENRE_LIST im Backend: jedes Buch hat genau eins. */
 export const GENRES = [
@@ -417,4 +417,16 @@ export function booksCsv(books: Book[]): string {
     (b.reads ?? []).map((r) => r.year ?? "?").join(", "),
   ]);
   return "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
+}
+
+const plain = (t: string) => t.normalize("NFKD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** Vorschläge beim Tippen: Titel der Werke, dazu Autor:innen, deren Name ein Suchwort enthält. */
+export function suggestions(hits: BookHit[], query: string): { text: string; author?: string; kind: "titel" | "autor" }[] {
+  const words = plain(query).split(/\s+/).filter((w) => w.length >= 3);
+  const authors = [...new Set(hits.flatMap((h) => h.author.split(", ")))].filter((a) => words.some((w) => plain(a).includes(w)));
+  return [
+    ...authors.map((a) => ({ text: a, kind: "autor" as const })),
+    ...hits.map((h) => ({ text: h.title, author: h.author, kind: "titel" as const })),
+  ].slice(0, 8);
 }

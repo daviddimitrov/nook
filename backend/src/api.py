@@ -37,7 +37,7 @@ def books_list(me, p, q, body):
 def books_search(me, p, q, body):
     query = (q.get("q") or "").strip()
     try:
-        return 200, buecher.search(query) if len(query) >= 2 else []
+        return 200, buecher.search(query, q.get("ausgaben") == "1") if len(query) >= 2 else []
     except urllib.error.HTTPError as e:
         print(f"Google Books {e.code}: {e.read()[:300]!r}")
         return 502, {"message": f"Google Books antwortet nicht (Fehler {e.code})"}

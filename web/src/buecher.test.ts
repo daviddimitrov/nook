@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -270,5 +270,18 @@ describe("genreChoices", () => {
   it("ohne KI-Genres nur das gewählte", () => {
     expect(genreChoices({ genre: "Horror" })).toEqual(["Horror"]);
     expect(genreChoices({ genre: null })).toEqual([]);
+  });
+});
+
+describe("Suchvorschläge", () => {
+  it("Autor:innen mit Suchwort zuerst, dann Titel, höchstens 8", () => {
+    const hit = (title: string, author: string) => ({ googleId: title, title, author });
+    const hits = [hit("Harry Potter und die Kammer des Schreckens", "J.K. Rowling"), hit("Der Ruf des Kuckucks", "Robert Galbraith, J.K. Rowling")];
+    expect(suggestions(hits, "rowling").map((s) => [s.kind, s.text])).toEqual([
+      ["autor", "J.K. Rowling"],
+      ["titel", "Harry Potter und die Kammer des Schreckens"],
+      ["titel", "Der Ruf des Kuckucks"],
+    ]);
+    expect(suggestions(hits, "Kammer des")).toHaveLength(2);
   });
 });
