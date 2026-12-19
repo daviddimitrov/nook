@@ -127,6 +127,14 @@ def genre_of(categories):
     return None
 
 
+def blurb_of(text):
+    """Klappentext ohne HTML, auf Satzende oder 400 Zeichen gekürzt."""
+    plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
+    if len(plain) <= 400:
+        return plain or None
+    return plain[:400].rsplit(" ", 1)[0] + " …"
+
+
 def volume(v):
     info = v.get("volumeInfo") or {}
     links = info.get("imageLinks") or {}
@@ -139,6 +147,7 @@ def volume(v):
         "cover": cover.replace("http://", "https://").replace("&edge=curl", "") if cover else None,
         "genre": genre_of(info.get("categories")),
         "pages": info.get("pageCount") or None,
+        "blurb": blurb_of(info.get("description")),
         "votes": info.get("ratingsCount") or 0,
     }
 
@@ -161,7 +170,7 @@ def clean_title(title):
     return re.sub(r"\s*\([^)]*\)", "", title).strip() or title
 
 
-def search(q, editions=False):
+def search(q, editions=False, page=0):
     """Ein Treffer je Werk (Titel ohne Zusatz + Autor-Nachname), nur Deutsch und Englisch.
 
     shortcut: 2 Google-Abfragen je Suche (4 mit Akzenten), bei Quota-Problemen die Englisch-Abfrage sparen.
@@ -169,12 +178,13 @@ def search(q, editions=False):
     Gezeigt wird die beste Ausgabe (Deutsch, Cover, Seitenzahl, Bewertungen) mit dem frühesten Jahr aller Ausgaben.
     Zuerst Werke, deren Titel alle Suchwörter enthält, dann die mit mehr Ausgaben und Bewertungen.
     editions=True: alle Ausgaben einzeln (Cover tauschen im Buch-Menü).
+    page: Blättern, je Seite die nächsten 40 Google-Treffer (leer = Ende).
     """
     hits = {}
     for query in dict.fromkeys([q, fold(q)]):
         # Einmal nur Deutsch (sonst verdrängen englische Ausgaben die deutschen), einmal alles
         for lang in ({"langRestrict": "de"}, {}):
-            for v in google(q=query, maxResults=40, **lang):
+            for v in google(q=query, maxResults=40, startIndex=page * 40, **lang):
                 info = v.get("volumeInfo") or {}
                 hit = volume(v)
                 hit["lang"] = info.get("language")
@@ -219,7 +229,7 @@ def search(q, editions=False):
         }
 
     ranked = sorted(map(best, works.values()), key=lambda w: w.pop("_rank"))
-    return ranked[:10]
+    return ranked
 
 
 def public(hit):
