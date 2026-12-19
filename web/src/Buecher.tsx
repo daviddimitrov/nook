@@ -443,6 +443,25 @@ export function Buecher({ api }: { api: NookApi }) {
     </div>
   );
   const slot = document.getElementById("topbar-slot");
+  // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk
+  const review = shown && shown.year < new Date().getFullYear() ? shown : alle && years.length > 0 ? lifetime(allReads) : null;
+  const reviewCard = review && (
+    <button type="button" className="news-card br-card" onClick={() => setStory(review)}>
+      <div className="news-fan">
+        {(review.highlights.length >= 3 ? review.highlights : review.books).slice(0, 3).map((b, i) => (
+          <Cover key={i} src={b.cover} title={b.title} className="book-cover" />
+        ))}
+      </div>
+      <div>
+        <small className="br-card-tag">
+          <i className="bi bi-stars" /> {review.year ? "Dein Lesejahr" : "Über alle Jahre"}
+        </small>
+        <b>{review.year ? `Jahresrückblick ${review.year}` : "Lebenswerk"}</b>
+        <small>{review.read} {review.read === 1 ? "Buch" : "Bücher"} gelesen</small>
+      </div>
+      <i className="bi bi-chevron-right br-card-go" />
+    </button>
+  );
   const yearSwitch = (
     <div className={`year-switch${menu ? " open" : ""}`}>
       {menu && <button type="button" className="year-shade" aria-label="Menü schließen" onClick={() => setMenu(false)} />}
@@ -469,23 +488,6 @@ export function Buecher({ api }: { api: NookApi }) {
           </div>
         )}
       </div>
-      {/* Jahresrückblick bzw. Lebenswerk sitzt ganz oben rechts in der Kopfzeile */}
-      {slot &&
-        (shown && shown.year < new Date().getFullYear()
-          ? createPortal(
-              <button type="button" className="chip-btn br-chip" onClick={() => setStory(shown)}>
-                <i className="bi bi-stars" /> Jahresrückblick
-              </button>,
-              slot,
-            )
-          : alle && years.length > 0
-            ? createPortal(
-                <button type="button" className="chip-btn br-chip" onClick={() => setStory(lifetime(allReads))}>
-                  <i className="bi bi-stars" /> Lebenswerk
-                </button>,
-                slot,
-              )
-            : null)}
     </div>
   );
 
@@ -504,9 +506,11 @@ export function Buecher({ api }: { api: NookApi }) {
         if (next) setYear(next);
       }}
     >
-      {rate ? null : searched !== null ? resultsPage : yearSwitch}
+      {/* Jahreswahl sitzt immer oben rechts in der Kopfzeile */}
+      {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : yearSwitch}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
+          {reviewCard}
           {[shown ? yearKing(shown.books) : undefined]
             .filter((b) => b !== undefined)
             .map((b) => (
