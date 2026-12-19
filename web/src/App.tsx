@@ -41,7 +41,7 @@ export function App({ api }: { api: NookApi }) {
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
               {requests > 0 && !menu && <span className="menu-dot">{requests}</span>}
             </button>
-            <div className="topbar-title">NOOK</div>
+            <div className="topbar-title">PURL</div>
             <div id="topbar-slot" />
           </header>
           {menu && (

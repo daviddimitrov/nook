@@ -56,7 +56,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
   return (
     <div className="login">
       <img className="login-logo" src="/icon-192.png" alt="" width="96" height="96" />
-      <div className="brand-title">NOOK</div>
+      <div className="brand-title">PURL</div>
 
       {mode === "login" && (
         <form className="login-form" onSubmit={run(async () => {
@@ -85,7 +85,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
             onDone();
           })}>
           <p className="muted center">
-            {inviter === null ? "Einladung wird geprüft …" : inviter === false ? "Dieser Einladungslink gilt nicht (mehr)." : inviter === "Nook" ? "Willkommen bei Nook" : `${inviter} hat dich eingeladen`}
+            {inviter === null ? "Einladung wird geprüft …" : inviter === false ? "Dieser Einladungslink gilt nicht (mehr)." : inviter === "Purl" ? "Willkommen bei Purl" : `${inviter} hat dich eingeladen`}
           </p>
           {inviter !== false && (
             <>

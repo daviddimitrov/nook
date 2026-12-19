@@ -22,7 +22,7 @@ from botocore.config import Config
 COOKIE = "nook_rt"
 PATH = "/api/auth"
 MAX_AGE = 365 * 24 * 3600
-ORIGIN = os.environ.get("APP_ORIGIN", "https://nook.daviddimitrov.de")
+ORIGIN = os.environ.get("APP_ORIGIN", "https://purl.daviddimitrov.de")
 CLIENT_ID = os.environ.get("CLIENT_ID", "")
 
 
