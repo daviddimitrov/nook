@@ -184,6 +184,11 @@ def search(q, editions=False):
         ranked = sorted(hits.values(), key=lambda h: -h["votes"])
         return [public(h) for h in ranked[:10]]
     found = [h for h in hits.values() if h["lang"] in ("de", "en")]
+    by = re.fullmatch(r'inauthor:"(.+)"', q)
+    if by:
+        # Google sucht unscharf: nur Werke dieser Person, nicht Biografien über sie
+        surname = norm(by[1].split()[-1])
+        found = [h for h in found if surname in norm(h["author"])]
 
     works = {}
     for i, h in enumerate(found):

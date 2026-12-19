@@ -108,6 +108,8 @@ def test_suche_gruppiert_ausgaben_und_wirft_muell_raus(monkeypatch):
         ("en", "Harry Potter and the Chamber of Secrets", "1999"),
     ]
     assert len(buecher.search("Harry Potter", editions=True)) == 9
+    by_author = buecher.search('inauthor:"J. K. Rowling"')
+    assert [h["googleId"] for h in by_author] == ["s16", "box", "en"]  # meiste Ausgaben zuerst, ohne Garbe
 
 
 def test_cover_entfernen_bleibt_leer(profile, monkeypatch):

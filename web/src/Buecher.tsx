@@ -128,11 +128,12 @@ export function Buecher({ api }: { api: NookApi }) {
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
-  const openSearch = (text: string) => {
+  // q: was Google bekommt (bei Autor:innen inauthor:"…", dann nur deren Werke, bekannteste zuerst)
+  const openSearch = (text: string, q = text) => {
     const t = text.trim();
     if (t.length < 2) return;
     (document.activeElement as HTMLElement | null)?.blur(); // Tastatur zu
-    lastSearch.current = t;
+    lastSearch.current = q;
     setQuery(t);
     setSearched(t);
     setResults(null);
@@ -140,9 +141,9 @@ export function Buecher({ api }: { api: NookApi }) {
     if (window.location.hash !== "#suche") window.location.hash = "#suche";
     window.scrollTo(0, 0);
     api
-      .searchBooks(t)
-      .then((r) => lastSearch.current === t && setFound(r))
-      .catch(() => lastSearch.current === t && setFound("error"));
+      .searchBooks(q)
+      .then((r) => lastSearch.current === q && setFound(r))
+      .catch(() => lastSearch.current === q && setFound("error"));
   };
   const closeSearch = () => {
     setQuery("");
@@ -369,7 +370,7 @@ export function Buecher({ api }: { api: NookApi }) {
           {results !== "error" && results.length === 0 && <div className="empty">Nichts gefunden</div>}
           {results !== "error" &&
             suggestions(results, query).map((s) => (
-              <button key={s.kind + s.text + s.author} type="button" className="media-result suggest" onClick={() => openSearch(s.text)}>
+              <button key={s.kind + s.text + s.author} type="button" className="media-result suggest" onClick={() => openSearch(s.text, s.kind === "autor" ? `inauthor:"${s.text}"` : s.text)}>
                 <i className={`bi ${s.kind === "autor" ? "bi-person" : "bi-book"}`} />
                 <span className="media-result-title">
                   {s.text}
