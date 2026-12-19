@@ -148,6 +148,15 @@ def test_nachts_nur_faellige(welt, db, monkeypatch):
     assert built == ["u2"]
 
 
+def test_einmal_ausloeser_nur_importierte(welt, db, monkeypatch):
+    built = []
+    monkeypatch.setattr(empfehlungen, "build", lambda sub, today: built.append(sub))
+    db.put_item(Item={"PK": "USER#u1", "SK": "IMPORT#quarto"})
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "at": date.today().isoformat()})
+    assert empfehlungen.nightly({"sk": "IMPORT#quarto"}, None) == {"done": 1}
+    assert built == ["u1"]
+
+
 def test_fehler_einer_person_stoppt_nicht(welt, monkeypatch):
     monkeypatch.setattr(empfehlungen, "build", lambda sub, today: 1 / 0)
     assert empfehlungen.nightly({}, None) == {"done": 0}
