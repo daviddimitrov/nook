@@ -1,9 +1,10 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
 import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { lesetyp, lesetypBild } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
@@ -91,46 +92,8 @@ function EmptyCover({ className, title }: { className: string; title?: string })
   );
 }
 
-/** Gehirn (Tabler Icons, MIT), gebrochen mit Riss. Sachbücher bekommen Gehirne statt Herzen. */
-const BRAIN_PATHS = [
-  "M15.5 13a3.5 3.5 0 0 0 -3.5 3.5v1a3.5 3.5 0 0 0 7 0v-1.8",
-  "M8.5 13a3.5 3.5 0 0 1 3.5 3.5v1a3.5 3.5 0 0 1 -7 0v-1.8",
-  "M17.5 16a3.5 3.5 0 0 0 0 -7h-.5",
-  "M19 9.3v-2.8a3.5 3.5 0 0 0 -7 0",
-  "M6.5 16a3.5 3.5 0 0 1 0 -7h.5",
-  "M5 9.3v-2.8a3.5 3.5 0 0 1 7 0v10",
-];
-
-export function Brain({ on = true, broken = false }: { on?: boolean; broken?: boolean }) {
-  const id = useId().replace(/:/g, "");
-  const paths = BRAIN_PATHS.map((d) => <path key={d} d={d} />);
-  return (
-    <svg viewBox="0 0 24 24" className={`brain${on ? "" : " off"}${broken ? " broken" : ""}`} aria-hidden="true">
-      {broken ? (
-        <>
-          <clipPath id={`${id}l`}>
-            <rect x="0" y="0" width="12" height="24" />
-          </clipPath>
-          <clipPath id={`${id}r`}>
-            <rect x="12" y="0" width="12" height="24" />
-          </clipPath>
-          {/* zwei Hälften, leicht auseinander gekippt */}
-          <g clipPath={`url(#${id}l)`} className="half-l">
-            <g transform="translate(-1 0.5) rotate(-6 12 12)">{paths}</g>
-          </g>
-          <g clipPath={`url(#${id}r)`} className="half-r">
-            <g transform="translate(1 0.5) rotate(6 12 12)">{paths}</g>
-          </g>
-        </>
-      ) : (
-        paths
-      )}
-    </svg>
-  );
-}
-
 /** Was im Rückblick vorkommt: Bücher oder Filme und Staffeln. */
-export type Entry = { id: string; title?: string; cover?: string | null; rating?: number | null; sachbuch?: boolean; n?: number };
+export type Entry = { id: string; title?: string; cover?: string | null; rating?: number | null; n?: number };
 
 /** Kleine Cover als Fächer. */
 function Fan({ books }: { books: Entry[] }) {
@@ -151,14 +114,8 @@ function Fan({ books }: { books: Entry[] }) {
   );
 }
 
-/** beat: volle Herzen/Gehirne schlagen nacheinander von links kurz. */
-function Icon({ rating, brain = false, beat = false }: { rating: number; brain?: boolean; beat?: boolean }) {
-  if (brain)
-    return (
-      <span className={`br-s-icon brains${beat ? " beat" : ""}`}>
-        {rating === 0 ? <Brain broken /> : [1, 2, 3].map((n) => <Brain key={n} on={n <= rating} />)}
-      </span>
-    );
+/** beat: volle Herzen schlagen nacheinander von links kurz. */
+function Icon({ rating, beat = false }: { rating: number; beat?: boolean }) {
   if (rating === 0)
     return beat ? (
       // ganzes Herz liegt über dem gebrochenen und verschwindet: das Herz bricht
@@ -178,14 +135,9 @@ function Icon({ rating, brain = false, beat = false }: { rating: number; brain?:
   );
 }
 
-/** brain: Seite für Sachbücher (Gehirne), sonst nur Romane bzw. Filme */
-export type Step = { rating: number; one: string; many: string; brain?: boolean };
+export type Step = { rating: number; one: string; many: string };
 
 const STEPS: Step[] = [
-  { rating: 0, one: "Sachbuch abgebrochen", many: "Sachbücher abgebrochen", brain: true },
-  { rating: 1, one: "Sachbuch mit einem Gehirn", many: "Sachbücher mit einem Gehirn", brain: true },
-  { rating: 2, one: "Sachbuch mit zwei Gehirnen", many: "Sachbücher mit zwei Gehirnen", brain: true },
-  { rating: 3, one: "Highlight mit drei Gehirnen", many: "Highlights mit drei Gehirnen", brain: true },
   { rating: 0, one: "Buch abgebrochen", many: "Bücher abgebrochen" },
   { rating: 1, one: "Buch mit einem Herz", many: "Bücher mit einem Herz" },
   { rating: 2, one: "Buch mit zwei Herzen", many: "Bücher mit zwei Herzen" },
@@ -200,11 +152,11 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
     intro,
     ...lead,
     ...steps.flatMap((s) => {
-      const books = entries.filter((b) => b.rating === s.rating && !!b.sachbuch === !!s.brain);
+      const books = entries.filter((b) => b.rating === s.rating);
       if (!books.length) return [];
       return [
         <>
-          <Icon rating={s.rating} brain={s.brain} beat />
+          <Icon rating={s.rating} beat />
           <div className="br-s-num">{books.length}</div>
           <div className="br-s-label">{books.length === 1 ? s.one : s.many}</div>
           <Fan books={books} />
@@ -457,8 +409,8 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
             {both.slice(0, 3).map((b) => (
               <div key={b.title}>
                 <Cover src={b.cover} title={b.title} />
-                <div>Du <Icon rating={b.mine} brain={b.sachbuch} /></div>
-                <div>{p.name.slice(0, 1)} <Icon rating={b.theirs} brain={b.sachbuch} /></div>
+                <div>Du <Icon rating={b.mine} /></div>
+                <div>{p.name.slice(0, 1)} <Icon rating={b.theirs} /></div>
               </div>
             ))}
           </div>
@@ -512,7 +464,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
           <div><b>{y.highlights.length}</b>Lieblinge</div>
           {pages && <div><b>{fmt(pages.total)}</b>Seiten</div>}
         </div>
-        <div className="br-share-brand">NOOK</div>
+        <div className="br-share-brand">PURL</div>
       </div>
       <span onClick={(e) => e.stopPropagation()}>
         <ShareImageButton target={ref} filename={life ? "lebenswerk.png" : `lesejahr-${y.year}.png`} version={Object.keys(data).join()} />
@@ -533,6 +485,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
   const time = timeTravel(y.books);
+  const typ = life ? null : lesetyp(y.books);
   const choices = life ? [] : crownChoices(y.books);
   const again = y.books.filter((b) => (b.n ?? 1) > 1);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
@@ -564,6 +517,16 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
           ? [<Feature key="z" eyebrow="Zeitreise" value={`${firstYear(time.oldest)} – ${firstYear(time.newest)}`} label={`Im Schnitt erschienen ${time.avg}`} books={[time.oldest, time.newest]} />]
           : []),
         ...(again.length ? [<Again key="again" books={again} />] : []),
+        ...(typ
+          ? [
+              <Fragment key="typ">
+                <div className="br-s-eyebrow">Dein Lesetyp</div>
+                <img className="br-typ" src={lesetypBild(typ.nr)} alt="" />
+                <div className="br-s-value">{typ.name}</div>
+                <div className="br-s-label">{typ.value}</div>
+              </Fragment>,
+            ]
+          : []),
       ]}
       entries={y.books}
       steps={STEPS}

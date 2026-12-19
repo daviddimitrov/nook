@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { ask, notify } from "./meldungen";
 import { cache, errorText, type NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
@@ -17,7 +18,6 @@ export function Freunde({ api }: { api: NookApi }) {
   const [data, setData] = useState<Friends | null>(() => cache.get<Friends>("friends"));
   const [query, setQuery] = useState("");
   const [hit, setHit] = useState<Awaited<ReturnType<NookApi["findUser"]>> | "none" | null>(null);
-  const [message, setMessage] = useState("");
   const [open, setOpen] = useState<Friend | null>(null);
   const [common, setCommon] = useState<CommonBook[] | null>(null);
 
@@ -39,24 +39,24 @@ export function Freunde({ api }: { api: NookApi }) {
   const act = (run: Promise<unknown>, text: string) =>
     run.then(
       () => {
-        setMessage(text);
+        notify(text, "p");
         setHit(null);
         setQuery("");
         void load();
       },
-      (e: unknown) => setMessage(errorText(e, "Hat nicht geklappt.")),
+      (e: unknown) => notify(errorText(e, "Hat nicht geklappt."), "e"),
     );
   const invite = async () => {
     try {
       // Jeder Druck macht einen neuen Link (14 Tage gültig), die früheren bleiben gültig
-      const link = inviteLink(await api.newInvite());
-      if (navigator.share) await navigator.share({ title: "Nook", text: "Komm zu Nook, unseren Bücher-Regalen:", url: link });
+      const text = `Komm zu Purl und teile, was du liest: ${inviteLink(await api.newInvite())}`;
+      if (navigator.share) await navigator.share({ title: "Purl", text });
       else {
-        await navigator.clipboard.writeText(link);
-        setMessage("Einladungslink kopiert.");
+        await navigator.clipboard.writeText(text);
+        notify("Link kopiert", "p");
       }
     } catch (e) {
-      if (!(e instanceof DOMException && e.name === "AbortError")) setMessage("Link konnte nicht geteilt werden.");
+      if (!(e instanceof DOMException && e.name === "AbortError")) notify("Link konnte nicht geteilt werden", "e");
     }
   };
   const openFriend = (f: Friend) => {
@@ -89,8 +89,8 @@ export function Freunde({ api }: { api: NookApi }) {
               <div key={b.id} className="row common-row">
                 <Cover src={b.cover} title={b.title} className="common-cover" />
                 <b>{b.title}</b>
-                <Hearts rating={b.mine} brain={b.sachbuch} />
-                <Hearts rating={b.theirs} brain={b.sachbuch} />
+                <Hearts rating={b.mine} />
+                <Hearts rating={b.theirs} />
               </div>
             ))}
           </div>
@@ -99,9 +99,11 @@ export function Freunde({ api }: { api: NookApi }) {
           type="button"
           className="link-danger"
           onClick={() => {
-            if (!window.confirm(`${open.name} als Freund entfernen?`)) return;
-            setOpen(null);
-            void act(api.removeFriend(open.id), `${open.name} entfernt.`);
+            void ask({ title: `${open.name} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
+              if (!yes) return;
+              setOpen(null);
+              void act(api.removeFriend(open.id), "Getrennte Wege");
+            });
           }}
         >
           Freund entfernen
@@ -130,11 +132,11 @@ export function Freunde({ api }: { api: NookApi }) {
           <Avatar id={hit.avatar} size="s" />
           <b>{hit.name}</b>
           {hit.state === "none" ? (
-            <button type="button" className="btn primary" onClick={() => void act(api.sendRequest(hit.id), `Anfrage an ${hit.name} gesendet.`)}>
+            <button type="button" className="btn primary" onClick={() => void act(api.sendRequest(hit.id), "Anfrage ist raus")}>
               Anfrage senden
             </button>
           ) : hit.state === "in" ? (
-            <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(hit.id), `Du bist jetzt mit ${hit.name} befreundet.`)}>
+            <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(hit.id), "Neue Lesefreundschaft")}>
               Annehmen
             </button>
           ) : (
@@ -142,7 +144,6 @@ export function Freunde({ api }: { api: NookApi }) {
           )}
         </div>
       )}
-      <p className="small muted media-msg">{message}</p>
 
       {data && data.incoming.length > 0 && (
         <>
@@ -154,10 +155,10 @@ export function Freunde({ api }: { api: NookApi }) {
             <div key={r.id} className="row friend-row">
               <Avatar id={r.avatar} size="s" />
               <b>{r.name}</b>
-              <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(r.id), `Du bist jetzt mit ${r.name} befreundet.`)}>
+              <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(r.id), "Neue Lesefreundschaft")}>
                 Annehmen
               </button>
-              <button type="button" className="icon-btn" aria-label={`${r.name} ablehnen`} onClick={() => void act(api.dropRequest(r.id), "Abgelehnt.")}>
+              <button type="button" className="icon-btn" aria-label={`${r.name} ablehnen`} onClick={() => void act(api.dropRequest(r.id), "Abgelehnt")}>
                 <i className="bi bi-x-lg" />
               </button>
             </div>

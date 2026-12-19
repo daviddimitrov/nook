@@ -6,6 +6,7 @@ import { Avatar, AvatarPicker } from "./Avatar";
 import { logout, userName } from "./auth";
 import { booksCsv, recommendPrompt } from "./buecher";
 import { PasswordInput } from "./Login";
+import { notify } from "./meldungen";
 import { PushToggle } from "./PushToggle";
 import type { Book } from "./types";
 
@@ -43,13 +44,10 @@ function DeleteAccount({ api, onClose }: { api: NookApi; onClose: () => void }) 
     }
   };
   return (
-    <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <form className="rate-sheet delete-sheet" role="dialog" aria-label="Konto löschen" onSubmit={(e) => void submit(e)}>
-        <button type="button" className="rate-x" aria-label="Schließen" onClick={onClose} disabled={busy}>
-          <i className="bi bi-x-lg" />
-        </button>
-        <div className="rate-title">Konto löschen?</div>
-        <p className="small">Alle deine Bücher, Freundschaften und geteilten Blasen sind danach weg. Das lässt sich nicht rückgängig machen.</p>
+    <div className="dlg-back" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <form className="dlg delete-sheet" role="alertdialog" aria-modal="true" aria-labelledby="del-t" onSubmit={(e) => void submit(e)}>
+        <div className="dlg-t" id="del-t">Konto löschen?</div>
+        <p className="dlg-x">Alle deine Bücher, Freundschaften und geteilten Blasen sind danach weg. Das lässt sich nicht rückgängig machen.</p>
         <label className="field">
           <span>Passwort</span>
           <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
@@ -58,9 +56,10 @@ function DeleteAccount({ api, onClose }: { api: NookApi; onClose: () => void }) 
           <input type="checkbox" checked={withCsv} onChange={(e) => setWithCsv(e.target.checked)} /> Vorher meine Bücher als CSV herunterladen
         </label>
         {error && <div className="small error-text">{error}</div>}
-        <button type="submit" className="btn settings-btn danger-btn" disabled={busy || !password}>
-          <i className="bi bi-trash3" /> {busy ? "Wird gelöscht …" : "Endgültig löschen"}
-        </button>
+        <div className="dlg-btns">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Abbrechen</button>
+          <button type="submit" className="btn dlg-ok" disabled={busy || !password}>{busy ? "Wird gelöscht …" : "Löschen"}</button>
+        </div>
       </form>
     </div>
   );
@@ -80,7 +79,8 @@ export function Einstellungen({ api }: { api: NookApi }) {
   const pick = (id: string) => {
     setAvatar(id);
     setPicking(false);
-    api.setAvatar(id).catch(() => undefined);
+    notify("Neuer Look");
+    api.setAvatar(id).catch(() => notify("Konnte nicht gespeichert werden", "e"));
   };
   const copyPrompt = async () => {
     try {

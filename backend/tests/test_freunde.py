@@ -51,11 +51,9 @@ def test_einladung_oeffentlich_pruefen_immer_neu_14_tage(profile, monkeypatch):
 def test_profilbild_waehlen_und_standard(profile):
     start = call("GET", "/api/me")[1]["avatar"]
     assert start in freunde.AVATARS
-    assert call("PUT", "/api/me", {"avatar": "drache"})[0] == 204
-    assert call("GET", "/api/me")[1]["avatar"] == "drache"
-    assert call("PUT", "/api/me", {"avatar": "drache.gold"})[0] == 204
-    assert call("GET", "/api/me")[1]["avatar"] == "drache.gold"
-    assert call("PUT", "/api/me", {"avatar": "drache.grün"})[0] == 400
+    assert call("PUT", "/api/me", {"avatar": "36"})[0] == 204
+    assert call("GET", "/api/me")[1]["avatar"] == "36"
+    assert call("PUT", "/api/me", {"avatar": "drache.gold"})[0] == 400
     assert call("PUT", "/api/me", {"avatar": "nix"})[0] == 400
 
 
@@ -76,7 +74,7 @@ def test_registrieren_nur_mit_link_und_gueltigem_namen(profile):
 
 def test_startlink_fuer_das_erste_konto(monkeypatch):
     monkeypatch.setenv("NOOK_START_INVITE", "s" * 20)
-    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Nook"})
+    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Purl"})
     monkeypatch.setenv("NOOK_START_INVITE", "kurz")  # zu kurze Startcodes gelten nie
     assert call("GET", "/api/invite/kurz12", sub=None)[0] == 404
 
@@ -135,7 +133,7 @@ def gelesen(sub, bid, title, rating, year=2026, author="Eva Muster", pages=None)
 
 
 def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
-    for f in ("fill_covers", "fill_genres", "fill_kinds", "fill_first_years", "fill_pages"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     david, judith, lena = people
     befreunden(david, judith, "u2", "u1")
@@ -157,7 +155,7 @@ def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
     shared = [b for b in j["books"] if b["title"]]
     assert [(b["title"], b["rating"], b["pages"]) for b in shared] == [("Eva", 3, 300)]
     hidden = next(b for b in j["books"] if not b["title"])
-    assert hidden == {"rating": 1, "pages": 100, "id": "", "title": "", "author": "", "cover": None, "sachbuch": False}
+    assert hidden == {"rating": 1, "pages": 100, "id": "", "title": "", "author": "", "cover": None}
     assert next(p for p in body if p["name"] == "lena")["books"] == []  # Freunde ohne Bücher bleiben drin
     assert david("GET", "/api/books/together", query={"year": "x"})[0] == 400
     assert david("GET", "/api/books/together", query={"year": "alle"})[0] == 200
@@ -205,7 +203,7 @@ def test_umzug_aus_quarto_einmalig(profile, monkeypatch):
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK_SEED#v1"})
     qt.put_item(Item={"PK": "USER#q2", "SK": "BOOK#x", "title": "Fremd", "status": "merk"})
     monkeypatch.setenv("NOOK_IMPORT", "David=David, lena=niemand")
-    for f in ("fill_covers", "fill_genres", "fill_kinds", "fill_first_years", "fill_pages"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     assert [b["id"] for b in call("GET", "/api/books")[1]] == ["sheet-0"]
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK#neu", "title": "Neu", "status": "merk"})

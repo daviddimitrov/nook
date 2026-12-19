@@ -232,9 +232,9 @@ describe("CSV-Export", () => {
     ]);
     const lines = csv.split("\r\n");
     expect(csv.startsWith("\uFEFFTitel;Autor;Status")).toBe(true);
-    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;;ja;;2019`);
-    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;;");
-    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;;");
+    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;ja;;2019`);
+    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;");
+    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;");
     expect(lines).toHaveLength(5);
   });
 });

@@ -3,6 +3,22 @@
 import { fmtDate } from "./dates";
 import type { Book } from "./types";
 
+/** Feste Genre-Liste, gleich wie GENRE_LIST im Backend: jedes Buch hat genau eins. */
+export const GENRES = [
+  "Fantasy",
+  "Romantasy",
+  "Science-Fiction",
+  "Liebesroman",
+  "Krimi & Thriller",
+  "Horror",
+  "Klassiker",
+  "Gegenwartsroman",
+  "Historischer Roman",
+  "Jugendbuch",
+  "Biografie & Memoir",
+  "Sachbuch & Ratgeber",
+];
+
 export const SHELVES: { name: string; rating: number }[] = [
   { name: "Lieblinge", rating: 3 },
   { name: "Gut", rating: 2 },
@@ -261,8 +277,6 @@ export interface Shared {
   cover?: string | null;
   mine: number;
   theirs: number;
-  /** Sachbuch bei mir: Gehirne statt Herzen */
-  sachbuch?: boolean;
 }
 
 const same = (t: string) => t.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -286,7 +300,7 @@ export function sameBook(a: Ident, b: Ident): boolean {
 export function bothRead(mine: Book[], theirs: { title: string; rating?: number | null }[]): { both: Shared[]; apart: Shared | null } {
   const both = mine.flatMap((m) => {
     const t = theirs.find((x) => same(x.title) === same(m.title));
-    return t && m.rating != null && t.rating != null ? [{ title: m.title, cover: m.cover, mine: m.rating, theirs: t.rating, sachbuch: m.sachbuch }] : [];
+    return t && m.rating != null && t.rating != null ? [{ title: m.title, cover: m.cover, mine: m.rating, theirs: t.rating }] : [];
   });
   const apart = [...both].sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs))[0];
   return { both, apart: apart && Math.abs(apart.mine - apart.theirs) >= 2 ? apart : null };
@@ -366,7 +380,7 @@ const STATUS_TEXT: Record<Book["status"], string> = { merk: "Merkliste", lese: "
 
 /** Alle Bücher als CSV für Excel (Semikolon, BOM). Zellen mit = + - @ am Anfang bekommen ' davor (keine Formeln). */
 export function booksCsv(books: Book[]): string {
-  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Sachbuch", "Buch des Jahres", "Erschienen", "Früher gelesen"];
+  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen"];
   const cell = (v: unknown) => {
     const s = v === null || v === undefined ? "" : String(v);
     const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
@@ -383,7 +397,6 @@ export function booksCsv(books: Book[]): string {
     b.days,
     b.pages,
     b.genre,
-    b.sachbuch ? "ja" : "",
     b.crown ? "ja" : "",
     b.published,
     (b.reads ?? []).map((r) => r.year ?? "?").join(", "),

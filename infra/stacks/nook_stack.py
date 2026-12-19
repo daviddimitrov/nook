@@ -1,4 +1,4 @@
-"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter nook.daviddimitrov.de."""
+"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter purl.daviddimitrov.de."""
 
 from __future__ import annotations
 
@@ -17,6 +17,9 @@ from aws_cdk import aws_cloudfront as cf
 from aws_cdk import aws_cloudfront_origins as origins
 from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as ddb
+from aws_cdk import aws_events as events
+from aws_cdk import aws_events_targets as targets
+from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
 from aws_cdk import aws_route53 as route53
@@ -45,9 +48,23 @@ class CryptoBundling:
 
 
 ZONE_NAME = "daviddimitrov.de"
-DOMAIN = f"nook.{ZONE_NAME}"
+DOMAIN = f"purl.{ZONE_NAME}"
+# Alter Name der App: leitet dauerhaft auf DOMAIN weiter
+OLD_DOMAIN = f"nook.{ZONE_NAME}"
 # Quarto im selben Konto: Bücher einmalig umziehen (nur lesen), Höhenvergleich vom KI-Assistenten
 QUARTO_TABLE = "quarto"
+
+# CloudFront-Funktion: nook.… leitet mit Pfad und Query dauerhaft auf purl.… um
+OLD_DOMAIN_REDIRECT = f"""function handler(event) {{
+  var r = event.request;
+  if (r.headers.host.value !== "{OLD_DOMAIN}") return r;
+  var q = Object.keys(r.querystring).map(function (k) {{
+    var v = r.querystring[k];
+    return v.multiValue ? v.multiValue.map(function (m) {{ return k + "=" + m.value; }}).join("&") : k + "=" + v.value;
+  }}).join("&");
+  var url = "https://{DOMAIN}" + r.uri + (q ? "?" + q : "");
+  return {{ statusCode: 301, statusDescription: "Moved Permanently", headers: {{ location: {{ value: url }} }} }};
+}}"""
 
 # Wie Quarto: nur eigene Skripte, Cover von Google Books und Open Library, Login direkt bei Cognito
 CONTENT_SECURITY_POLICY = "; ".join(
@@ -174,6 +191,31 @@ class NookStack(Stack):
         )
         table.grant_read_write_data(api_fn)
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
+        # Genre-Einordnung und Empfehlungen mit Claude Haiku (EU-Profil verteilt auf EU-Regionen)
+        haiku = iam.PolicyStatement(
+            actions=["bedrock:InvokeModel"],
+            resources=[
+                "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-*",
+                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-haiku-*",
+            ],
+        )
+        api_fn.add_to_role_policy(haiku)
+
+        # Empfehlungen: jede Nacht um 3 Uhr (MEZ) für alle, deren Liste fehlt, 30 Tage alt oder fast leer ist
+        recs_fn = function(
+            "RecsFn",
+            "empfehlungen.nightly",
+            {"TABLE_NAME": table.table_name, "GOOGLE_BOOKS_KEY": os.environ.get("GOOGLE_BOOKS_KEY", "")},
+            timeout=900,
+        )
+        table.grant_read_write_data(recs_fn)
+        recs_fn.add_to_role_policy(haiku)
+        events.Rule(
+            self,
+            "RecsNightly",
+            schedule=events.Schedule.cron(minute="0", hour="2"),
+            targets=[targets.LambdaFunction(recs_fn, retry_attempts=0)],
+        )
 
         session_fn = function(
             "SessionFn", "session.handler", {"CLIENT_ID": client.user_pool_client_id, "APP_ORIGIN": f"https://{DOMAIN}"}
@@ -211,7 +253,12 @@ class NookStack(Stack):
             else route53.HostedZone.from_lookup(self, "Zone", domain_name=ZONE_NAME)
         )
         certificate = acm.DnsValidatedCertificate(
-            self, "Certificate", domain_name=DOMAIN, hosted_zone=zone, region="us-east-1"
+            self,
+            "Certificate",
+            domain_name=DOMAIN,
+            subject_alternative_names=[OLD_DOMAIN],
+            hosted_zone=zone,
+            region="us-east-1",
         )
         site_bucket = s3.Bucket(
             self,
@@ -242,13 +289,24 @@ class NookStack(Stack):
         distribution = cf.Distribution(
             self,
             "Distribution",
-            domain_names=[DOMAIN],
+            domain_names=[DOMAIN, OLD_DOMAIN],
             certificate=certificate,
             default_root_object="index.html",
             default_behavior=cf.BehaviorOptions(
                 origin=origins.S3BucketOrigin.with_origin_access_control(site_bucket),
                 viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 response_headers_policy=security_headers,
+                function_associations=[
+                    cf.FunctionAssociation(
+                        event_type=cf.FunctionEventType.VIEWER_REQUEST,
+                        function=cf.Function(
+                            self,
+                            "OldDomainRedirect",
+                            runtime=cf.FunctionRuntime.JS_2_0,
+                            code=cf.FunctionCode.from_inline(OLD_DOMAIN_REDIRECT),
+                        ),
+                    )
+                ],
             ),
         )
         # Authorization muss im Cache-Key stehen, sonst leitet CloudFront ihn nicht weiter. TTL 0.
@@ -270,8 +328,11 @@ class NookStack(Stack):
             viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
         )
         target = route53.RecordTarget.from_alias(r53targets.CloudFrontTarget(distribution))
-        route53.ARecord(self, "AliasA", zone=zone, record_name=DOMAIN, target=target)
-        route53.AaaaRecord(self, "AliasAaaa", zone=zone, record_name=DOMAIN, target=target)
+        # Logische IDs der alten Einträge bleiben, damit nook.… beim Umstellen nicht kurz verschwindet
+        route53.ARecord(self, "AliasA", zone=zone, record_name=OLD_DOMAIN, target=target)
+        route53.AaaaRecord(self, "AliasAaaa", zone=zone, record_name=OLD_DOMAIN, target=target)
+        route53.ARecord(self, "PurlA", zone=zone, record_name=DOMAIN, target=target)
+        route53.AaaaRecord(self, "PurlAaaa", zone=zone, record_name=DOMAIN, target=target)
 
         dist = ROOT / "web" / "dist"
         site = (

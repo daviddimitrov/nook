@@ -23,8 +23,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
 KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
 SHARE_DAYS = 14
 INVITE_DAYS = 14
-COLORS = ("pink", "lila", "gold", "blau")  # ohne Farbe = Türkis
-AVATARS = ("hut", "hexe", "tee", "hase", "rose", "fuchs", "feder", "schluessel", "mond", "lupe", "burg", "drache")
+AVATARS = tuple(f"{i:02d}" for i in range(1, 37))  # Bilder web/public/avatare/01.webp … 36.webp
 BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
 
 
@@ -52,9 +51,8 @@ def name_of(sub):
 
 
 def valid_avatar(value):
-    """Profilbild-Id, optional mit Neonfarbe: "hase" oder "hase.pink"."""
-    base, _, color = str(value).partition(".")
-    return base in AVATARS and (color == "" or color in COLORS)
+    """Profilbild-Id "01" … "36". Alte Ids (etwa "hase.pink") gelten nicht mehr, dann greift avatar_of den Zufall."""
+    return value in AVATARS
 
 
 def avatar_of(sub):
@@ -82,13 +80,13 @@ def invite_code(sub):
 
 
 def invite_owner(code):
-    """Name der Person, deren Link das ist, sonst None. Der Startlink (NOOK_START_INVITE) gehört „Nook“:
+    """Name der Person, deren Link das ist, sonst None. Der Startlink (NOOK_START_INVITE) gehört „Purl“:
     damit legt sich das erste Konto an, bevor es Einladungen gibt."""
     if not isinstance(code, str) or not re.fullmatch(r"[\w-]{6,40}", code):
         return None
     start = os.environ.get("NOOK_START_INVITE", "")
     if len(start) >= 16 and secrets.compare_digest(code, start):
-        return "Nook"
+        return "Purl"
     item = get({"PK": f"INVITE#{code}", "SK": "INVITE"})
     # DynamoDB löscht abgelaufene Einträge erst später per TTL, deshalb hier prüfen
     return item["name"] if item and int(item["expires"]) > time.time() else None
@@ -210,7 +208,7 @@ def common_books(sub, other):
         if m["SK"] not in seen:
             seen.add(m["SK"])
             dto = buecher.to_dto(m)
-            out.append({k: dto[k] for k in ("id", "title", "author", "cover", "sachbuch")})
+            out.append({k: dto[k] for k in ("id", "title", "author", "cover")})
             out[-1] |= {"mine": int(m["rating"]), "theirs": int(t["rating"])}
     return out
 
@@ -234,9 +232,9 @@ def together(sub, year):
             if any(same_book(m, t) for m in mine):
                 m = next(m for m in mine if same_book(m, t))
                 entry |= {"id": t["SK"].removeprefix("BOOK#"), "title": m["title"], "author": m.get("author") or ""}
-                entry |= {"cover": m.get("cover"), "sachbuch": bool(t.get("sachbuch"))}
+                entry["cover"] = m.get("cover")
             else:
-                entry |= {"id": "", "title": "", "author": "", "cover": None, "sachbuch": False}
+                entry |= {"id": "", "title": "", "author": "", "cover": None}
             books.append(entry)
         out.append({"name": name, "books": books})
     return out
@@ -260,11 +258,11 @@ def share(sub, book_id, kind, to):
     snapshot = {k: book[k] for k in BOOK_FIELDS if book.get(k)}
     rating = int(book["rating"]) if kind == "bewertet" else None
     for t in targets:
-        put_share(t, sub, kind, book_id, snapshot, rating, bool(book.get("sachbuch")))
+        put_share(t, sub, kind, book_id, snapshot, rating)
     return len(targets)
 
 
-def put_share(to, sub, kind, book_id, snapshot, rating=None, sachbuch=False):
+def put_share(to, sub, kind, book_id, snapshot, rating=None):
     stamp = f"{time.time_ns()}"
     item = {
         **user_key(to, f"SHARE#{stamp}.{sub}"),
@@ -274,7 +272,6 @@ def put_share(to, sub, kind, book_id, snapshot, rating=None, sachbuch=False):
         "bookId": book_id,
         "book": snapshot,
         "rating": rating,
-        "sachbuch": sachbuch or None,
         "at": buecher.now(),
         "expires": int(time.time()) + SHARE_DAYS * 86400,
     }
@@ -295,7 +292,6 @@ def shares(sub):
             "bookId": i["bookId"],
             "book": i["book"],
             "rating": int(i["rating"]) if i.get("rating") is not None else None,
-            "sachbuch": bool(i.get("sachbuch")),
             "at": i["at"],
         }
         for i in reversed(items)

@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { notify } from "./meldungen";
 import type { NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
@@ -56,7 +57,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
                 <Avatar id={x.avatar} size="s" />
                 <span>
                   <b>{x.name}</b>
-                  {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} brain={x.sachbuch} /> : <small>{TEXT[x.kind]}</small>}
+                  {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} /> : <small>{TEXT[x.kind]}</small>}
                 </span>
               </button>
             ) : (
@@ -89,7 +90,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
             <Cover src={share.book.cover} title={share.book.title} className="book-cover rate-cover" />
             <div className="rate-title">{share.book.title}</div>
             <div className="media-where mono">{share.book.author}</div>
-            {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big brain={share.sachbuch} />}
+            {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big />}
             {!onMine(share.book.title) && (
               <button
                 type="button"
@@ -109,6 +110,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
                 className="btn share-btn"
                 onClick={() => {
                   void api.heartShare(share.id).catch(() => undefined);
+                  notify("Herz geschickt", "p");
                   done(share);
                 }}
               >
@@ -144,6 +146,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               className="btn primary"
               onClick={() => {
                 void api.acceptRequest(request.id).catch(() => undefined);
+                notify("Neue Lesefreundschaft", "p");
                 done(request);
               }}
             >

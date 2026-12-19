@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { Book, BookHit, CommonBook, Friends, Partner, Person, Share, ShareKind } from "./types";
+import type { Book, BookHit, CommonBook, Friends, Partner, Person, Rec, Share, ShareKind } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -36,7 +36,7 @@ function serverMessage(text: string): string | null {
 
 const id = (s: string) => encodeURIComponent(s);
 
-export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "sachbuch" | "pages" | "year" | "days">> & { again?: boolean };
+export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "genre" | "pages" | "year" | "days">> & { again?: boolean };
 
 export class NookApi {
   async request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
@@ -76,6 +76,10 @@ export class NookApi {
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
   booksTogether = (year: number | "alle") => this.request<Partner[]>("GET", `/books/together?year=${year}`);
   bookCover = async (url: string) => (await this.request<{ data: string }>("GET", `/books/cover?url=${id(url)}`)).data;
+
+  recs = () => this.request<Rec[]>("GET", "/recs");
+  takeRec = (recId: string) => this.request<Book>("POST", `/recs/${id(recId)}/merk`);
+  rejectRec = (recId: string) => this.request<null>("POST", `/recs/${id(recId)}/nein`);
 
   me = () => this.request<{ name: string; avatar: string }>("GET", "/me");
   setAvatar = (avatar: string) => this.request<null>("PUT", "/me", { avatar });

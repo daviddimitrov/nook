@@ -1,7 +1,7 @@
-# Nook
+# Purl
 
 Bücher mit Freunden: Regal nach Herzen, Merkliste, Jahresrückblick, Teilen als Blasen.
-Läuft unter https://nook.daviddimitrov.de.
+Läuft unter https://purl.daviddimitrov.de (früher Nook, https://nook.daviddimitrov.de leitet dorthin um).
 
 - `backend/`: Python-Lambdas (API, Anmeldung per Einladung, Session-Cookie)
 - `infra/`: CDK-Stack „Nook“ (DynamoDB, Cognito, HTTP API, CloudFront)
