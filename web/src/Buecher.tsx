@@ -59,12 +59,34 @@ export function Buecher({ api }: { api: NookApi }) {
   const [edit, setEdit] = useState<"rate" | "dur" | "pages" | "year" | null>(null);
   // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Herzen es speichern
   const [late, setLate] = useState<{ year: number; days: string } | null>(null);
-  const setRate = (b: Book | null) => {
+  // Buch-Menü ist eine eigene Seite (#buch-<id>), damit Zurück-Taste und Wischen-Zurück sie schließen
+  const libScroll = useRef(0);
+  const reset = (b: Book | null) => {
     setRateBook(b);
     setCovers(null);
     setEdit(null);
     setLate(null);
   };
+  const setRate = (b: Book | null) => {
+    reset(b);
+    const onPage = window.location.hash.startsWith("#buch-");
+    if (b && !onPage) {
+      libScroll.current = window.scrollY;
+      window.location.hash = `#buch-${b.id}`;
+      window.scrollTo(0, 0);
+    } else if (!b && onPage) window.history.back();
+  };
+  useEffect(() => {
+    // Neu geladen mit #buch-…: ohne Buch im Speicher zurück zur Startseite
+    if (window.location.hash.startsWith("#buch-")) window.history.replaceState(null, "", window.location.pathname);
+    const onHash = () => {
+      if (window.location.hash.startsWith("#buch-")) return;
+      reset(null);
+      requestAnimationFrame(() => window.scrollTo(0, libScroll.current));
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
   // Andere Ausgaben desselben Buchs zur Auswahl, falls das automatische Cover falsch ist
   const findCovers = (b: Book) => {
     setCovers("loading");
@@ -156,8 +178,7 @@ export function Buecher({ api }: { api: NookApi }) {
         keep([...(items ?? []).filter((x) => x.id !== b.id), b]);
         setRate(b);
         setEdit("rate");
-        setLate({ year: new Date().getFullYear(), days: "" });
-        findCovers(b);
+        setLate({ year: 0, days: "" });
       })
       .catch((e: unknown) => notify(errorText(e, "Hinzufügen hat nicht geklappt."), "e"));
   };
@@ -183,7 +204,7 @@ export function Buecher({ api }: { api: NookApi }) {
       const was = b.status === "gelesen";
       const y = patch.year ?? b.year ?? new Date().getFullYear();
       const count = (items ?? []).filter((x) => x.id !== b.id && x.status === "gelesen" && x.year === y).length + 1;
-      if (!was && milestone(count)) notify(`${count} Bücher dieses Jahr`);
+      if (!was && y && milestone(count)) notify(`${count} Bücher dieses Jahr`);
       else notify(late !== null ? "Wieder eins geschafft" : "Fertig gelesen");
     } else if (patch.status === "merk") notify("Pausiert");
     else if (patch.status === "lese") notify(b.started ? "Weiter geht's" : "Viel Spaß beim Lesen");
@@ -253,14 +274,10 @@ export function Buecher({ api }: { api: NookApi }) {
         </div>
       </>
     );
-  // Beim Nachtrag oben (Cover zuerst wählen), sonst ganz unten
+  // Klappt erst mit „Cover tauschen“ auf: Kasten mit anderen Ausgaben, darunter „Cover entfernen“
   const coverPick = rate && covers && (
+    <div className="cover-box">
       <div className="cover-pick">
-        {rate.cover && (
-          <button type="button" className="cover-remove" onClick={() => change(rate, { cover: null }, late !== null)}>
-            Cover entfernen
-          </button>
-        )}
         {covers === "loading" && <div className="empty">Cover werden gesucht …</div>}
         {covers === "error" && <div className="empty">Suche nicht erreichbar</div>}
         {Array.isArray(covers) && covers.length === 0 && <div className="empty">Keine Cover gefunden</div>}
@@ -271,6 +288,12 @@ export function Buecher({ api }: { api: NookApi }) {
             </button>
           ))}
       </div>
+      {rate.cover && (
+        <button type="button" className="cover-remove" onClick={() => change(rate, { cover: null }, true)}>
+          Cover entfernen
+        </button>
+      )}
+    </div>
   );
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
@@ -342,8 +365,8 @@ export function Buecher({ api }: { api: NookApi }) {
         if (next) setYear(next);
       }}
     >
-      {yearSwitch}
-      {shown || alle || frueher ? (
+      {rate ? null : yearSwitch}
+      {rate ? null : shown || alle || frueher ? (
         <>
           {[shown ? yearKing(shown.books) : undefined]
             .filter((b) => b !== undefined)
@@ -499,12 +522,15 @@ export function Buecher({ api }: { api: NookApi }) {
       {story && <BuecherRueckblick api={api} y={story} onCrown={crown} onClose={() => setStory(null)} />}
 
       {rate && (
-        <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && setRate(null)}>
-          <div className="rate-sheet" role="dialog" aria-label={rate.title}>
-            <button type="button" className="rate-x" aria-label="Schließen" onClick={() => setRate(null)}>
-              <i className="bi bi-x-lg" />
+        <div className="book-page" aria-label={rate.title}>
+            <button type="button" className="icon-btn book-back" aria-label="Zurück" onClick={() => setRate(null)}>
+              <i className="bi bi-arrow-left" />
             </button>
             <Cover src={rate.cover} title={rate.title} className="book-cover rate-cover" />
+            <button type="button" className={`cover-swap${covers ? " on" : ""}`} aria-expanded={!!covers} onClick={() => (covers ? setCovers(null) : findCovers(rate))}>
+              <i className="bi bi-arrow-left-right" /> Cover tauschen
+            </button>
+            {coverPick}
             <div className="rate-title">{rate.title}</div>
             <div className="media-where mono">{rate.status === "merk" ? [rate.author, publishedText(rate.published)].filter(Boolean).join(" · ") : rate.author}</div>
             <select className="rate-genre" aria-label="Genre" value={rate.genre ?? ""} onChange={(e) => change(rate, { genre: e.target.value }, true)}>
@@ -524,11 +550,10 @@ export function Buecher({ api }: { api: NookApi }) {
                 Bisher <Hearts rating={rate.rating} />. Stimmt das noch?
               </div>
             ) : null}
-            {late && coverPick}
             {late && edit === "rate" && (
               <div className="rate-dates">
                 <label className="field">
-                  <span>Gelesen</span>
+                  <span>Lesejahr</span>
                   <select value={late.year} onChange={(e) => setLate({ ...late, year: Number(e.target.value) })}>
                     {YEAR_OPTIONS.map((y) => (
                       <option key={y} value={y}>
@@ -579,7 +604,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 )}
                 {rate.status === "gelesen" && (
                   <button type="button" className={`btn rate-tile${edit === "year" ? " on" : ""}`} aria-expanded={edit === "year"} onClick={() => setEdit(edit === "year" ? null : "year")}>
-                    <i className="bi bi-calendar3" /> {rate.year ? `Gelesen ${rate.year}` : "Lesejahr unbekannt"}
+                    <i className="bi bi-calendar3" /> {rate.year ? `Lesejahr ${rate.year}` : "Lesejahr unbekannt"}
                   </button>
                 )}
                 {rate.status === "gelesen" && (
@@ -666,18 +691,11 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             ) : null}
-            {!late && coverPick}
             <div className="rate-links">
-              {!covers && (
-                <button type="button" onClick={() => findCovers(rate)}>
-                  Cover ändern
-                </button>
-              )}
               <button type="button" className="danger" onClick={() => remove(rate)}>
                 Entfernen
               </button>
             </div>
-          </div>
         </div>
       )}
     </section>
