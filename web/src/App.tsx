@@ -4,6 +4,7 @@ import type { NookApi } from "./api";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
 import { Freunde } from "./Freunde";
+import { Meldungen } from "./Meldungen";
 import { POLL_MS } from "./poll";
 
 type Page = "buecher" | "freunde" | "einstellungen";
@@ -16,6 +17,14 @@ export function App({ api }: { api: NookApi }) {
   const [page, setPage] = useState<Page>(() => pageOf(window.location.hash));
   const [menu, setMenu] = useState(false);
   const [requests, setRequests] = useState(0);
+  // Ab 900 px steht das Menü als Seitenleiste immer da (CSS blendet dann den Burger aus)
+  const [wide, setWide] = useState(() => window.matchMedia("(min-width: 900px)").matches);
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 900px)");
+    const on = () => setWide(mq.matches);
+    mq.addEventListener("change", on);
+    return () => mq.removeEventListener("change", on);
+  }, []);
   useEffect(() => {
     const onHash = () => setPage(pageOf(window.location.hash));
     window.addEventListener("hashchange", onHash);
@@ -44,10 +53,11 @@ export function App({ api }: { api: NookApi }) {
             <div className="topbar-title"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
             <div id="topbar-slot" />
           </header>
-          {menu && (
+          {(menu || wide) && (
             <>
               <button type="button" className="menu-backdrop" aria-label="Menü schließen" onClick={() => setMenu(false)} />
               <nav className="menu">
+                <div className="menu-brand"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
                 <a className={`side-link${page === "buecher" ? " active" : ""}`} href="#" onClick={() => setMenu(false)}>
                   <i className="bi bi-book" />
                   <span>Bücher</span>
@@ -72,6 +82,7 @@ export function App({ api }: { api: NookApi }) {
           {page === "buecher" ? <Buecher api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
         </div>
       </main>
+      <Meldungen />
     </div>
   );
 }
