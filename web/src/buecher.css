@@ -89,6 +89,12 @@
 .news-fan > :nth-child(1) { left: 0; transform: rotate(-9deg); }
 .news-fan > :nth-child(2) { left: 14px; }
 .news-fan > :nth-child(3) { left: 28px; transform: rotate(9deg); }
+/* Rückblick-Karte über dem Regal (Jahr bzw. Lebenswerk) */
+.br-card { width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.br-card > div:nth-child(2) { flex: 1; }
+.br-card b { font-size: 18px; font-style: italic; font-weight: 800; }
+.br-card .br-card-tag { color: #7ee8d8; letter-spacing: .08em; text-transform: uppercase; }
+.br-card-go { font-size: 18px; opacity: .8; }
 .news-go { display: inline-flex; gap: 6px; align-items: center; margin-top: 8px; padding: 5px 12px; border: 0; border-radius: 20px; background: #EC4FA8; color: #fff; font: 700 12px var(--font); cursor: pointer; }
 .news-x { position: absolute; top: 8px; right: 8px; width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 50%; background: #3a0e35; color: #FFC2E4; font-size: 10px; box-shadow: 0 0 0 1.5px var(--pink); cursor: pointer; }
 .br-year { font-size: 56px; font-weight: 800; line-height: 1.1; margin-bottom: 10px; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }

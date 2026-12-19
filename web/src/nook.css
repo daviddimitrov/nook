@@ -126,9 +126,8 @@
 /* Teilen liegt über dem Buch-Menü, Titel läuft nicht unter das X */
 .share-backdrop { z-index: 70; }
 .share-sheet .rate-title { padding: 0 44px; }
-/* Jahres-Select immer oben rechts, Jahresrückblick links */
-.year-switch { justify-content: flex-end; }
-.year-switch .br-chip { order: -1; margin-right: auto; }
+/* Jahres-Select oben rechts in der Kopfzeile */
+#topbar-slot .year-switch { margin: 0; }
 .year-menu { left: auto; right: 0; }
 
 /* Aufgeklapptes Jahr-Menü: alles dahinter unscharf, Tippen schließt */
@@ -139,8 +138,7 @@
 
 .cover-pick .cover-remove { grid-column: 1 / -1; padding: 8px; color: var(--danger); background: none; border: 1px dashed currentColor; border-radius: 10px; font: inherit; font-size: 13px; }
 
-/* Jahresrückblick-Knopf in der Kopfzeile, X des Rückblicks über den Slide-Linien */
-#topbar-slot .br-chip { margin: 0; }
+/* X des Rückblicks über den Slide-Linien */
 .br-wrap .br-x { top: -52px; right: 0; }
 .delete-sheet .field { width: 100%; text-align: left; margin: 0; }
 
