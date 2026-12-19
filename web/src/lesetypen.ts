@@ -154,8 +154,7 @@ export function lesetyp(readings: Book[], life = false): Lesetyp | null {
     if (!best || tier(r.nr) < tier(best.r.nr) || (tier(r.nr) === tier(best.r.nr) && strength > best.strength)) best = { r, strength };
   }
   // Nichts passt: Genre-Fluid statt zufälligem Gewinner
-  const r = best?.r ?? RULES.find((x) => x.nr === 14)!;
-  return { nr: r.nr, name: r.name };
+  return best ? { nr: best.r.nr, name: best.r.name } : { nr: 14, name: "Genre-Fluid" };
 }
 
 export const lesetypBild = (nr: number) => `/lesetypen/${String(nr).padStart(2, "0")}.webp`;
