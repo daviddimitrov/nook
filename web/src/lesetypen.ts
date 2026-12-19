@@ -26,18 +26,20 @@ interface Stats {
   /** Re-Reads pro Jahr und Anteil Re-Reads an allen Lesungen */
   againPerYear: number;
   againShare: number;
-  /** Anteil Autorinnen / Autoren an den Büchern mit bekanntem Geschlecht (unter 3 bekannten: 0) */
+  /** Anteil Autorinnen / Autoren an den Büchern mit bekanntem Geschlecht (unter 5 bekannten: 0) */
   women: number;
   men: number;
   countries: number;
   topCountry: number;
   inSeries: number;
   topSeries: number;
+  /** Anzahl verschiedener Reihen */
+  seriesCount: number;
 }
 
 const genreRule = (nr: number, name: string, min: number, ...genres: string[]): Rule => ({ nr, name, test: (s) => s.share(...genres) / min });
 
-// Reihenfolge = Vorrang bei gleicher Stärke: spezielle Typen vor Genres vor Mengen. SPECIAL gewinnen immer, wenn sie passen.
+// Stärke ist bei 2 gedeckelt, damit ein Extremwert nicht alles überstimmt. Bei Gleichstand gilt die Reihenfolge.
 const RULES: Rule[] = [
   {
     nr: 17,
@@ -73,7 +75,8 @@ const RULES: Rule[] = [
   {
     nr: 13,
     name: "Commitment Issues? Never.",
-    test: (s) => Math.max(s.inSeries / 0.4, s.topSeries / 3),
+    // mind. 50 % in Reihen und mind. 3 Reihen, oder eine Reihe mit mind. 5 Bänden
+    test: (s) => Math.max(s.seriesCount >= 3 ? s.inSeries / 0.5 : 0, s.topSeries / 5),
   },
   { nr: 15, name: "Chunky Book Champion", test: (s) => (s.avgPages ?? 0) / 450 },
   { nr: 16, name: "Short King / Queen", test: (s) => s.avgPages ? 220 / s.avgPages : 0 },
@@ -90,7 +93,10 @@ const RULES: Rule[] = [
   },
 ];
 
-const SPECIAL = new Set([17, 12]);
+// Vorrang nach Gruppe: Spezielle Typen, Genres, Autor:innen und Welt, Reihen, Menge und Seiten. Nur innerhalb einer Gruppe gewinnt die Stärke.
+const TIERS = [[17, 12], [1, 2, 19, 20, 21, 22, 3, 4, 5, 6, 7], [8, 18, 9], [13], [15, 16, 10, 11, 14]];
+const tier = (nr: number) => TIERS.findIndex((t) => t.includes(nr));
+const MIN_BOOKS = 5;
 
 const tally = (xs: string[]) => {
   const m = new Map<string, number>();
@@ -98,31 +104,32 @@ const tally = (xs: string[]) => {
   return m;
 };
 
-/** Autor:innen und Reihen; Anteile nur aus Büchern mit bekanntem Wert, unter 3 bekannten zählt nichts. */
+/** Autor:innen und Reihen; Anteile nur aus Büchern mit bekanntem Wert, unter 5 bekannten zählt nichts. */
 function people(books: Book[]) {
   const sexes = books.flatMap((b) => (b.authorGender ? [b.authorGender] : []));
   const lands = tally(books.flatMap((b) => (b.authorCountry ? [b.authorCountry] : [])));
   const series = tally(books.flatMap((b) => (b.series ? [b.series] : [])));
-  const known = (n: number) => (n >= 3 ? n : Infinity);
+  const known = (n: number) => (n >= MIN_BOOKS ? n : Infinity);
   const landsKnown = [...lands.values()].reduce((a, b) => a + b, 0);
   return {
     women: sexes.filter((x) => x === "w").length / known(sexes.length),
     men: sexes.filter((x) => x === "m").length / known(sexes.length),
-    countries: landsKnown >= 3 ? lands.size : 0,
+    countries: landsKnown >= MIN_BOOKS ? lands.size : 0,
     topCountry: Math.max(0, ...lands.values()) / (landsKnown || 1),
     inSeries: books.filter((b) => b.series).length / books.length,
     topSeries: Math.max(0, ...series.values()),
+    seriesCount: series.size,
   };
 }
 
-const avg = (xs: number[]) => (xs.length >= 3 ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+const avg = (xs: number[]) => (xs.length >= MIN_BOOKS ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
-/** Ein Typ für die Lesungen eines Jahres (life: Lebenswerk, Mengen je Lesejahr); unter 3 gelesenen Büchern keiner. Lore Obsessed und Refusing to Move On gehen vor, sonst gewinnt der stärkste (auch wenn keiner ganz passt). */
+/** Ein Typ für die Lesungen eines Jahres (life: Lebenswerk, Mengen je Lesejahr); unter 5 gelesenen Büchern keiner. Es zählen nur Typen mit Stärke ab 1; Gruppen-Vorrang siehe TIERS, passt nichts, ist es Genre-Fluid. */
 export function lesetyp(readings: Book[], life = false): Lesetyp | null {
   // Lebenswerk hat je Buch nur die letzte Lesung: dort zählt ein Re-Read als Buch und als Re-Read
   const rated = readings.filter((b) => (b.rating ?? 0) > 0);
   const books = life ? rated : rated.filter((b) => (b.n ?? 1) === 1);
-  if (books.length < 3) return null;
+  if (books.length < MIN_BOOKS) return null;
   const again = rated.filter((b) => (b.n ?? 1) > 1).length;
   // Mengen-Typen (Bookworm, No Rush, Re-Reads) im Lebenswerk je Lesejahr im Schnitt
   const years = life ? new Set(books.map((b) => b.year)).size : 1;
@@ -142,11 +149,12 @@ export function lesetyp(readings: Book[], life = false): Lesetyp | null {
   };
   let best: { r: Rule; strength: number } | null = null;
   for (const r of RULES) {
-    const strength = r.test(s);
-    if (SPECIAL.has(r.nr) && strength >= 1) return { nr: r.nr, name: r.name };
-    if (!best || strength > best.strength) best = { r, strength };
+    const strength = Math.min(r.test(s), 2);
+    if (strength < 1) continue;
+    if (!best || tier(r.nr) < tier(best.r.nr) || (tier(r.nr) === tier(best.r.nr) && strength > best.strength)) best = { r, strength };
   }
-  return best && { nr: best.r.nr, name: best.r.name };
+  // Nichts passt: Genre-Fluid statt zufälligem Gewinner
+  return best ? { nr: best.r.nr, name: best.r.name } : { nr: 14, name: "Genre-Fluid" };
 }
 
 export const lesetypBild = (nr: number) => `/lesetypen/${String(nr).padStart(2, "0")}.webp`;
