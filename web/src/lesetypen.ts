@@ -70,7 +70,8 @@ const RULES: Rule[] = [
   {
     nr: 9,
     name: "Citizen of the World",
-    test: (s) => s.countries ? Math.min(s.countries / 5, 0.5 / s.topCountry) : 0,
+    // mind. 12 Bücher mit bekanntem Land, mind. 8 Länder außer Deutschland, kein Land über 40 %
+    test: (s) => s.countries ? Math.min(s.countries / 8, 0.4 / s.topCountry) : 0,
   },
   {
     nr: 13,
@@ -94,7 +95,7 @@ const RULES: Rule[] = [
 ];
 
 // Vorrang nach Gruppe: Spezielle Typen, Genres, Autor:innen und Welt, Reihen, Menge und Seiten. Nur innerhalb einer Gruppe gewinnt die Stärke.
-const TIERS = [[17, 12], [1, 2, 19, 20, 21, 22, 3, 4, 5, 6, 7], [8, 18, 9], [13], [15, 16, 10, 11, 14]];
+const TIERS = [[17, 12], [1, 2, 19, 20, 21, 22, 3, 4, 5, 6, 7], [8, 18], [13], [9], [15, 16, 10, 11, 14]];
 const tier = (nr: number) => TIERS.findIndex((t) => t.includes(nr));
 const MIN_BOOKS = 5;
 
@@ -111,10 +112,11 @@ function people(books: Book[]) {
   const series = tally(books.flatMap((b) => (b.series ? [b.series] : [])));
   const known = (n: number) => (n >= MIN_BOOKS ? n : Infinity);
   const landsKnown = [...lands.values()].reduce((a, b) => a + b, 0);
+  const abroad = [...lands.keys()].filter((c) => c !== "DE").length;
   return {
     women: sexes.filter((x) => x === "w").length / known(sexes.length),
     men: sexes.filter((x) => x === "m").length / known(sexes.length),
-    countries: landsKnown >= MIN_BOOKS ? lands.size : 0,
+    countries: landsKnown >= 12 ? abroad : 0,
     topCountry: Math.max(0, ...lands.values()) / (landsKnown || 1),
     inSeries: books.filter((b) => b.series).length / books.length,
     topSeries: Math.max(0, ...series.values()),

@@ -38,7 +38,11 @@ describe("lesetyp", () => {
     const g = { genre: "Gegenwartsroman" };
     expect(lesetyp(many(5, { ...g, authorGender: "w" }))).toMatchObject({ nr: 8 });
     expect(lesetyp(many(5, { ...g, authorGender: "m" }))?.nr).toBe(18);
-    expect(lesetyp(["US", "DE", "JP", "NG", "FR", "BR"].map((authorCountry) => b({ ...g, authorCountry })))).toMatchObject({ nr: 9 });
+    const lands = ["US", "GB", "JP", "NG", "FR", "BR", "IT", "ES"];
+    expect(lesetyp([...lands, ...lands.slice(0, 4)].map((authorCountry) => b({ ...g, authorCountry })))).toMatchObject({ nr: 9 });
+    // 5 Länder, 7 Länder oder Deutschland als Land reichen nicht
+    expect(lesetyp(["US", "DE", "JP", "NG", "FR", "BR"].map((authorCountry) => b({ ...g, authorCountry })))?.nr).not.toBe(9);
+    expect(lesetyp([...lands.slice(0, 7), "DE", "DE", "DE", "DE", "DE"].map((authorCountry) => b({ ...g, authorCountry })))?.nr).not.toBe(9);
     expect(lesetyp([...many(5, { ...g, series: "Rabe" }), ...many(2, g)])?.nr).toBe(13);
     // Eine Reihe mit nur 3 Bänden reicht nicht
     expect(lesetyp([...many(3, { ...g, series: "Rabe" }), ...many(3, g)])?.nr).not.toBe(13);
