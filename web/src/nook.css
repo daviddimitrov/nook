@@ -28,6 +28,8 @@
 .bubble .hearts i { color: #FF8CCB; font-size: 11px; filter: none; }
 .bubble-cover, .bubble-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--pink); }
 .bubble-cover img, .bubble-cover > * { width: 100%; height: 100%; object-fit: cover; }
+.bubble-news { background: linear-gradient(135deg, #7B6CF6, #EC4FA8, #FFA84D); color: #fff; font-size: 17px; }
+.news-tag { display: inline-block; margin-right: 6px; padding: 2px 6px; border-radius: 8px; background: #fff; color: #B0308A; font-size: 9px; font-weight: 800; letter-spacing: .1em; vertical-align: 2px; }
 .bubble-more { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--pink); color: #fff; font: 800 14px var(--font); box-shadow: 0 0 20px var(--pink); }
 .rate-sheet.bubble-sheet { border-color: var(--pink) !important; box-shadow: 0 0 46px -6px var(--pink); }
 .bubble-who { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #FF8CCB; padding: 0 44px; text-align: center; }

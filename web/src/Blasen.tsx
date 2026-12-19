@@ -13,8 +13,9 @@ const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerk
 
 type Request = Person;
 
-/** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“. */
-export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: BookHit) => void; onMine: (title: string) => boolean }) {
+/** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“.
+ *  news: im Januar die Blase „Neu: Jahresrückblick“, ganz oben. */
+export function Blasen({ api, onKeep, onMine, news }: { api: NookApi; onKeep: (hit: BookHit) => void; onMine: (title: string) => boolean; news?: { year: number; open: () => void } | null }) {
   const [shares, setShares] = useState<Share[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
   const [open, setOpen] = useState<Share | Request | null>(null);
@@ -51,8 +52,21 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
 
   return (
     <>
-      {items.length > 0 && (
+      {(items.length > 0 || news) && (
         <div className="bubbles">
+          {news && (
+            <button type="button" className="bubble" onClick={news.open}>
+              <span className="bubble-icon bubble-news">
+                <i className="bi bi-stars" />
+              </span>
+              <span>
+                <b>
+                  <span className="news-tag">NEU</span>Jahresrückblick {news.year}
+                </b>
+                <small>Dein Lesejahr ist fertig</small>
+              </span>
+            </button>
+          )}
           {shown.map((x) =>
             "kind" in x ? (
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
