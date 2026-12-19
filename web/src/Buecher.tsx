@@ -475,6 +475,9 @@ export function Buecher({ api }: { api: NookApi }) {
   const detailSheet = detail && (
     <div className="rate-backdrop" onClick={() => setDetail(null)}>
       <div className="rate-sheet" role="dialog" aria-label={detail.title} onClick={(e) => e.stopPropagation()}>
+        <button type="button" className="info-btn sheet-x" aria-label="Schließen" onClick={() => setDetail(null)}>
+          <i className="bi bi-x-lg" />
+        </button>
         <Cover src={detail.cover} title={detail.title} className="rate-cover" />
         <div className="rate-title">{detail.title}</div>
         <div className="muted small">
