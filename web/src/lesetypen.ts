@@ -139,3 +139,31 @@ export function lesetyp(readings: Book[]): Lesetyp | null {
 }
 
 export const lesetypBild = (nr: number) => `/lesetypen/${String(nr).padStart(2, "0")}.webp`;
+
+/** Kurzer Spruch je Typ, warum man ihn hat (Davids Auswahl 19.12.). */
+const SPRUCH: Record<number, string> = {
+  1: "Fast nur Fantasy. Delulu is the solulu.",
+  2: "Fast nur Sci-Fi. Die Erde war dir zu öde.",
+  3: "Fast nur Romance. Slow burn, Herz voll.",
+  4: "Fast nur Krimis. Verdächtig viel Mord.",
+  5: "Viel Horror. Licht im Flur bleibt an.",
+  6: "Viele Klassiker. Very Dark Academia.",
+  7: "Fast nur Sachbücher. Fun Facts incoming.",
+  8: "Frauen haben dein Jahr geschrieben.",
+  9: "Bücher aus aller Welt. Weltreise im Sessel.",
+  10: "Richtig viele Bücher. Du inhalierst.",
+  11: "Langsam gelesen, dafür richtig.",
+  12: "Alte Lieblinge, neues Glück.",
+  13: "Viele Reihen. Ein Band reicht nie.",
+  14: "Quer durch alle Genres. Keine Schublade.",
+  15: "Dicke Bücher. Lesen ist Armtraining.",
+  16: "Kurze Bücher. Kein Filler, nur Plot.",
+  17: "Viel Fantasy, viele Seiten, viel Lore.",
+  18: "Viele Autoren. Mal eine Autorin? Nur so.",
+  19: "Viel Dystopie. Apokalypse? Vorbereitet.",
+  20: "Viele Western. Yeehaw.",
+  21: "Kinderbücher statt Erwachsensein.",
+  22: "Viele Graphic Novels. Ein Panel sagt alles.",
+};
+
+export const lesetypSpruch = (nr: number) => SPRUCH[nr] ?? "";

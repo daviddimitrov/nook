@@ -4,7 +4,7 @@ import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
 import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
-import { lesetyp, lesetypBild, type Lesetyp } from "./lesetypen";
+import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
@@ -453,7 +453,7 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
   );
 }
 
-/** Lesetyp: Bild und Name als Teilen-Bild, ohne Begründung. */
+/** Lesetyp: Bild, Name und kurzer Spruch als Teilen-Bild, ohne Zahlen. */
 function TypSlide({ typ, year }: { typ: Lesetyp; year: number }) {
   const ref = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
@@ -463,6 +463,7 @@ function TypSlide({ typ, year }: { typ: Lesetyp; year: number }) {
         <div className="br-s-eyebrow">Mein Lesetyp {year}</div>
         <img className="br-typ" src={lesetypBild(typ.nr)} alt="" onLoad={() => setLoaded(true)} />
         <div className="br-s-value">{typ.name}</div>
+        <div className="br-typ-spruch">{lesetypSpruch(typ.nr)}</div>
         <div className="br-share-brand">PURL</div>
       </div>
       <span onClick={(e) => e.stopPropagation()}>
