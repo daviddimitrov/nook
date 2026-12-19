@@ -167,6 +167,20 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
   ];
   // Nach der letzten Seite bleibt die Story stehen: geschlossen wird nur über das X
   const next = () => setSlide(Math.min(slide + 1, slides.length - 1));
+  const [paused, setPaused] = useState(false);
+  // Am Mac: Pfeiltasten blättern, Leertaste hält an, Esc schließt
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "ArrowRight") setSlide((x) => Math.min(x + 1, slides.length - 1));
+      else if (e.key === "ArrowLeft") setSlide((x) => Math.max(0, x - 1));
+      else if (e.key === " ") {
+        e.preventDefault();
+        setPaused((x) => !x);
+      } else if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [slides.length, onClose]);
   const tap = (e: MouseEvent<HTMLButtonElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
     if (e.clientX - r.left < r.width / 3) setSlide(Math.max(0, slide - 1));
@@ -174,7 +188,13 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
   };
   return (
     <div className="rate-backdrop">
-      <div className="br-wrap">
+      <div className={`br-wrap${paused ? " paused" : ""}`}>
+      <button type="button" className="br-arrow prev" aria-label="Zurück" onClick={() => setSlide(Math.max(0, slide - 1))}>
+        <i className="bi bi-chevron-left" />
+      </button>
+      <button type="button" className="br-arrow next" aria-label="Weiter" onClick={next}>
+        <i className="bi bi-chevron-right" />
+      </button>
       <button type="button" className="rate-x br-x" aria-label="Schließen" onClick={onClose}>
         <i className="bi bi-x-lg" />
       </button>
@@ -189,6 +209,7 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
         {/* key: jede Seite neu einhängen, damit Zähler und Animationen von vorn laufen */}
         <Fragment key={slide}>{slides[slide]}</Fragment>
       </button>
+      <div className="br-keys"><kbd>←</kbd> <kbd>→</kbd> blättern · <kbd>Leertaste</kbd> {paused ? "weiter" : "Pause"} · <kbd>Esc</kbd> schließen</div>
       </div>
     </div>
   );
