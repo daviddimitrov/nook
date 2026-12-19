@@ -16,6 +16,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+import boto3
+
 from db import query_all, table
 
 API = "https://www.googleapis.com/books/v1/volumes"
@@ -23,10 +25,26 @@ OPENLIBRARY = "https://openlibrary.org/search.json"
 DNB = "https://services.dnb.de/sru/dnb"
 STATUS = ("merk", "lese", "gelesen")
 COVER_V = 3  # Version der Cover-Suche, ältere importierte Cover werden neu geprüft
-KIND_V = 2  # Version der Roman/Sachbuch-Erkennung, ältere automatische Erkennungen laufen neu
+GENRE_V = 2  # Version der Genre-Einordnung, ältere automatische laufen neu
 PAGES_V = 2  # Version der Seiten-Suche, ältere automatische Seitenzahlen laufen neu
-# Google-Genres, die für ein Sachbuch sprechen, wenn die DNB das Buch nicht kennt
-SACH_GENRES = {"Sachbuch", "Ratgeber", "Psychologie", "Politik", "Geschichte"}
+# Feste Genre-Liste: jedes Buch hat genau eins (Dropdown im Buch-Menü, Lesetypen im Rückblick)
+GENRE_LIST = (
+    "Fantasy",
+    "Romantasy",
+    "Science-Fiction",
+    "Liebesroman",
+    "Krimi & Thriller",
+    "Horror",
+    "Klassiker",
+    "Gegenwartsroman",
+    "Historischer Roman",
+    "Jugendbuch",
+    "Biografie & Memoir",
+    "Sachbuch & Ratgeber",
+)
+# Claude Haiku über Bedrock (EU), ältere Version als Ausweichmodell
+MODELS = ("eu.anthropic.claude-haiku-5-5", "eu.anthropic.claude-haiku-4-5-20251001-v1:0")
+bedrock = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "eu-central-1"))
 
 
 def today():
@@ -201,21 +219,55 @@ def dnb_records(title, author):
     return out
 
 
-def dnb_sachbuch(title, author):
-    """Sachbuch laut Deutscher Nationalbibliothek: True, False oder None (unbekannt).
-
-    MARC 082: Sachgruppe (Quelle sdnb, B = Belletristik), sonst bei älteren Titeln die DDC-Nummer (8.. = Literatur).
-    Hat auch nur eine passende Ausgabe B oder 8.., ist es ein Roman (Memoiren stehen mal hier, mal dort).
-    Comics (741.5) und Kinderbücher (K) bleiben unbekannt, jede andere Nummer heißt Sachbuch.
-    """
-    sdnb, ddc = set(), set()
+def dnb_hints(title, author):
+    """Gattungen (MARC 655, Quelle gatbeg, etwa „Fantasy“) und Sachgruppen (082 sdnb, B = Belletristik) der DNB."""
+    found = set()
     for record in dnb_records(title, author):
-        for field in re.findall(r'<datafield tag="082"[^>]*>(.*?)</datafield>', record, re.S):
-            (sdnb if "sdnb" in field else ddc).update(re.findall(r'code="a">([^<]*)', field))
-    groups = sdnb or ddc  # DDC-Nummer nur, wenn keine Ausgabe eine Sachgruppe hat
-    if any(g == "B" or g.startswith("8") for g in groups):
-        return False
-    return any(g != "K" and not g.startswith("741.5") for g in groups) or None
+        for tag, mark in (("655", "gatbeg"), ("082", "sdnb")):
+            for field in re.findall(rf'<datafield tag="{tag}"[^>]*>(.*?)</datafield>', record, re.S):
+                if mark in field:
+                    found.update(html.unescape(x) for x in re.findall(r'code="a">([^<]*)', field))
+    return sorted(found)
+
+
+def classify(title, author, hints):
+    """Genau ein Genre aus GENRE_LIST, Claude entscheidet anhand der Hinweise. None, wenn die Antwort nicht passt."""
+    prompt = (
+        f"Buch: {title} von {author or 'unbekannt'}\nHinweise aus Katalogen: {'; '.join(hints) or 'keine'}\n\n"
+        f"Ordne das Buch genau einem dieser Genres zu: {', '.join(GENRE_LIST)}.\n"
+        "Katalog-Hinweise können zu einem anderen Buch gehören, dein Wissen über das Buch geht vor. "
+        "Antworte nur mit dem Genre, genau wie in der Liste geschrieben."
+    )
+    for i, model in enumerate(MODELS):
+        try:
+            out = bedrock.converse(
+                modelId=model,
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+                inferenceConfig={"maxTokens": 2000},
+            )
+            break
+        except Exception as e:
+            if i == len(MODELS) - 1:
+                raise
+            print(f"Bedrock {model}: {e}")
+    text = "".join(c.get("text", "") for c in out["output"]["message"]["content"]).strip().strip(".")
+    return text if text in GENRE_LIST else None
+
+
+def genre_for(item):
+    """Genre eines Buchs: Hinweise von DNB, Google und alter Roman/Sachbuch-Wahl, dann Claude."""
+    hints = dnb_hints(item["title"], item.get("author") or "")
+    google_genre = item.get("genre") if item.get("genre_v") == 1 else None  # vor GENRE_V roh von Google
+    if not google_genre:
+        try:
+            google_genre = lookup_genre(item["title"], item.get("author") or "")
+        except Exception as e:  # Google-Limit: dann eben ohne diesen Hinweis
+            print(f"Google-Genre {item['SK']}: {e}")
+    if google_genre:
+        hints.append(f"Google: {google_genre}")
+    if item.get("kind_manual") or item["SK"].startswith("BOOK#judith-"):
+        hints.append("Leserin/Leser hat es als " + ("Sachbuch" if item.get("sachbuch") else "Roman") + " markiert")
+    return classify(item["title"], item.get("author") or "", hints)
 
 
 def dnb_pages(title, author):
@@ -277,10 +329,9 @@ def to_dto(item):
         "finished": item.get("finished"),
         "days": int(item["days"]) if item.get("days") else None,
         "added": item.get("added"),
-        "genre": item.get("genre"),
+        "genre": item.get("genre") if item.get("genre") in GENRE_LIST else None,
         "firstYear": int(item["first_year"]) if item.get("first_year") else None,
         "crown": bool(item.get("crown")),
-        "sachbuch": bool(item.get("sachbuch")),
         "pages": int(item["pages"]) if item.get("pages") else None,
         # Frühere Lesungen, älteste zuerst, ohne eigene Bewertung (eine je Buch); die aktuelle steht oben
         "reads": [
@@ -370,9 +421,12 @@ def update(user_id, book_id, body):
             raise ValueError("pages: ganze Zahl von 1 bis 9999")
         item["pages"] = pages
         item["pages_manual"] = True  # selbst eingetragen, nie automatisch ersetzen
-    if isinstance(body.get("sachbuch"), bool):
-        item["sachbuch"] = body["sachbuch"]
-        item["kind_manual"] = True  # selbst gewählt, nie automatisch ändern
+    if "genre" in body:
+        if body["genre"] not in GENRE_LIST:
+            raise ValueError("genre: eins aus der Genre-Liste")
+        item["genre"] = body["genre"]
+        item["genre_v"] = GENRE_V
+        item["genre_manual"] = True  # selbst gewählt, nie automatisch ändern
     if "days" in body:
         # Nachtrag ohne Start/Ende: Lesedauer in ganzen Tagen, None löscht sie
         days = body["days"]
@@ -447,14 +501,14 @@ def lookup_genre(title, author):
     return None
 
 
-def look(items, find, label):
+def look(items, find, label, whole=False):
     """Für alle Bücher gleichzeitig nachschlagen (Titel, Autor). Fehler (etwa Google-Limit) fallen weg,
     die Bücher kommen beim nächsten Aufruf wieder dran. Geschrieben wird danach nacheinander,
-    die DynamoDB-Resource ist nicht threadsicher."""
+    die DynamoDB-Resource ist nicht threadsicher. whole: find bekommt den ganzen Eintrag."""
 
     def one(i):
         try:
-            return i, find(i["title"], i.get("author") or "")
+            return i, find(i) if whole else find(i["title"], i.get("author") or "")
         except Exception as e:
             print(f"{label} {i['SK']}: {e}")
             return i, ERROR
@@ -471,29 +525,13 @@ def save(item):
 
 
 def fill_genres(items):
-    """Genre für den Rückblick einmal je gelesenem Buch bei Google nachschlagen."""
-    for i, genre in look(
-        [i for i in items if i.get("status") == "gelesen" and not i.get("genre_v")], lookup_genre, "Genre"
-    ):
-        i["genre_v"] = 1
+    """Genre einmal je Buch einordnen (neu mit GENRE_V); selbst gewählte bleiben."""
+    todo = [i for i in items if i.get("genre_v") != GENRE_V and not i.get("genre_manual")]
+    # shortcut: höchstens 24 je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Öffnen dran
+    for i, genre in look(todo[:24], genre_for, "Genre", whole=True):
+        i["genre_v"] = GENRE_V
         if genre:
             i["genre"] = genre
-        save(i)
-
-
-def fill_kinds(items):
-    """Roman oder Sachbuch einmal je Buch erkennen: DNB, sonst Googles Genre. Selbst gewählt und Judiths Import
-    (von David bestätigt) bleiben, ältere Erkennungen laufen mit KIND_V neu."""
-    todo = [
-        i
-        for i in items
-        if i.get("kind_v") != KIND_V and not i.get("kind_manual") and not i["SK"].startswith("BOOK#judith-")
-    ]
-    for i, sach in look(todo, dnb_sachbuch, "DNB"):
-        if sach is None and not i.get("genre_v"):
-            continue  # Google-Genre fehlt noch, später entscheiden
-        i["kind_v"] = KIND_V
-        i["sachbuch"] = sach if sach is not None else i.get("genre") in SACH_GENRES
         save(i)
 
 
@@ -551,7 +589,6 @@ def list_books(user_id):
     books = books_of(user_id)
     fill_covers(user_id, books)
     fill_genres(books)
-    fill_kinds(books)
     fill_first_years(books)
     fill_pages(books)
     return [to_dto(i) for i in books]

@@ -3,8 +3,8 @@ import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
-import { Brain, BuecherRueckblick, Cover } from "./BuecherRueckblick";
+import { countdown, GENRES, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
 
@@ -23,14 +23,8 @@ import "./buecher.css";
 const BOOKS = "books";
 const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
 
-/** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). brain: Gehirne fürs Sachbuch. */
-export function Hearts({ rating, big = false, brain = false }: { rating: number; big?: boolean; brain?: boolean }) {
-  if (brain)
-    return (
-      <span className={`hearts brains${big ? " big" : ""}`} aria-label={rating === 0 ? "abgebrochen" : `${rating} von 3 Gehirnen`}>
-        {rating === 0 ? <Brain broken /> : [1, 2, 3].map((n) => <Brain key={n} on={n <= rating} />)}
-      </span>
-    );
+/** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
+export function Hearts({ rating, big = false }: { rating: number; big?: boolean }) {
   if (rating === 0)
     return (
       <span className={`hearts broken${big ? " big" : ""}`} aria-label="abgebrochen">
@@ -344,40 +338,27 @@ export function Buecher({ api }: { api: NookApi }) {
                 </span>
               </button>
             ))}
-          {[false, true].map((sach) => {
-            // Romane oben, Sachbücher als eigener Block darunter
-            const list = shelves(alle ? (items ?? []).filter((b) => !!b.sachbuch === sach) : allReads.filter((b) => b.year === shown?.year && !!b.sachbuch === sach), alle);
-            return (
-              <div key={String(sach)}>
-                {sach && list.length > 0 && (
-                  <div className="shelf-block">
-                    <Brain /> Sachbücher
-                  </div>
-                )}
-                {list.map((s) => (
-                  <section key={s.name} className="shelf">
-                    <div className="section-head static">
-                      <span>{s.name}</span>
-                      <Hearts rating={s.rating} brain={sach} />
-                      <span className="mono muted">{s.books.length}</span>
-                      <span className="rule" />
-                    </div>
-                    <div className="shelf-grid">
-                      {s.books.map((b) => (
-                        <button key={b.id} type="button" className="shelf-book" onClick={() => open(b)}>
-                          <span className="again-wrap">
-                            <Cover src={b.cover} title={b.title} />
-                            <Again n={b.n} />
-                          </span>
-                          <span className="shelf-title">{b.title}</span>
-                        </button>
-                      ))}
-                    </div>
-                  </section>
+          {shelves(alle ? (items ?? []) : allReads.filter((b) => b.year === shown?.year), alle).map((s) => (
+            <section key={s.name} className="shelf">
+              <div className="section-head static">
+                <span>{s.name}</span>
+                <Hearts rating={s.rating} />
+                <span className="mono muted">{s.books.length}</span>
+                <span className="rule" />
+              </div>
+              <div className="shelf-grid">
+                {s.books.map((b) => (
+                  <button key={b.id} type="button" className="shelf-book" onClick={() => open(b)}>
+                    <span className="again-wrap">
+                      <Cover src={b.cover} title={b.title} />
+                      <Again n={b.n} />
+                    </span>
+                    <span className="shelf-title">{b.title}</span>
+                  </button>
                 ))}
               </div>
-            );
-          })}
+            </section>
+            ))}
         </>
       ) : (
         <>
@@ -418,7 +399,7 @@ export function Buecher({ api }: { api: NookApi }) {
                           </span>
                           {old && (
                             <span className="read-before">
-                              <i className="bi bi-arrow-repeat" /> schon gelesen {old.year} <Hearts rating={old.rating ?? 0} brain={old.sachbuch} />
+                              <i className="bi bi-arrow-repeat" /> schon gelesen {old.year} <Hearts rating={old.rating ?? 0} />
                             </span>
                           )}
                         </span>
@@ -505,15 +486,21 @@ export function Buecher({ api }: { api: NookApi }) {
             <Cover src={rate.cover} title={rate.title} className="book-cover rate-cover" />
             <div className="rate-title">{rate.title}</div>
             <div className="media-where mono">{rate.status === "merk" ? [rate.author, publishedText(rate.published)].filter(Boolean).join(" · ") : rate.author}</div>
+            <select className="rate-genre" aria-label="Genre" value={rate.genre ?? ""} onChange={(e) => change(rate, { genre: e.target.value }, true)}>
+              {!rate.genre && <option value="">Genre wählen</option>}
+              {GENRES.map((g) => (
+                <option key={g}>{g}</option>
+              ))}
+            </select>
             {rate.status === "gelesen" && (
               <button type="button" className="rate-now" aria-expanded={edit === "rate"} onClick={() => setEdit(edit === "rate" ? null : "rate")}>
-                <Hearts rating={rate.rating ?? 0} big brain={rate.sachbuch} />
+                <Hearts rating={rate.rating ?? 0} big />
                 <span>{RATING_NAMES[rate.rating ?? 0]}</span>
               </button>
             )}
             {edit === "rate" && rate.status !== "gelesen" && rate.rating != null ? (
               <div className="small muted">
-                Bisher <Hearts rating={rate.rating} brain={rate.sachbuch} />. Stimmt das noch?
+                Bisher <Hearts rating={rate.rating} />. Stimmt das noch?
               </div>
             ) : null}
             {late && coverPick}
@@ -536,15 +523,6 @@ export function Buecher({ api }: { api: NookApi }) {
               </div>
             )}
             {edit === "rate" && (
-              <div className="seg seg-small rate-kind">
-                {[false, true].map((sach) => (
-                  <button key={String(sach)} type="button" className={!!rate.sachbuch === sach ? "active" : ""} aria-pressed={!!rate.sachbuch === sach} onClick={() => change(rate, { sachbuch: sach }, true)}>
-                    {sach ? <Brain /> : <i className="bi bi-heart-fill" />} {sach ? "Sachbuch" : "Roman"}
-                  </button>
-                ))}
-              </div>
-            )}
-            {edit === "rate" && (
               <div className="rate-grid">
                 {[3, 2, 1, 0].map((r) => (
                   <button key={r} type="button" className={`rate-btn${rate.rating === r ? " active" : ""}`} onClick={() => {
@@ -553,7 +531,7 @@ export function Buecher({ api }: { api: NookApi }) {
                       const extra = late ? { year: late.year, ...(Number.isInteger(days) && days > 0 && days < 3650 ? { days } : {}) } : {};
                       change(rate, { status: "gelesen", rating: r, ...extra }, rate.status === "gelesen");
                     }}>
-                    <Hearts rating={r} big brain={rate.sachbuch} />
+                    <Hearts rating={r} big />
                     <span>{RATING_NAMES[r]}</span>
                   </button>
                 ))}
