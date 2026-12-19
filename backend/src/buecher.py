@@ -238,18 +238,20 @@ def classify(title, author, hints):
         "Katalog-Hinweise können zu einem anderen Buch gehören, dein Wissen über das Buch geht vor. "
         "Antworte nur mit dem Genre, genau wie in der Liste geschrieben."
     )
-    for i, model in enumerate(MODELS):
+    for model in MODELS[:-1]:
         try:
-            out = bedrock.converse(
-                modelId=model,
-                messages=[{"role": "user", "content": [{"text": prompt}]}],
-                inferenceConfig={"maxTokens": 2000},
-            )
-            break
+            return ask(model, prompt)
         except Exception as e:
-            if i == len(MODELS) - 1:
-                raise
             print(f"Bedrock {model}: {e}")
+    return ask(MODELS[-1], prompt)
+
+
+def ask(model, prompt):
+    out = bedrock.converse(
+        modelId=model,
+        messages=[{"role": "user", "content": [{"text": prompt}]}],
+        inferenceConfig={"maxTokens": 2000},
+    )
     text = "".join(c.get("text", "") for c in out["output"]["message"]["content"]).strip().strip(".")
     return text if text in GENRE_LIST else None
 
