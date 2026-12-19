@@ -252,3 +252,19 @@
 .rate-sheet > * { flex-shrink: 0; }
 /* Große Slide-Texte nie umbrechen, fitText() verkleinert zu breite */
 .br-s-num, .br-s-value, .br-year, .br-share-year { white-space: nowrap; max-width: 100%; }
+
+/* Buch-Menü als eigene Seite (vorher Modal): scrollt mit der Seite */
+.book-page { position: relative; max-width: 480px; margin: 0 auto; padding: 8px 4px 40px; display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center; }
+.book-page > * { flex-shrink: 0; }
+.book-page .book-back { position: absolute; top: 0; left: 0; }
+/* Kacheln dürfen umbrechen statt über den Rand zu laufen */
+.book-page .rate-tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.book-page .rate-tile { white-space: normal; min-width: 0; line-height: 1.2; padding: 8px 10px; }
+.book-page .rate-title { padding: 0 44px; }
+.book-page .rate-cover { width: 120px; height: 180px; }
+.cover-swap { display: flex; align-items: center; gap: 6px; padding: 6px 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 600; color: var(--glow); background: none; border: 1px solid currentColor; }
+.cover-swap.on { box-shadow: 0 0 14px -2px currentColor; }
+/* Türkiser Neon-Kasten um die Cover-Auswahl */
+.cover-box { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 18px; border: 1.5px solid var(--glow); box-shadow: 0 0 18px -2px var(--glow), inset 0 0 14px -6px var(--glow); }
+.cover-box .cover-pick { max-height: 260px; }
+.cover-box .cover-remove { padding: 8px; color: var(--danger); background: none; border: 1px dashed currentColor; border-radius: 10px; font: inherit; font-size: 13px; }
