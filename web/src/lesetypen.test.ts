@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { lesetyp, lesetypBild } from "./lesetypen";
+import { lesetyp, lesetypBild, lesetypSpruch } from "./lesetypen";
 import type { Book } from "./types";
 
 let id = 0;
@@ -47,4 +47,10 @@ describe("lesetyp", () => {
     expect(lesetyp(many(4, { genre: "Graphic Novel" }))?.nr).toBe(22);
   });
   it("Bildpfad", () => expect(lesetypBild(7)).toBe("/lesetypen/07.webp"));
+});
+
+describe("lesetypSpruch", () => {
+  it("jeder Typ hat einen Spruch ohne Zahlen", () => {
+    for (let nr = 1; nr <= 22; nr++) expect(lesetypSpruch(nr)).toMatch(/^\D+$/);
+  });
 });
