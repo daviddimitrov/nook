@@ -22,6 +22,7 @@ function Again({ n }: { n?: number }) {
 import "./buecher.css";
 
 const BOOKS = "books";
+const SEEN_KEY = "nook.rueckblick-gesehen";
 const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
 
 /** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
@@ -111,6 +112,8 @@ export function Buecher({ api }: { api: NookApi }) {
   const [menu, setMenu] = useState(false);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [story, setStory] = useState<BookYear | null>(null);
+  // Jahr, dessen Rückblick schon geöffnet wurde: dann keine Neu-Blase mehr (je Gerät)
+  const [seen, setSeen] = useState(() => Number(localStorage.getItem(SEEN_KEY)));
   // Buch an Freunde teilen (Auswahl zum Anhaken)
   const [sharing, setSharing] = useState<Book | null>(null);
   const searchSeq = useRef(0);
@@ -332,6 +335,10 @@ export function Buecher({ api }: { api: NookApi }) {
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
   const januar = years.find((y) => y.year === reviewYear());
+  const markSeen = (y: BookYear) => {
+    localStorage.setItem(SEEN_KEY, String(y.year));
+    setSeen(y.year);
+  };
   const yearList = years.map((y) => y.year);
   const alle = year === "alle";
   const frueher = year === "frueher";
@@ -542,7 +549,35 @@ export function Buecher({ api }: { api: NookApi }) {
 
           {items?.length === 0 && <div className="empty">Noch keine Bücher. Oben nach einem Buch suchen.</div>}
 
-          {januar && (
+          {/* Bis zum ersten Öffnen oder Schließen große Neu-Karte, danach der kleine Chip */}
+          {januar && seen !== januar.year && (
+            <div className="news-card">
+              <button type="button" className="news-x" aria-label="Schließen" onClick={() => markSeen(januar)}>
+                <i className="bi bi-x-lg" />
+              </button>
+              <div className="news-fan">
+                {januar.books.slice(0, 3).map((b, i) => (
+                  <Cover key={i} src={b.cover} title={b.title} className="book-cover" />
+                ))}
+              </div>
+              <div>
+                <span className="news-tag">NEU</span>
+                <b>Dein Jahr {januar.year} in Büchern</b>
+                <small>Der Jahresrückblick ist da</small>
+                <button
+                  type="button"
+                  className="news-go"
+                  onClick={() => {
+                    markSeen(januar);
+                    setStory(januar);
+                  }}
+                >
+                  <i className="bi bi-play-fill" /> Ansehen
+                </button>
+              </div>
+            </div>
+          )}
+          {januar && seen === januar.year && (
             <button type="button" className="chip-btn br-chip br-januar" onClick={() => setStory(januar)}>
               <i className="bi bi-stars" /> Jahresrückblick {januar.year}
             </button>
