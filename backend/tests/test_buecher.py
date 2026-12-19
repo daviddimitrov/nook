@@ -63,6 +63,7 @@ def test_suche_liefert_https_cover():
         "cover": "https://books.google.com/c?id=x1",
         "genre": None,
         "pages": None,
+        "blurb": None,
     }
 
 
@@ -558,3 +559,16 @@ def test_autorendaten_einmal_je_gelesenem_buch(monkeypatch):
     assert books["a2"]["authorGender"] is None
     monkeypatch.setattr(buecher, "author_info", lambda item: pytest.fail("schon nachgeschlagen"))
     buecher.list_books(USER)
+
+
+def test_klappentext_ohne_html_gekuerzt():
+    assert buecher.blurb_of("<p>Kurz &amp; gut</p>") == "Kurz &amp; gut"
+    lang = buecher.blurb_of("wort " * 200)
+    assert len(lang) <= 404 and lang.endswith(" …")
+
+
+def test_suche_blaettert_per_startindex(monkeypatch):
+    seen = []
+    monkeypatch.setattr(buecher, "google", lambda **kw: seen.append(kw.get("startIndex")) or [])
+    assert buecher.search("crouch", page=2) == []
+    assert set(seen) == {80}

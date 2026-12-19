@@ -70,7 +70,8 @@ export class NookApi {
   }
 
   books = () => this.request<Book[]>("GET", "/books");
-  searchBooks = (q: string, editions = false) => this.request<BookHit[]>("GET", `/books/search?q=${id(q)}${editions ? "&ausgaben=1" : ""}`);
+  searchBooks = (q: string, editions = false, page = 0) =>
+    this.request<BookHit[]>("GET", `/books/search?q=${id(q)}${editions ? "&ausgaben=1" : ""}${page ? `&seite=${page}` : ""}`);
   addBook = (hit: BookHit, status: "merk" | "lese") => this.request<Book>("POST", "/books", { ...hit, status });
   updateBook = (bookId: string, patch: BookPatch) => this.request<Book>("PUT", `/books/${id(bookId)}`, patch);
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);

@@ -6,6 +6,8 @@ export interface BookHit {
   published?: string | null;
   cover?: string | null;
   genre?: string | null;
+  pages?: number | null;
+  blurb?: string | null;
 }
 
 export interface Book {

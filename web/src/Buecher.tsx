@@ -121,6 +121,11 @@ export function Buecher({ api }: { api: NookApi }) {
   const [searched, setSearched] = useState<string | null>(null);
   const [found, setFound] = useState<BookHit[] | "error" | null>(null);
   const lastSearch = useRef("");
+  // Blättern: nächste Google-Seite nachladen, wenn das Listenende sichtbar wird
+  const page = useRef(0);
+  const [more, setMore] = useState(false);
+  const [detail, setDetail] = useState<BookHit | null>(null);
+  const endRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (window.location.hash === "#suche") window.history.replaceState(null, "", window.location.pathname);
     const onHash = () => {
@@ -141,6 +146,8 @@ export function Buecher({ api }: { api: NookApi }) {
     setSearched(t);
     setResults(null);
     setFound(null);
+    page.current = 0;
+    setMore(true);
     if (window.location.hash !== "#suche") window.location.hash = "#suche";
     window.scrollTo(0, 0);
     api
@@ -148,7 +155,35 @@ export function Buecher({ api }: { api: NookApi }) {
       .then((r) => lastSearch.current === q && setFound(r))
       .catch(() => lastSearch.current === q && setFound("error"));
   };
+  const loadMore = () => {
+    const q = lastSearch.current;
+    const next = page.current + 1;
+    page.current = next;
+    api
+      .searchBooks(q, false, next)
+      .then((r) => {
+        if (lastSearch.current !== q) return;
+        setFound((old) => {
+          if (!Array.isArray(old)) return old;
+          const have = new Set(old.map((h) => `${h.googleId}|${h.title.toLowerCase()}|${h.author.toLowerCase()}`));
+          const fresh = r.filter((h) => !have.has(`${h.googleId}|${h.title.toLowerCase()}|${h.author.toLowerCase()}`));
+          setMore(next < 10 && r.length > 0);
+          return [...old, ...fresh];
+        });
+      })
+      .catch(() => lastSearch.current === q && setMore(false));
+  };
+  // shortcut: Ende nach leerer Seite oder Seite 10 (Google liefert ohnehin kaum mehr)
+  useEffect(() => {
+    const el = endRef.current;
+    if (!el || !more || !Array.isArray(found)) return;
+    const io = new IntersectionObserver((e) => e[0].isIntersecting && (io.disconnect(), loadMore()), { rootMargin: "300px" });
+    io.observe(el);
+    return () => io.disconnect();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [found, more]);
   const closeSearch = () => {
+    setDetail(null);
     setQuery("");
     setResults(null);
     if (window.location.hash === "#suche") window.history.back();
@@ -407,7 +442,7 @@ export function Buecher({ api }: { api: NookApi }) {
         found.map((r) => {
           const old = readBefore(r);
           return (
-            <div key={r.googleId} className="search-hit">
+            <button type="button" key={r.googleId} className="search-hit" onClick={() => setDetail(r)}>
               <Cover src={r.cover} title={r.title} />
               <div className="search-hit-body">
                 <div className="search-hit-title">{r.title}</div>
@@ -420,29 +455,55 @@ export function Buecher({ api }: { api: NookApi }) {
                     <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} <Hearts rating={old.rating ?? 0} />
                   </span>
                 )}
-                <div className="search-hit-btns">
-                  {old ? (
-                    <button type="button" className="chip-btn" onClick={() => readAgain(old)}>
-                      Noch mal lesen
-                    </button>
-                  ) : (
-                    <>
-                      <button type="button" className="chip-btn" onClick={() => add(r, "merk")}>
-                        Merken
-                      </button>
-                      <button type="button" className="chip-btn" onClick={() => add(r, "lese")}>
-                        Lese ich
-                      </button>
-                      <button type="button" className="chip-btn" onClick={() => addRead(r)}>
-                        Gelesen
-                      </button>
-                    </>
-                  )}
-                </div>
               </div>
-            </div>
+            </button>
           );
         })}
+      {Array.isArray(found) && more && <div ref={endRef} className="empty">Lädt mehr …</div>}
+    </div>
+  );
+  const detailOld = detail ? readBefore(detail) : undefined;
+  const detailSheet = detail && (
+    <div className="rate-backdrop" onClick={() => setDetail(null)}>
+      <div className="rate-sheet" role="dialog" aria-label={detail.title} onClick={(e) => e.stopPropagation()}>
+        <Cover src={detail.cover} title={detail.title} className="rate-cover" />
+        <div className="rate-title">{detail.title}</div>
+        <div className="muted small">
+          {detail.author}
+          {detail.published ? ` · ${detail.published.slice(0, 4)}` : ""}
+        </div>
+        {(detail.genre || detail.pages) && (
+          <div className="ti-meta">
+            {detail.genre && <span>{detail.genre}</span>}
+            {detail.pages && <span>{detail.pages} Seiten</span>}
+          </div>
+        )}
+        {detail.blurb && <p className="ti-blurb">{detail.blurb}</p>}
+        {detailOld && (
+          <span className="read-before">
+            <i className="bi bi-arrow-repeat" /> schon gelesen {detailOld.year ?? "früher"} <Hearts rating={detailOld.rating ?? 0} />
+          </span>
+        )}
+        <div className="ti-btns">
+          {detailOld ? (
+            <button type="button" className="chip-btn big" onClick={() => readAgain(detailOld)}>
+              <i className="bi bi-arrow-repeat" /> Noch mal lesen
+            </button>
+          ) : (
+            <>
+              <button type="button" className="chip-btn big" onClick={() => add(detail, "lese")}>
+                <i className="bi bi-book" /> Lese ich gerade
+              </button>
+              <button type="button" className="chip-btn big" onClick={() => addRead(detail)}>
+                <i className="bi bi-check2-circle" /> Habe ich gelesen
+              </button>
+              <button type="button" className="chip-btn big" onClick={() => add(detail, "merk")}>
+                <i className="bi bi-bookmark" /> Merkliste
+              </button>
+            </>
+          )}
+        </div>
+      </div>
     </div>
   );
   const slot = document.getElementById("topbar-slot");
@@ -511,6 +572,7 @@ export function Buecher({ api }: { api: NookApi }) {
     >
       {/* Jahreswahl sitzt immer oben rechts in der Kopfzeile */}
       {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : yearSwitch}
+      {rate ? null : detailSheet}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
           {reviewCard}
