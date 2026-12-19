@@ -25,7 +25,7 @@ OPENLIBRARY = "https://openlibrary.org/search.json"
 DNB = "https://services.dnb.de/sru/dnb"
 STATUS = ("merk", "lese", "gelesen")
 COVER_V = 3  # Version der Cover-Suche, ältere importierte Cover werden neu geprüft
-GENRE_V = 3  # Version der Genre-Einordnung, ältere automatische laufen neu
+GENRE_V = 4  # Version der Genre-Einordnung, ältere automatische laufen neu
 PAGES_V = 2  # Version der Seiten-Suche, ältere automatische Seitenzahlen laufen neu
 AUTHOR_V = 1  # Version der Autor:innen-Daten (Geschlecht, Land, Reihe) für die Lesetypen
 GND = "https://services.dnb.de/sru/authorities"
@@ -48,6 +48,9 @@ GENRE_LIST = (
     "Biografie & Memoir",
     "Sachbuch & Ratgeber",
 )
+# Rangfolge: Nische schlägt Mitte, Sammel-Genres nur als Backup (Davids Regel)
+GENRE_MIDDLE = ("Klassiker", "Kinderbuch")
+GENRE_FALLBACK = ("Gegenwartsroman", "Jugendbuch")
 # Claude Haiku über Bedrock (EU), ältere Version als Ausweichmodell
 MODELS = ("eu.anthropic.claude-haiku-5-5", "eu.anthropic.claude-haiku-4-5-20251001-v1:0")
 bedrock = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "eu-central-1"))
@@ -299,18 +302,19 @@ def author_info(item):
 
 
 def classify(title, author, hints):
-    """Genau ein Genre aus GENRE_LIST, Claude entscheidet anhand der Hinweise. None, wenn die Antwort nicht passt."""
+    """Die drei passendsten Genres aus GENRE_LIST, Nische vor Mitte vor Sammel-Genre. Leer, wenn nichts passt."""
     prompt = (
         f"Buch: {title} von {author or 'unbekannt'}\nHinweise aus Katalogen: {'; '.join(hints) or 'keine'}\n\n"
-        f"Ordne das Buch genau einem dieser Genres zu: {', '.join(GENRE_LIST)}.\n"
+        f"Nenne die drei passendsten Genres für das Buch aus dieser Liste: {', '.join(GENRE_LIST)}.\n"
         "Katalog-Hinweise können zu einem anderen Buch gehören, dein Wissen über das Buch geht vor. "
         "Dystopie: Geschichten über eine unterdrückende oder zerfallene künftige Gesellschaft "
         "(z. B. Der Report der Magd, Die Tribute von Panem); sie geht vor Science-Fiction und Jugendbuch. "
         "Graphic Novel: jedes Buch in Comic-Form, egal welches Thema (z. B. Maus). "
         "Kinderbuch: für Kinder bis etwa 12 Jahre. "
-        "Jugendbuch und Gegenwartsroman nur als Ausweich-Genre, wenn kein spezifischeres Genre passt: "
-        "ein Jugendbuch über eine Dystopie ist Dystopie, eine Jugend-Fantasy ist Fantasy. "
-        "Antworte nur mit dem Genre, genau wie in der Liste geschrieben."
+        "Wähle zuerst das spezifischste passende Genre. Jugendbuch und Gegenwartsroman sind Sammel-Genres "
+        "und kommen nach allen spezifischeren, die passen. "
+        "Antworte nur mit den drei Genres, eins pro Zeile, wahrscheinlichstes zuerst, "
+        "genau wie in der Liste geschrieben."
     )
     for model in MODELS[:-1]:
         try:
@@ -326,12 +330,14 @@ def ask(model, prompt):
         messages=[{"role": "user", "content": [{"text": prompt}]}],
         inferenceConfig={"maxTokens": 2000},
     )
-    text = "".join(c.get("text", "") for c in out["output"]["message"]["content"]).strip().strip(".")
-    return text if text in GENRE_LIST else None
+    text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
+    named = sorted((text.find(g), g) for g in GENRE_LIST if g in text)  # Reihenfolge wie in der Antwort
+    rank = lambda g: 2 if g in GENRE_FALLBACK else 1 if g in GENRE_MIDDLE else 0  # noqa: E731
+    return sorted((g for _, g in named), key=rank)[:3]  # sorted ist stabil: innerhalb einer Stufe KI-Reihenfolge
 
 
 def genre_for(item):
-    """Genre eines Buchs: Hinweise von DNB, Google und alter Roman/Sachbuch-Wahl, dann Claude."""
+    """Top-3-Genres eines Buchs: Hinweise von DNB, Google und alter Roman/Sachbuch-Wahl, dann Claude."""
     hints = dnb_hints(item["title"], item.get("author") or "")
     google_genre = item.get("genre") if item.get("genre_v") == 1 else None  # vor GENRE_V roh von Google
     if not google_genre:
@@ -406,6 +412,7 @@ def to_dto(item):
         "days": int(item["days"]) if item.get("days") else None,
         "added": item.get("added"),
         "genre": item.get("genre") if item.get("genre") in GENRE_LIST else None,
+        "genres": [g for g in item.get("genres", []) if g in GENRE_LIST],  # Top 3 laut KI, für die Genre-Knöpfe
         "firstYear": int(item["first_year"]) if item.get("first_year") else None,
         "crown": bool(item.get("crown")),
         "pages": int(item["pages"]) if item.get("pages") else None,
@@ -612,13 +619,15 @@ def save(item):
 
 
 def fill_genres(items):
-    """Genre einmal je Buch einordnen (neu mit GENRE_V); selbst gewählte bleiben."""
-    todo = [i for i in items if i.get("genre_v") != GENRE_V and not i.get("genre_manual")]
+    """Top-3-Genres einmal je Buch einordnen (neu mit GENRE_V); ein selbst gewähltes Genre bleibt stehen."""
+    todo = [i for i in items if i.get("genre_v") != GENRE_V]
     # shortcut: höchstens 24 je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Öffnen dran
-    for i, genre in look(todo[:24], genre_for, "Genre", whole=True):
+    for i, genres in look(todo[:24], genre_for, "Genre", whole=True):
         i["genre_v"] = GENRE_V
-        if genre:
-            i["genre"] = genre
+        if genres:
+            i["genres"] = genres
+            if not i.get("genre_manual"):
+                i["genre"] = genres[0]
         save(i)
 
 

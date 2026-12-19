@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
-import { countdown, GENRES, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
@@ -57,6 +57,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const [rate, setRateBook] = useState<Book | null>(null);
   const [covers, setCovers] = useState<BookHit[] | "loading" | "error" | null>(null);
   const [edit, setEdit] = useState<"rate" | "dur" | "pages" | "year" | null>(null);
+  const [allGenres, setAllGenres] = useState<string | null>(null); // Buch-ID, bei dem „Andere…“ alle Genres zeigt
   // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Herzen es speichern
   const [late, setLate] = useState<{ year: number; days: string } | null>(null);
   // Buch-Menü ist eine eigene Seite (#buch-<id>), damit Zurück-Taste und Wischen-Zurück sie schließen
@@ -533,12 +534,21 @@ export function Buecher({ api }: { api: NookApi }) {
             {coverPick}
             <div className="rate-title">{rate.title}</div>
             <div className="media-where mono">{rate.status === "merk" ? [rate.author, publishedText(rate.published)].filter(Boolean).join(" · ") : rate.author}</div>
-            <select className="rate-genre" aria-label="Genre" value={rate.genre ?? ""} onChange={(e) => change(rate, { genre: e.target.value }, true)}>
-              {!rate.genre && <option value="">Genre wählen</option>}
-              {GENRES.map((g) => (
-                <option key={g}>{g}</option>
+            <div className="genre-row" role="group" aria-label="Genre">
+              {(allGenres === rate.id ? GENRES : genreChoices(rate)).map((g) => (
+                <button key={g} type="button" className={`genre-btn${rate.genre === g ? " active" : ""}`} aria-pressed={rate.genre === g} onClick={() => {
+                    setAllGenres(null);
+                    if (g !== rate.genre) change(rate, { genre: g }, true);
+                  }}>
+                  {g}
+                </button>
               ))}
-            </select>
+              {allGenres !== rate.id && (
+                <button type="button" className="genre-btn genre-more" aria-expanded={false} onClick={() => setAllGenres(rate.id)}>
+                  Andere…
+                </button>
+              )}
+            </div>
             {rate.status === "gelesen" && (
               <button type="button" className="rate-now" aria-expanded={edit === "rate"} onClick={() => setEdit(edit === "rate" ? null : "rate")}>
                 <Hearts rating={rate.rating ?? 0} big />
