@@ -45,7 +45,7 @@ export const authorKey = (author: string) => (author.split(/,| & | und /)[0].tri
 const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
 
 /** Gelesenes je Herzen-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
-/** Bücher einer Reihe als Gruppe an der Stelle des ersten; alle anderen einzeln. Älteste Lesung zuerst. */
+/** Bücher einer Reihe als Gruppe an der Stelle des ersten; alle anderen einzeln. Im Fächer zuerst gelesener Band vorn. */
 export function seriesGroups(books: Book[]): Book[][] {
   const groups = new Map<string, Book[]>();
   const out = books.flatMap((b) => {
