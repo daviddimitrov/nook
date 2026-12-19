@@ -51,11 +51,9 @@ def test_einladung_oeffentlich_pruefen_immer_neu_14_tage(profile, monkeypatch):
 def test_profilbild_waehlen_und_standard(profile):
     start = call("GET", "/api/me")[1]["avatar"]
     assert start in freunde.AVATARS
-    assert call("PUT", "/api/me", {"avatar": "drache"})[0] == 204
-    assert call("GET", "/api/me")[1]["avatar"] == "drache"
-    assert call("PUT", "/api/me", {"avatar": "drache.gold"})[0] == 204
-    assert call("GET", "/api/me")[1]["avatar"] == "drache.gold"
-    assert call("PUT", "/api/me", {"avatar": "drache.grün"})[0] == 400
+    assert call("PUT", "/api/me", {"avatar": "36"})[0] == 204
+    assert call("GET", "/api/me")[1]["avatar"] == "36"
+    assert call("PUT", "/api/me", {"avatar": "drache.gold"})[0] == 400
     assert call("PUT", "/api/me", {"avatar": "nix"})[0] == 400
 
 
@@ -76,7 +74,7 @@ def test_registrieren_nur_mit_link_und_gueltigem_namen(profile):
 
 def test_startlink_fuer_das_erste_konto(monkeypatch):
     monkeypatch.setenv("NOOK_START_INVITE", "s" * 20)
-    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Nook"})
+    assert call("GET", f"/api/invite/{'s' * 20}", sub=None) == (200, {"name": "Purl"})
     monkeypatch.setenv("NOOK_START_INVITE", "kurz")  # zu kurze Startcodes gelten nie
     assert call("GET", "/api/invite/kurz12", sub=None)[0] == 404
 

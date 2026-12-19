@@ -192,7 +192,7 @@ def push_drop(me, p, q, body):
 
 
 def push_test(me, p, q, body):
-    return 200, {"sent": push.notify(me["sub"], "Nook", "Mitteilungen funktionieren.", "/", "test")}
+    return 200, {"sent": push.notify(me["sub"], "Purl", "Mitteilungen funktionieren.", "/", "test")}
 
 
 ID = r"(?P<id>[\w.-]{1,100})"
