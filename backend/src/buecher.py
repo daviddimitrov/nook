@@ -25,7 +25,7 @@ OPENLIBRARY = "https://openlibrary.org/search.json"
 DNB = "https://services.dnb.de/sru/dnb"
 STATUS = ("merk", "lese", "gelesen")
 COVER_V = 3  # Version der Cover-Suche, ältere importierte Cover werden neu geprüft
-GENRE_V = 2  # Version der Genre-Einordnung, ältere automatische laufen neu
+GENRE_V = 3  # Version der Genre-Einordnung, ältere automatische laufen neu
 PAGES_V = 2  # Version der Seiten-Suche, ältere automatische Seitenzahlen laufen neu
 AUTHOR_V = 1  # Version der Autor:innen-Daten (Geschlecht, Land, Reihe) für die Lesetypen
 GND = "https://services.dnb.de/sru/authorities"
@@ -34,12 +34,16 @@ GENRE_LIST = (
     "Fantasy",
     "Romantasy",
     "Science-Fiction",
+    "Dystopie",
     "Liebesroman",
     "Krimi & Thriller",
     "Horror",
     "Klassiker",
     "Gegenwartsroman",
     "Historischer Roman",
+    "Western",
+    "Graphic Novel",
+    "Kinderbuch",
     "Jugendbuch",
     "Biografie & Memoir",
     "Sachbuch & Ratgeber",
@@ -300,6 +304,12 @@ def classify(title, author, hints):
         f"Buch: {title} von {author or 'unbekannt'}\nHinweise aus Katalogen: {'; '.join(hints) or 'keine'}\n\n"
         f"Ordne das Buch genau einem dieser Genres zu: {', '.join(GENRE_LIST)}.\n"
         "Katalog-Hinweise können zu einem anderen Buch gehören, dein Wissen über das Buch geht vor. "
+        "Dystopie: Geschichten über eine unterdrückende oder zerfallene künftige Gesellschaft "
+        "(z. B. Der Report der Magd, Die Tribute von Panem); sie geht vor Science-Fiction und Jugendbuch. "
+        "Graphic Novel: jedes Buch in Comic-Form, egal welches Thema (z. B. Maus). "
+        "Kinderbuch: für Kinder bis etwa 12 Jahre. "
+        "Jugendbuch und Gegenwartsroman nur als Ausweich-Genre, wenn kein spezifischeres Genre passt: "
+        "ein Jugendbuch über eine Dystopie ist Dystopie, eine Jugend-Fantasy ist Fantasy. "
         "Antworte nur mit dem Genre, genau wie in der Liste geschrieben."
     )
     for model in MODELS[:-1]:

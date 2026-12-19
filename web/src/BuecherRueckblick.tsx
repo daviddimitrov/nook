@@ -107,6 +107,14 @@ function EmptyCover({ className, title }: { className: string; title?: string })
 /** Was im Rückblick vorkommt: Bücher oder Filme und Staffeln. */
 export type Entry = { id: string; title?: string; cover?: string | null; rating?: number | null };
 
+/** Große Slide-Texte bleiben einzeilig: zu breite werden so weit kleiner, dass sie in die Karte passen. */
+function fitText(root: HTMLElement) {
+  root.querySelectorAll<HTMLElement>(".br-s-num, .br-s-value, .br-year, .br-share-year").forEach((el) => {
+    el.style.fontSize = "";
+    if (el.scrollWidth > el.clientWidth) el.style.fontSize = `${Math.floor((parseFloat(getComputedStyle(el).fontSize) * el.clientWidth) / el.scrollWidth)}px`;
+  });
+}
+
 /** Kleine Cover als Fächer. */
 function Fan({ books }: { books: Entry[] }) {
   return (
@@ -116,7 +124,6 @@ function Fan({ books }: { books: Entry[] }) {
           <Cover src={b.cover} title={b.title} />
         </span>
       ))}
-      {books.length > FAN_MAX && <span className="br-s-more">+{books.length - FAN_MAX}</span>}
     </div>
   );
 }
@@ -158,7 +165,9 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
   const page = useRef<HTMLDivElement>(null);
   const [ms, setMs] = useState(9000);
   useLayoutEffect(() => {
-    if (page.current) setMs(slideMs(animationEnds(page.current)));
+    if (!page.current) return;
+    fitText(page.current);
+    setMs(slideMs(animationEnds(page.current)));
   }, [slide]);
   const slides = [
     intro,
