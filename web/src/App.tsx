@@ -51,13 +51,13 @@ export function App({ api }: { api: NookApi }) {
     <div className="shell nook">
       <main className="main">
         <div className="content todo-content">
-          {/* Titel scrollt mit, Menü und Rückblick-Knopf bleiben oben stehen */}
-          <div className="topbar-title"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
+          {/* Menü, Titel und Rückblick-Knopf bleiben oben auf dem Glas stehen */}
           <header className="topbar">
             <button type="button" className={`icon-btn${menu ? " active" : ""}`} onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
               {requests > 0 && !menu && <span className="menu-dot">{requests}</span>}
             </button>
+            <div className="topbar-title"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
             <div id="topbar-slot" />
           </header>
           {(menu || wide) && (
