@@ -16,12 +16,16 @@ interface Rule {
 
 interface Stats {
   books: Book[];
+  /** Bücher pro Jahr im Schnitt (Lebenswerk: geteilt durch die Lesejahre) */
+  perYear: number;
   share: (...genres: string[]) => number;
   genres: number;
   topShare: number;
   avgPages: number | null;
   avgDays: number | null;
-  again: number;
+  /** Re-Reads pro Jahr und Anteil Re-Reads an allen Lesungen */
+  againPerYear: number;
+  againShare: number;
   /** Anteil Autorinnen / Autoren an den Büchern mit bekanntem Geschlecht (unter 3 bekannten: 0) */
   women: number;
   men: number;
@@ -46,7 +50,7 @@ const RULES: Rule[] = [
   {
     nr: 12,
     name: "Refusing to Move On",
-    test: (s) => Math.max(s.again / 2, s.again / (s.books.length + s.again) / 0.2),
+    test: (s) => Math.max(s.againPerYear / 2, s.againShare / 0.2),
   },
   genreRule(1, "Delulu in a Fantasy World", 0.4, "Fantasy", "Romantasy"),
   genreRule(2, "Avoiding Earth's Plotlines", 0.4, "Science-Fiction"),
@@ -73,11 +77,11 @@ const RULES: Rule[] = [
   },
   { nr: 15, name: "Chunky Book Champion", test: (s) => (s.avgPages ?? 0) / 450 },
   { nr: 16, name: "Short King / Queen", test: (s) => s.avgPages ? 220 / s.avgPages : 0 },
-  { nr: 10, name: "Bookworm on Steroids", test: (s) => s.books.length / 30 },
+  { nr: 10, name: "Bookworm on Steroids", test: (s) => s.perYear / 30 },
   {
     nr: 11,
     name: "No Rush, Just Vibes",
-    test: (s) => s.books.length <= 8 && s.avgDays ? s.avgDays / 30 : 0,
+    test: (s) => s.perYear <= 8 && s.avgDays ? s.avgDays / 30 : 0,
   },
   {
     nr: 14,
@@ -113,20 +117,27 @@ function people(books: Book[]) {
 
 const avg = (xs: number[]) => (xs.length >= 3 ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
-/** Ein Typ für die Lesungen eines Jahres; unter 3 gelesenen Büchern keiner. Lore Obsessed und Refusing to Move On gehen vor, sonst gewinnt der stärkste (auch wenn keiner ganz passt). */
-export function lesetyp(readings: Book[]): Lesetyp | null {
-  const books = readings.filter((b) => (b.rating ?? 0) > 0 && (b.n ?? 1) === 1);
+/** Ein Typ für die Lesungen eines Jahres (life: Lebenswerk, Mengen je Lesejahr); unter 3 gelesenen Büchern keiner. Lore Obsessed und Refusing to Move On gehen vor, sonst gewinnt der stärkste (auch wenn keiner ganz passt). */
+export function lesetyp(readings: Book[], life = false): Lesetyp | null {
+  // Lebenswerk hat je Buch nur die letzte Lesung: dort zählt ein Re-Read als Buch und als Re-Read
+  const rated = readings.filter((b) => (b.rating ?? 0) > 0);
+  const books = life ? rated : rated.filter((b) => (b.n ?? 1) === 1);
   if (books.length < 3) return null;
+  const again = rated.filter((b) => (b.n ?? 1) > 1).length;
+  // Mengen-Typen (Bookworm, No Rush, Re-Reads) im Lebenswerk je Lesejahr im Schnitt
+  const years = life ? new Set(books.map((b) => b.year)).size : 1;
   const counts = new Map<string, number>();
   for (const b of books) if (b.genre) counts.set(b.genre, (counts.get(b.genre) ?? 0) + 1);
   const s: Stats = {
     books,
+    perYear: books.length / years,
     share: (...genres) => genres.reduce((n, g) => n + (counts.get(g) ?? 0), 0) / books.length,
     genres: counts.size,
     topShare: Math.max(0, ...counts.values()) / books.length,
     avgPages: avg(books.flatMap((b) => (b.pages ? [b.pages] : []))),
     avgDays: avg(books.flatMap((b) => (readHours(b) ? [(readHours(b) as number) / 24] : []))),
-    again: readings.filter((b) => (b.rating ?? 0) > 0 && (b.n ?? 1) > 1).length,
+    againPerYear: again / years,
+    againShare: again / (life ? books.length : books.length + again),
     ...people(books),
   };
   let best: { r: Rule; strength: number } | null = null;
@@ -166,4 +177,4 @@ const SPRUCH: Record<number, string> = {
   22: "Viele Graphic Novels. Ein Panel sagt alles.",
 };
 
-export const lesetypSpruch = (nr: number) => SPRUCH[nr] ?? "";
+export const lesetypSpruch = (nr: number, life = false) => (life && nr === 8 ? "Frauen haben dein Regal geschrieben." : (SPRUCH[nr] ?? ""));

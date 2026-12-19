@@ -46,6 +46,17 @@ describe("lesetyp", () => {
     expect(lesetyp(many(4, { genre: "Dystopie", pages: 300 }))?.nr).toBe(19);
     expect(lesetyp(many(4, { genre: "Graphic Novel" }))?.nr).toBe(22);
   });
+  it("Lebenswerk: Mengen je Lesejahr, Re-Reads zählen als Buch", () => {
+    const g = { genre: "Gegenwartsroman" };
+    const years = (n: number, per: number, p: Partial<Book> = {}) => Array.from({ length: n }, (_, i) => many(per, { ...g, year: 2000 + i, ...p })).flat();
+    // 40 Bücher, ein Viertel Horror: in einem Jahr Bookworm, über 5 Jahre gewinnt Horror
+    const horror = (n: number) => [...years(n, 30 / n), ...years(n, 10 / n, { genre: "Horror" })];
+    expect(lesetyp(horror(1), true)?.nr).toBe(10);
+    expect(lesetyp(horror(5), true)?.nr).toBe(5);
+    // 3 Bücher, alle zuletzt als Re-Read: im Jahr kein Typ, im Lebenswerk Refusing to Move On
+    expect(lesetyp(many(3, { ...g, n: 2 }))).toBeNull();
+    expect(lesetyp(many(3, { ...g, n: 2 }), true)?.nr).toBe(12);
+  });
   it("Bildpfad", () => expect(lesetypBild(7)).toBe("/lesetypen/07.webp"));
 });
 

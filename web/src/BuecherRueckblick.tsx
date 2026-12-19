@@ -455,19 +455,20 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
 
 /** Lesetyp: Bild, Name und kurzer Spruch als Teilen-Bild, ohne Zahlen. */
 function TypSlide({ typ, year }: { typ: Lesetyp; year: number }) {
+  const life = year === 0;
   const ref = useRef<HTMLDivElement>(null);
   const [loaded, setLoaded] = useState(false);
   return (
     <>
       <div ref={ref} className="br-share">
-        <div className="br-s-eyebrow">Mein Lesetyp {year}</div>
+        <div className="br-s-eyebrow">{life ? "Mein Lesetyp im Lebenswerk" : `Mein Lesetyp ${year}`}</div>
         <img className="br-typ" src={lesetypBild(typ.nr)} alt="" onLoad={() => setLoaded(true)} />
         <div className="br-s-value">{typ.name}</div>
-        <div className="br-typ-spruch">{lesetypSpruch(typ.nr)}</div>
+        <div className="br-typ-spruch">{lesetypSpruch(typ.nr, life)}</div>
         <div className="br-share-brand">PURL</div>
       </div>
       <span onClick={(e) => e.stopPropagation()}>
-        <ShareImageButton target={ref} filename={`lesetyp-${year}.png`} version={String(loaded)} />
+        <ShareImageButton target={ref} filename={life ? "lesetyp-lebenswerk.png" : `lesetyp-${year}.png`} version={String(loaded)} />
       </span>
     </>
   );
@@ -522,7 +523,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
 }
 
 export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; y: BookYear; onCrown: (b: Book) => void; onClose: () => void }) {
-  // Lebenswerk (year 0): abgespeckt, nur Mengen, Bewertungen, Freunde und Teilen
+  // Lebenswerk (year 0): abgespeckt, nur Mengen, Lesetyp, Bewertungen, Freunde und Teilen
   const life = y.year === 0;
   const x = extremes(y.books);
   const pages = pageStats(y.books);
@@ -533,7 +534,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
   const time = timeTravel(y.books);
-  const typ = life ? null : lesetyp(y.books);
+  const typ = lesetyp(y.books, life);
   const choices = life ? [] : crownChoices(y.books);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
   const [partners, setPartners] = useState<Partner[]>([]);
@@ -553,7 +554,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
         </>
       }
       // Spannungsbogen: Mengen, wie das Jahr lief, Geschmack, dann die Bewertungen bis zu den Highlights, ihr zwei, Buch des Jahres
-      lead={life ? (pages ? pageSlides(pages, cm, compare).slice(0, 2) : []) : [
+      lead={life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : [])] : [
         ...(pages ? pageSlides(pages, cm, compare) : []),
         ...(t ? [<Timeline key="t" t={t} />] : []),
         ...(month ? [<Feature key="m" eyebrow="Stärkster Lesemonat" value={month.month} label={`${month.books.length} Bücher fertig gelesen`} books={month.books} />] : []),
