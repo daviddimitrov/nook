@@ -57,7 +57,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const [rate, setRateBook] = useState<Book | null>(null);
   const [covers, setCovers] = useState<BookHit[] | "loading" | "error" | null>(null);
   const [edit, setEdit] = useState<"rate" | "dur" | "pages" | "year" | null>(null);
-  const [allGenres, setAllGenres] = useState<string | null>(null); // Buch-ID, bei dem „Andere…“ alle Genres zeigt
+  const [genreOpen, setGenreOpen] = useState<{ id: string; all: boolean } | null>(null); // aufgeklappte Genre-Wahl je Buch
   // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Herzen es speichern
   const [late, setLate] = useState<{ year: number; days: string } | null>(null);
   // Buch-Menü ist eine eigene Seite (#buch-<id>), damit Zurück-Taste und Wischen-Zurück sie schließen
@@ -534,21 +534,30 @@ export function Buecher({ api }: { api: NookApi }) {
             {coverPick}
             <div className="rate-title">{rate.title}</div>
             <div className="media-where mono">{rate.status === "merk" ? [rate.author, publishedText(rate.published)].filter(Boolean).join(" · ") : rate.author}</div>
-            <div className="genre-row" role="group" aria-label="Genre">
-              {(allGenres === rate.id ? GENRES : genreChoices(rate)).map((g) => (
-                <button key={g} type="button" className={`genre-btn${rate.genre === g ? " active" : ""}`} aria-pressed={rate.genre === g} onClick={() => {
-                    setAllGenres(null);
-                    if (g !== rate.genre) change(rate, { genre: g }, true);
-                  }}>
-                  {g}
-                </button>
-              ))}
-              {allGenres !== rate.id && (
-                <button type="button" className="genre-btn genre-more" aria-expanded={false} onClick={() => setAllGenres(rate.id)}>
-                  Andere…
-                </button>
-              )}
-            </div>
+            {genreOpen?.id === rate.id ? (
+              <div className="genre-box">
+                <div className="small muted">Welches Genre passt?</div>
+                <div className="genre-row" role="group" aria-label="Genre">
+                  {(genreOpen.all ? GENRES : genreChoices(rate)).map((g) => (
+                    <button key={g} type="button" className={`genre-btn${rate.genre === g ? " active" : ""}`} aria-pressed={rate.genre === g} onClick={() => {
+                        setGenreOpen(null);
+                        if (g !== rate.genre) change(rate, { genre: g }, true);
+                      }}>
+                      {g}
+                    </button>
+                  ))}
+                </div>
+                {!genreOpen.all && (
+                  <button type="button" className="genre-all" onClick={() => setGenreOpen({ id: rate.id, all: true })}>
+                    Alle Genres
+                  </button>
+                )}
+              </div>
+            ) : (
+              <button type="button" className={`genre-btn genre-now${rate.genre ? " active" : ""}`} aria-expanded={false} onClick={() => setGenreOpen({ id: rate.id, all: false })}>
+                {rate.genre ?? "Genre wählen"} <i className="bi bi-pencil" />
+              </button>
+            )}
             {rate.status === "gelesen" && (
               <button type="button" className="rate-now" aria-expanded={edit === "rate"} onClick={() => setEdit(edit === "rate" ? null : "rate")}>
                 <Hearts rating={rate.rating ?? 0} big />
