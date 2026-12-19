@@ -165,6 +165,15 @@ JUNK = re.compile(
 )
 
 
+def by_isbn(code):
+    """Strichcode-Scan: ein Treffer über die ISBN (Google Books), sonst []."""
+    isbn = re.sub(r"[\s-]", "", code or "")
+    if not re.fullmatch(r"\d{9}[\dXx]|\d{13}", isbn):
+        return []
+    items = google(q=f"isbn:{isbn}", maxResults=5)
+    return [volume(v) for v in items[:1]]
+
+
 def clean_title(title):
     """„Kammer des Schreckens (Schmuckausgabe) (Harry Potter 2)“ wird „Kammer des Schreckens“."""
     return re.sub(r"\s*\([^)]*\)", "", title).strip() or title

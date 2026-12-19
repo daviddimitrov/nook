@@ -12,6 +12,8 @@
   },
   "dependencies": {
     "@fontsource-variable/sora": "^5.3.1",
+    "@zxing/browser": "^0.2.1",
+    "@zxing/library": "^0.23.0",
     "bootstrap-icons": "^1.13.2",
     "modern-screenshot": "^4.7.0",
     "react": "^18.3.1",

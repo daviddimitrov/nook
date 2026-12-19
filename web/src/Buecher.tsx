@@ -6,6 +6,7 @@ import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
+import { Scanner } from "./Scan";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit } from "./types";
 
@@ -128,6 +129,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const page = useRef(0);
   const [more, setMore] = useState(false);
   const [detail, setDetail] = useState<BookHit | null>(null);
+  const [scan, setScan] = useState(false);
   const endRef = useRef<HTMLDivElement | null>(null);
   useEffect(() => {
     if (window.location.hash === "#suche") window.history.replaceState(null, "", window.location.pathname);
@@ -411,6 +413,9 @@ export function Buecher({ api }: { api: NookApi }) {
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
+        <button type="button" className="info-btn scan-btn" aria-label="Buch scannen" onClick={() => setScan(true)}>
+          <i className="bi bi-upc-scan" />
+        </button>
         {/* Leeres Feld schließt auch die Vorschläge */}
         {query && (
           <button type="button" className="info-btn search-clear" aria-label="Suche löschen" onClick={() => setQuery("")}>
@@ -583,6 +588,7 @@ export function Buecher({ api }: { api: NookApi }) {
     >
       {/* Jahreswahl sitzt immer oben rechts in der Kopfzeile */}
       {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : null}
+      {scan && createPortal(<Scanner api={api} paused={!!detail || !!rate} onHit={setDetail} onClose={() => setScan(false)} onTitle={() => { setScan(false); document.querySelector<HTMLInputElement>(".media-search input")?.focus(); }} />, document.body)}
       {rate ? null : detailSheet}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
