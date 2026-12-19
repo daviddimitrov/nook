@@ -294,10 +294,3 @@
 .cover-box { width: 100%; display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 18px; border: 1.5px solid var(--glow); box-shadow: 0 0 18px -2px var(--glow), inset 0 0 14px -6px var(--glow); }
 .cover-box .cover-pick { max-height: 260px; }
 .cover-box .cover-remove { padding: 8px; color: var(--danger); background: none; border: 1px dashed currentColor; border-radius: 10px; font: inherit; font-size: 13px; }
-/* Buchreihe: Bände mit gleicher Wertung als Fächer in einem Feld, Tippen klappt sie auf */
-.series-fan { position: relative; display: block; width: 100%; aspect-ratio: 2/3; }
-.series-fan-item { position: absolute; inset: 3% 13% 9% 13%; display: block; transform-origin: 50% 100%; transform: translateX(calc(var(--i) * 12%)) rotate(calc(var(--i) * 7deg)); }
-.shelf-book .series-fan-item .book-cover { width: 100%; height: 100%; border-radius: 12px; object-fit: cover; box-shadow: 0 8px 18px -8px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08); }
-.series-count { position: absolute; right: -4px; top: -6px; z-index: 9; min-width: 24px; height: 24px; padding: 0 6px; border-radius: 12px; background: var(--glow); color: #06121a; font-size: 12px; font-weight: 700; line-height: 24px; text-align: center; box-shadow: 0 0 12px var(--glow); }
-.series-sub { display: block; font-size: 11px; margin-top: 1px; }
-.shelf-book.in-series .book-cover { outline: 2px solid var(--glow); outline-offset: 2px; }

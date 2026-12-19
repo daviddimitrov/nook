@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, seriesGroups, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -285,13 +285,5 @@ describe("Suchvorschläge", () => {
     expect(suggestions(hits, "Kammer des")).toHaveLength(2);
     const twice = [...hits, hit("Aus dem Zaubererarchiv", "J. K. Rowling")];
     expect(suggestions(twice, "Rowling").filter((s) => s.kind === "autor").map((s) => s.text)).toEqual(["J.K. Rowling"]);
-  });
-});
-
-describe("Buchreihen im Regal", () => {
-  const b = (id: string, series: string | null, finished: string) => ({ id, series, finished }) as Book;
-  it("fasst Bände einer Reihe an der Stelle des ersten zusammen, zuerst gelesener vorn", () => {
-    const groups = seriesGroups([b("x", null, "2026-05"), b("p3", "Panem", "2026-04"), b("y", null, "2026-03"), b("p1", "Panem", "2026-01")]);
-    expect(groups.map((g) => g.map((x) => x.id))).toEqual([["x"], ["p1", "p3"], ["y"]]);
   });
 });
