@@ -604,7 +604,7 @@ def look(items, find, label, whole=False):
         try:
             return i, find(i) if whole else find(i["title"], i.get("author") or "")
         except Exception as e:
-            print(f"{label} {i['SK']}: {e}")
+            print(f"{label} {i.get('SK') or i['title']}: {e}")  # Empfehlungs-Kandidaten haben kein SK
             return i, ERROR
 
     with ThreadPoolExecutor(max_workers=8) as pool:

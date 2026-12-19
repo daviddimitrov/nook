@@ -157,6 +157,13 @@ def test_einmal_ausloeser_nur_importierte(welt, db, monkeypatch):
     assert built == ["u1"]
 
 
+def test_google_fehler_bei_kandidat_stoppt_nicht():
+    def boom(c):
+        raise RuntimeError("429")
+
+    assert buecher.look([{"title": "X", "author": "Y"}], boom, "Empfehlung", whole=True) == []
+
+
 def test_fehler_einer_person_stoppt_nicht(welt, monkeypatch):
     monkeypatch.setattr(empfehlungen, "build", lambda sub, today: 1 / 0)
     assert empfehlungen.nightly({}, None) == {"done": 0}
