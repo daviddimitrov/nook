@@ -69,10 +69,6 @@ export function App({ api }: { api: NookApi }) {
                   <i className="bi bi-book" />
                   <span>Bücher</span>
                 </a>
-                <a className={`side-link${page === "empfehlungen" ? " active" : ""}`} href="#empfehlungen" onClick={() => setMenu(false)}>
-                  <i className="bi bi-stars" />
-                  <span>Empfehlungen</span>
-                </a>
                 <a className={`side-link${page === "freunde" ? " active" : ""}`} href="#freunde" onClick={() => setMenu(false)}>
                   <i className="bi bi-people-fill" />
                   <span>Freunde</span>
