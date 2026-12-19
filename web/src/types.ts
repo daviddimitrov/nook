@@ -10,6 +10,10 @@ export interface BookHit {
 
 export interface Book {
   id: string;
+  /** Erste Autor:in: w/m und Land (ISO), Buchreihe; für die Lesetypen */
+  authorGender?: "w" | "m" | null;
+  authorCountry?: string | null;
+  series?: string | null;
   title: string;
   author: string;
   cover?: string | null;

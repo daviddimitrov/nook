@@ -27,6 +27,8 @@ STATUS = ("merk", "lese", "gelesen")
 COVER_V = 3  # Version der Cover-Suche, ältere importierte Cover werden neu geprüft
 GENRE_V = 2  # Version der Genre-Einordnung, ältere automatische laufen neu
 PAGES_V = 2  # Version der Seiten-Suche, ältere automatische Seitenzahlen laufen neu
+AUTHOR_V = 1  # Version der Autor:innen-Daten (Geschlecht, Land, Reihe) für die Lesetypen
+GND = "https://services.dnb.de/sru/authorities"
 # Feste Genre-Liste: jedes Buch hat genau eins (Dropdown im Buch-Menü, Lesetypen im Rückblick)
 GENRE_LIST = (
     "Fantasy",
@@ -230,6 +232,68 @@ def dnb_hints(title, author):
     return sorted(found)
 
 
+def marc(record, tag, code):
+    """Alle Unterfelder code eines MARC-Felds tag."""
+    return [
+        html.unescape(v)
+        for field in re.findall(rf'<datafield tag="{tag}"[^>]*>(.*?)</datafield>', record, re.S)
+        for v in re.findall(rf'code="{code}">([^<]*)', field)
+    ]
+
+
+def gnd_person(gnd_id):
+    """Geschlecht (w/m) und Land (ISO, etwa US) aus dem GND-Personeneintrag der DNB."""
+    params = urllib.parse.urlencode(
+        {"version": "1.1", "operation": "searchRetrieve", "recordSchema": "MARC21-xml", "query": f"nid={gnd_id}"}
+    )
+    with urllib.request.urlopen(f"{GND}?{params}", timeout=6) as response:  # noqa: S310 - feste https-URL
+        xml = response.read().decode()
+    sex = {"1": "m", "2": "w"}.get(next(iter(marc(xml, "375", "a")), ""))
+    country = next((c.split("-")[-1] for c in marc(xml, "043", "c") if re.fullmatch(r"X[A-D]-[A-Z]{2}", c)), None)
+    return sex, country
+
+
+def author_info(item):
+    """Geschlecht und Land der (ersten) Autor:in aus der GND, Buchreihe per Claude mit den DNB-Reihen als Hinweis.
+
+    Fehlt Geschlecht oder Land in der GND, schätzt Claude auch das.
+    """
+    records = dnb_records(item["title"], item.get("author") or "")
+    gnd_id = next((v.split(")")[-1] for r in records for v in marc(r, "100", "0") if v.startswith("(DE-588)")), None)
+    sex, country = gnd_person(gnd_id) if gnd_id else (None, None)
+    series_hints = sorted({v for r in records for tag in ("490", "830") for v in marc(r, tag, "a")})
+    prompt = (
+        f"Buch: {item['title']} von {item.get('author') or 'unbekannt'}\n"
+        f"Reihen laut Katalog (können auch Verlagsreihen wie „dtv“ sein): {'; '.join(series_hints) or 'keine'}\n\n"
+        "Gehört das Buch zu einer erzählerischen Buchreihe (Fortsetzungen mit gleicher Welt oder Figuren)? "
+        "Verlagsreihen zählen nicht. "
+        'Antworte nur mit JSON: {"series": "Name der Reihe" oder null, "gender": "w", "m" oder null, '
+        '"country": ISO-Ländercode der Autor:in wie "DE" oder null}'
+    )
+    answer = {}
+    for model in MODELS:
+        try:
+            out = bedrock.converse(
+                modelId=model,
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+                inferenceConfig={"maxTokens": 300},
+            )
+            text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
+            found = re.search(r"\{.*\}", text, re.S)
+            answer = json.loads(found.group(0)) if found else {}
+            break
+        except Exception as e:
+            print(f"Bedrock {model}: {e}")
+    if not isinstance(answer, dict):
+        answer = {}
+    pick = lambda v, ok: v if isinstance(v, str) and ok(v) else None  # noqa: E731
+    return {
+        "author_gender": sex or pick(answer.get("gender"), lambda v: v in ("w", "m")),
+        "author_country": country or pick(answer.get("country"), lambda v: re.fullmatch(r"[A-Z]{2}", v)),
+        "series": pick(answer.get("series"), lambda v: 0 < len(v) <= 120),
+    }
+
+
 def classify(title, author, hints):
     """Genau ein Genre aus GENRE_LIST, Claude entscheidet anhand der Hinweise. None, wenn die Antwort nicht passt."""
     prompt = (
@@ -335,6 +399,9 @@ def to_dto(item):
         "firstYear": int(item["first_year"]) if item.get("first_year") else None,
         "crown": bool(item.get("crown")),
         "pages": int(item["pages"]) if item.get("pages") else None,
+        "authorGender": item.get("author_gender"),
+        "authorCountry": item.get("author_country"),
+        "series": item.get("series"),
         # Frühere Lesungen, älteste zuerst, ohne eigene Bewertung (eine je Buch); die aktuelle steht oben
         "reads": [
             {
@@ -565,6 +632,16 @@ def fill_pages(items):
         save(i)
 
 
+def fill_authors(items):
+    """Geschlecht, Land der Autor:in und Reihe einmal je gelesenem Buch (neu mit AUTHOR_V)."""
+    todo = [i for i in items if i.get("status") == "gelesen" and i.get("author_v") != AUTHOR_V]
+    # shortcut: höchstens 16 je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Öffnen dran
+    for i, info in look(todo[:16], author_info, "Autor:in", whole=True):
+        i["author_v"] = AUTHOR_V
+        i.update({k: v for k, v in info.items() if v})
+        save(i)
+
+
 def fill_covers(user_id, items):
     """Fehlende Cover (etwa nach dem Import) bei Google oder Open Library nachschlagen, je Buch einmal am Tag."""
     now = today()
@@ -593,6 +670,7 @@ def list_books(user_id):
     fill_genres(books)
     fill_first_years(books)
     fill_pages(books)
+    fill_authors(books)
     return [to_dto(i) for i in books]
 
 

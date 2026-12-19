@@ -133,7 +133,7 @@ def gelesen(sub, bid, title, rating, year=2026, author="Eva Muster", pages=None)
 
 
 def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
-    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages", "fill_authors"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     david, judith, lena = people
     befreunden(david, judith, "u2", "u1")
@@ -203,7 +203,7 @@ def test_umzug_aus_quarto_einmalig(profile, monkeypatch):
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK_SEED#v1"})
     qt.put_item(Item={"PK": "USER#q2", "SK": "BOOK#x", "title": "Fremd", "status": "merk"})
     monkeypatch.setenv("NOOK_IMPORT", "David=David, lena=niemand")
-    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages", "fill_authors"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     assert [b["id"] for b in call("GET", "/api/books")[1]] == ["sheet-0"]
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK#neu", "title": "Neu", "status": "merk"})

@@ -11,6 +11,7 @@ FIRST_YEAR = buecher.first_year
 DNB_HINTS = buecher.dnb_hints
 CLASSIFY = buecher.classify
 PAGE_COUNT = buecher.page_count
+AUTHOR_INFO = buecher.author_info
 
 
 def seed_sheet():
@@ -48,6 +49,7 @@ def fake_google(monkeypatch):
     monkeypatch.setattr(buecher, "dnb_hints", lambda title, author: [])
     monkeypatch.setattr(buecher, "classify", lambda title, author, hints: None)
     monkeypatch.setattr(buecher, "page_count", lambda title, author: None)
+    monkeypatch.setattr(buecher, "author_info", lambda item: {})
     return calls
 
 
@@ -440,3 +442,60 @@ def test_seiten_nachschlagen_und_aendern(monkeypatch):
     for bad in (0, "12", True, 10000):
         with pytest.raises(ValueError, match="pages"):
             buecher.update(USER, "a", {"pages": bad})
+
+
+BOOK_XML = """<record xmlns="x"><datafield tag="100"><subfield code="0">(DE-588)1302142720</subfield>
+<subfield code="a">Yarros, Rebecca</subfield></datafield>
+<datafield tag="245"><subfield code="a">Fourth Wing</subfield></datafield>
+<datafield tag="490"><subfield code="a">Flammengeküsst-Reihe</subfield></datafield></record>"""
+PERSON_XML = """<record><datafield tag="043"><subfield code="c">XD-US</subfield></datafield>
+<datafield tag="375"><subfield code="a">2</subfield><subfield code="2">iso5218</subfield></datafield></record>"""
+
+
+class FakeBedrock:
+    def __init__(self, text):
+        self.text, self.prompts = text, []
+
+    def converse(self, **kw):
+        self.prompts.append(kw["messages"][0]["content"][0]["text"])
+        return {"output": {"message": {"content": [{"text": self.text}]}}}
+
+
+def test_autorin_aus_gnd_reihe_von_claude(monkeypatch):
+    urls = []
+
+    def urlopen(url, timeout):
+        urls.append(url)
+        return io.BytesIO((PERSON_XML if "authorities" in url else BOOK_XML).encode())
+
+    monkeypatch.setattr(buecher.urllib.request, "urlopen", urlopen)
+    fake = FakeBedrock('Klar: {"series": "Flammengeküsst", "gender": "m", "country": "GB"}')
+    monkeypatch.setattr(buecher, "bedrock", fake)
+    info = AUTHOR_INFO({"title": "Fourth Wing", "author": "Rebecca Yarros"})
+    # GND geht vor Claude
+    assert info == {"author_gender": "w", "author_country": "US", "series": "Flammengeküsst"}
+    assert "nid%3D1302142720" in urls[1]
+    assert "Flammengeküsst-Reihe" in fake.prompts[0]
+
+
+def test_ohne_gnd_schaetzt_claude_und_unsinn_faellt_weg(monkeypatch):
+    monkeypatch.setattr(buecher.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(b"<x/>"))
+    monkeypatch.setattr(buecher, "bedrock", FakeBedrock('{"series": null, "gender": "w", "country": "Deutschland"}'))
+    assert AUTHOR_INFO({"title": "X", "author": "Y"}) == {"author_gender": "w", "author_country": None, "series": None}
+    monkeypatch.setattr(buecher, "bedrock", FakeBedrock("weiß nicht"))
+    assert AUTHOR_INFO({"title": "X", "author": "Y"}) == {"author_gender": None, "author_country": None, "series": None}
+
+
+def test_autorendaten_einmal_je_gelesenem_buch(monkeypatch):
+    buecher.table.put_item(
+        Item={**buecher.key(USER, "a1"), "title": "A", "author": "B", "status": "gelesen", "rating": 2}
+    )
+    buecher.table.put_item(Item={**buecher.key(USER, "a2"), "title": "C", "author": "D", "status": "merk"})
+    monkeypatch.setattr(
+        buecher, "author_info", lambda item: {"author_gender": "w", "author_country": "DE", "series": None}
+    )
+    books = {b["id"]: b for b in buecher.list_books(USER)}
+    assert (books["a1"]["authorGender"], books["a1"]["authorCountry"], books["a1"]["series"]) == ("w", "DE", None)
+    assert books["a2"]["authorGender"] is None
+    monkeypatch.setattr(buecher, "author_info", lambda item: pytest.fail("schon nachgeschlagen"))
+    buecher.list_books(USER)
