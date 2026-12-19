@@ -200,7 +200,7 @@
 .br-tt-col { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 /* feste Farbe statt Verlaufstext: iOS Safari malte die hochzählende Zahl mit background-clip: text gar nicht */
 .br-tt-col b { font-size: 34px; font-weight: 800; color: var(--glow); filter: drop-shadow(0 0 12px var(--glow)); }
-.br-tt-col span { font-size: 14px; font-weight: 700; opacity: .8; }
+.br-tt-col > span { font-size: 14px; font-weight: 700; opacity: .8; }
 .br-tt-cover { aspect-ratio: 2 / 3; display: flex; }
 .br-tt-cover .book-cover { width: 100%; height: 100%; object-fit: cover; border-radius: 10px; box-shadow: 0 0 22px var(--glow); }
 .br-s-pg { font-size: 84px; }
