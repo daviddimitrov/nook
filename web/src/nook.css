@@ -157,7 +157,7 @@
   .nook .main::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 92px); z-index: 29; pointer-events: none; background: rgba(20,8,38,.8); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent); }
 }
 .nook #topbar-slot { margin-left: auto; }
-.nook .topbar-title { position: absolute; top: 0; left: 52px; height: 44px; }
+.nook .topbar-title { position: absolute; top: 0; left: 52px; height: 44px; z-index: 30; }
 @media (min-width: 900px) { .nook .topbar-title { display: none; } }
 /* Empfehlungen: Kartenstapel (22A), rechts wischen = Merken (türkis), links = Nö (pink) */
 .recs { padding-bottom: 30px; }
