@@ -277,12 +277,14 @@ def due(sub, today):
 
 
 def nightly(event, context):
-    """EventBridge, jede Nacht: alle fälligen Personen."""
+    """EventBridge, jede Nacht: alle fälligen Personen.
+    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
     today = date.today()
+    only = (event or {}).get("sk")
     # shortcut: Scan über die ganze Tabelle, reicht für wenige hundert Personen; danach eigene Liste der Profile
     kwargs = {
         "FilterExpression": "SK = :p",
-        "ExpressionAttributeValues": {":p": "PROFILE"},
+        "ExpressionAttributeValues": {":p": only or "PROFILE"},
         "ProjectionExpression": "PK",
     }
     subs = []
@@ -294,7 +296,7 @@ def nightly(event, context):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
     done = 0
     for sub in subs:
-        if due(sub, today):
+        if only or due(sub, today):
             try:
                 build(sub, today)
                 done += 1

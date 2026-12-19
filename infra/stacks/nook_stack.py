@@ -26,6 +26,7 @@ from aws_cdk import aws_route53 as route53
 from aws_cdk import aws_route53_targets as r53targets
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_deployment as s3deploy
+from aws_cdk import custom_resources as cr
 from constructs import Construct
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -215,6 +216,26 @@ class NookStack(Stack):
             "RecsNightly",
             schedule=events.Schedule.cron(minute="0", hour="2"),
             targets=[targets.LambdaFunction(recs_fn, retry_attempts=0)],
+        )
+        # Einmal beim Deploy (19.12.): Empfehlungen sofort für die aus Quarto umgezogenen Konten (David, Judith).
+        # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
+        cr.AwsCustomResource(
+            self,
+            "RecsNow20261219",
+            on_create=cr.AwsSdkCall(
+                service="Lambda",
+                action="invoke",
+                parameters={
+                    "FunctionName": recs_fn.function_name,
+                    "InvocationType": "Event",
+                    "Payload": '{"sk": "IMPORT#quarto"}',
+                },
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261219"),
+            ),
+            policy=cr.AwsCustomResourcePolicy.from_statements(
+                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
+            ),
+            install_latest_aws_sdk=False,
         )
 
         session_fn = function(
