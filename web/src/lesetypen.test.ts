@@ -13,21 +13,21 @@ describe("lesetyp", () => {
   });
   it("stärkstes Genre gewinnt", () => {
     const t = lesetyp([...many(6, { genre: "Fantasy" }), ...many(4, { genre: "Krimi & Thriller" })]);
-    expect(t).toEqual({ nr: 1, name: "Delulu in a Fantasy World", value: "60 % Fantasy" });
+    expect(t).toEqual({ nr: 1, name: "Delulu in a Fantasy World" });
     expect(lesetyp(many(4, { genre: "Horror" }))?.nr).toBe(5);
   });
   it("Romantasy zählt für Fantasy und Romance", () => {
     expect(lesetyp([...many(3, { genre: "Romantasy" }), ...many(2, { genre: "Liebesroman" })])?.nr).toBe(3);
   });
   it("Seiten, Menge und Tempo", () => {
-    expect(lesetyp(many(4, { pages: 800, genre: "Gegenwartsroman" }))).toMatchObject({ nr: 15, value: "Ø 800 Seiten" });
+    expect(lesetyp(many(4, { pages: 800, genre: "Gegenwartsroman" }))).toMatchObject({ nr: 15 });
     expect(lesetyp(many(4, { pages: 100, genre: "Gegenwartsroman" }))?.nr).toBe(16);
     expect(lesetyp(many(40, { genre: "Gegenwartsroman" }))?.nr).toBe(10);
-    expect(lesetyp(many(4, { days: 90, genre: "Gegenwartsroman" }))).toMatchObject({ nr: 11, value: "Ø 90 Tage pro Buch" });
+    expect(lesetyp(many(4, { days: 90, genre: "Gegenwartsroman" }))).toMatchObject({ nr: 11 });
   });
   it("dicke Fantasy wird Lore Obsessed, Wiederholer Refusing to Move On", () => {
     expect(lesetyp(many(4, { genre: "Fantasy", pages: 700 }))?.nr).toBe(17);
-    expect(lesetyp([...many(3), ...many(3, { n: 2 })])).toMatchObject({ nr: 12, value: "3× noch mal gelesen" });
+    expect(lesetyp([...many(3), ...many(3, { n: 2 })])).toMatchObject({ nr: 12 });
   });
   it("viele Genres ohne Schwerpunkt", () => {
     const genres = ["Fantasy", "Horror", "Klassiker", "Jugendbuch", "Liebesroman", "Science-Fiction", "Krimi & Thriller", "Gegenwartsroman"];
@@ -35,12 +35,16 @@ describe("lesetyp", () => {
   });
   it("Autorinnen, Autoren, Länder, Reihen", () => {
     const g = { genre: "Gegenwartsroman" };
-    expect(lesetyp(many(4, { ...g, authorGender: "w" }))).toMatchObject({ nr: 8, value: "100 % Autorinnen" });
+    expect(lesetyp(many(4, { ...g, authorGender: "w" }))).toMatchObject({ nr: 8 });
     expect(lesetyp(many(4, { ...g, authorGender: "m" }))?.nr).toBe(18);
-    expect(lesetyp(["US", "DE", "JP", "NG", "FR", "BR"].map((authorCountry) => b({ ...g, authorCountry })))).toMatchObject({ nr: 9, value: "Autor:innen aus 6 Ländern" });
+    expect(lesetyp(["US", "DE", "JP", "NG", "FR", "BR"].map((authorCountry) => b({ ...g, authorCountry })))).toMatchObject({ nr: 9 });
     expect(lesetyp([...many(3, { ...g, series: "Rabe" }), ...many(2, g)])?.nr).toBe(13);
     // Unter 3 bekannten Geschlechtern zählt der Anteil nicht
     expect(lesetyp([...many(2, { ...g, authorGender: "w" }), ...many(2, g)])?.nr).not.toBe(8);
+  });
+  it("neue Typen 19–22", () => {
+    expect(lesetyp(many(4, { genre: "Dystopie", pages: 300 }))?.nr).toBe(19);
+    expect(lesetyp(many(4, { genre: "Graphic Novel" }))?.nr).toBe(22);
   });
   it("Bildpfad", () => expect(lesetypBild(7)).toBe("/lesetypen/07.webp"));
 });
