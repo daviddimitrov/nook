@@ -110,6 +110,9 @@ export function Buecher({ api }: { api: NookApi }) {
     window.scrollTo(0, 0);
   };
   const [menu, setMenu] = useState(false);
+  // Slot gehört dem Eltern-Element und existiert erst nach dem ersten Render, sonst klebt die Jahreswahl links unter dem Burger
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => setSlot(document.getElementById("topbar-slot")), []);
   const swipe = useRef<{ x: number; y: number } | null>(null);
   const [story, setStory] = useState<BookYear | null>(null);
   // Jahr, dessen Rückblick schon geöffnet wurde: dann keine Neu-Blase mehr (je Gerät)
@@ -512,7 +515,6 @@ export function Buecher({ api }: { api: NookApi }) {
       </div>
     </div>
   );
-  const slot = document.getElementById("topbar-slot");
   // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk
   const review = shown && shown.year < new Date().getFullYear() ? shown : alle && years.length > 0 ? lifetime(allReads) : null;
   const reviewCard = review && (
@@ -577,7 +579,7 @@ export function Buecher({ api }: { api: NookApi }) {
       }}
     >
       {/* Jahreswahl sitzt immer oben rechts in der Kopfzeile */}
-      {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : yearSwitch}
+      {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : null}
       {rate ? null : detailSheet}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
