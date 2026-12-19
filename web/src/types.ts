@@ -23,11 +23,10 @@ export interface Book {
   days?: number | null;
   /** Jahr der Erstausgabe (Open Library) */
   firstYear?: number | null;
+  /** Genre aus GENRES (KI ordnet beim Hinzufügen ein, im Buch-Menü änderbar) */
   genre?: string | null;
   /** Buch des Jahres, höchstens eins je Lesejahr */
   crown?: boolean;
-  /** Sachbuch: Gehirne statt Herzen (DNB erkennt es, im Bewerten umschaltbar) */
-  sachbuch?: boolean;
   /** Seitenzahl (DNB, sonst Google, sonst Open Library; im Buch-Menü änderbar) */
   pages?: number | null;
   /** Frühere Lesungen, älteste zuerst, ohne eigene Bewertung (eine je Buch); die aktuelle steht in den Feldern oben */
@@ -70,7 +69,6 @@ export interface CommonBook {
   title: string;
   author: string;
   cover?: string | null;
-  sachbuch: boolean;
   mine: number;
   theirs: number;
 }
@@ -87,12 +85,11 @@ export interface Share {
   bookId: string;
   book: { title: string; author?: string; cover?: string; published?: string; genre?: string };
   rating: number | null;
-  sachbuch: boolean;
   at: string;
 }
 
 /** Für den Rückblick: Bücher eines Freunds im Jahr. Nicht gemeinsam gelesene ohne Titel (nur Herzen und Seiten). */
 export interface Partner {
   name: string;
-  books: { id: string; title: string; author: string; cover: string | null; rating: number; pages: number | null; sachbuch: boolean }[];
+  books: { id: string; title: string; author: string; cover: string | null; rating: number; pages: number | null }[];
 }
