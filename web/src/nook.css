@@ -128,7 +128,7 @@
 .share-sheet .rate-title { padding: 0 44px; }
 /* Jahres-Select oben rechts in der Kopfzeile */
 #topbar-slot .year-switch { margin: 0; }
-.year-menu { left: auto; right: 0; }
+.year-menu { left: auto; right: 0; max-height: calc(100dvh - env(safe-area-inset-top) - 90px); overflow-y: auto; overscroll-behavior: contain; }
 
 /* Aufgeklapptes Jahr-Menü: alles dahinter unscharf, Tippen schließt */
 .year-drop { position: relative; }
