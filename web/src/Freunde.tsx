@@ -49,11 +49,11 @@ export function Freunde({ api }: { api: NookApi }) {
   const invite = async () => {
     try {
       // Jeder Druck macht einen neuen Link (14 Tage gültig), die früheren bleiben gültig
-      const link = inviteLink(await api.newInvite());
-      if (navigator.share) await navigator.share({ title: "Purl", text: "Komm zu Purl und teile, was du liest:", url: link });
+      const text = `Komm zu Purl und teile, was du liest: ${inviteLink(await api.newInvite())}`;
+      if (navigator.share) await navigator.share({ title: "Purl", text });
       else {
-        await navigator.clipboard.writeText(link);
-        setMessage("Einladungslink kopiert.");
+        await navigator.clipboard.writeText(text);
+        setMessage("Einladung kopiert.");
       }
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError")) setMessage("Link konnte nicht geteilt werden.");

@@ -1,7 +1,8 @@
 /* Nook: Ergänzungen zu neon.css (Bereichsfarbe Türkis über data-area="freizeit"), Pink nur fürs Teilen und die Blasen */
-:root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); }
+:root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); --logo-gr: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); }
 .nook .main { max-width: 640px; margin: 0 auto; }
-.topbar-title { font-weight: 900; font-style: italic; letter-spacing: .04em; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.topbar-mark { width: 18px; height: 20px; flex: none; }
+.topbar-title .logo-text { font-weight: 900; font-style: italic; letter-spacing: .04em; padding-right: .1em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .icon-btn { position: relative; }
 .menu-dot { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pink); color: #fff; font: 700 11px/18px var(--font); box-shadow: 0 0 10px var(--pink); }
 .menu .count.mono:not(:empty) { background: var(--pink); color: #fff; border-radius: 10px; padding: 0 7px; box-shadow: 0 0 10px var(--pink); }
@@ -53,7 +54,7 @@
 /* Login */
 .login { max-width: 380px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 40px) 20px 40px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .login-logo { margin: 0 auto; border-radius: 24px; box-shadow: 0 0 40px -6px #7B6CF6; }
-.brand-title { text-align: center; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: .04em; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand-title { width: fit-content; margin: 0 auto; padding-right: .1em; text-align: center; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: .04em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .login-form { display: flex; flex-direction: column; gap: 12px; }
 .login-form .field { display: flex; flex-direction: column; gap: 5px; }
 .login-form input { font: inherit; font-size: 16px; padding: 12px; color: var(--text); background: #10061f; border: 1px solid var(--border); }
@@ -67,17 +68,12 @@
 .br-stack span:last-child { font-size: 12px; }
 
 /* Profilbilder */
-.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: var(--glow); border: 1.5px solid color-mix(in srgb, var(--glow) 70%, transparent); background: radial-gradient(circle at 50% 35%, #3A1050, #140826); box-shadow: 0 0 14px -4px var(--glow); }
-.avatar svg { width: 60%; height: 60%; filter: drop-shadow(0 0 4px var(--glow)); }
+.avatar { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; }
 .avatar.s { width: 34px; height: 34px; } .avatar.m { width: 42px; height: 42px; } .avatar.l { width: 64px; height: 64px; }
-.avatar.sel { color: #FFC2E4; border-color: #EC4FA8; box-shadow: 0 0 18px #EC4FA8; }
-.avatar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 4px; }
+.avatar.sel { box-shadow: 0 0 0 2px #fff, 0 0 18px #EC4FA8; }
+.avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 4px; }
 .avatar-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; border-radius: 16px; border: 1px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .avatar-pick[aria-checked="true"] { border-color: #EC4FA8; background: rgba(236,79,168,.1); }
-.avatar-pick small { font-size: 11px; }
-.avatar-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.avatar-row .avatar { width: 100%; height: auto; aspect-ratio: 1; }
-.avatar-row button { background: none; border: 0; padding: 0; cursor: pointer; }
 
 /* Einstellungen */
 .settings { display: flex; flex-direction: column; gap: 10px; }
@@ -134,12 +130,6 @@
 .year-switch { justify-content: flex-end; }
 .year-switch .br-chip { order: -1; margin-right: auto; }
 .year-menu { left: auto; right: 0; }
-
-/* Neonfarbe des Profilbilds */
-.avatar.c-pink { --glow: #FF6FC0; } .avatar.c-lila { --glow: #A08CFF; } .avatar.c-gold { --glow: #FFC24D; } .avatar.c-blau { --glow: #4DA6FF; }
-.avatar-colors { display: flex; justify-content: center; gap: 16px; margin: 8px 0 12px; }
-.avatar-color { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; box-shadow: 0 0 12px -2px currentColor; padding: 0; cursor: pointer; }
-.avatar-color[aria-checked="true"] { outline: 2px solid #fff; outline-offset: 3px; }
 
 /* Aufgeklapptes Jahr-Menü: alles dahinter unscharf, Tippen schließt */
 .year-drop { position: relative; }
