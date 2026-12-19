@@ -23,6 +23,13 @@ interface Stats {
   avgPages: number | null;
   avgDays: number | null;
   again: number;
+  /** Anteil Autorinnen / Autoren an den Büchern mit bekanntem Geschlecht (unter 3 bekannten: 0) */
+  women: number;
+  men: number;
+  countries: number;
+  topCountry: number;
+  inSeries: number;
+  topSeries: number;
 }
 
 const pct = (x: number) => `${Math.round(x * 100)} %`;
@@ -33,7 +40,6 @@ const genreRule = (nr: number, name: string, min: number, label: string, ...genr
 });
 
 // Reihenfolge = Vorrang bei gleicher Stärke: spezielle Typen vor Genres vor Mengen. SPECIAL gewinnen immer, wenn sie passen.
-// shortcut: 8, 9, 13, 18 (Autorinnen, Länder, Reihen, Autoren) fehlen, bis es Autor:innen-Daten gibt
 const RULES: Rule[] = [
   {
     nr: 17,
@@ -55,6 +61,18 @@ const RULES: Rule[] = [
   genreRule(5, "Little Miss Nightmare", 0.3, "Horror", "Horror"),
   genreRule(6, "Classic Lit Snob", 0.3, "Klassiker", "Klassiker"),
   genreRule(7, "Nerd Alert", 0.5, "Sachbücher", "Sachbuch & Ratgeber", "Biografie & Memoir"),
+  { nr: 8, name: "Girls' Girl", test: (s) => [s.women / 0.75, `${pct(s.women)} Autorinnen`] },
+  { nr: 18, name: "The Male Gaze", test: (s) => [s.men / 0.75, `${pct(s.men)} Autoren`] },
+  {
+    nr: 9,
+    name: "Citizen of the World",
+    test: (s) => [s.countries ? Math.min(s.countries / 5, 0.5 / s.topCountry) : 0, `Autor:innen aus ${s.countries} Ländern`],
+  },
+  {
+    nr: 13,
+    name: "Commitment Issues? Never.",
+    test: (s) => [Math.max(s.inSeries / 0.4, s.topSeries / 3), `${pct(s.inSeries)} aus Buchreihen`],
+  },
   { nr: 15, name: "Chunky Book Champion", test: (s) => [(s.avgPages ?? 0) / 450, `Ø ${s.avgPages ?? 0} Seiten`] },
   { nr: 16, name: "Short King / Queen", test: (s) => [s.avgPages ? 220 / s.avgPages : 0, `Ø ${s.avgPages ?? 0} Seiten`] },
   { nr: 10, name: "Bookworm on Steroids", test: (s) => [s.books.length / 30, `${s.books.length} Bücher`] },
@@ -72,6 +90,29 @@ const RULES: Rule[] = [
 
 const SPECIAL = new Set([17, 12]);
 
+const tally = (xs: string[]) => {
+  const m = new Map<string, number>();
+  for (const x of xs) m.set(x, (m.get(x) ?? 0) + 1);
+  return m;
+};
+
+/** Autor:innen und Reihen; Anteile nur aus Büchern mit bekanntem Wert, unter 3 bekannten zählt nichts. */
+function people(books: Book[]) {
+  const sexes = books.flatMap((b) => (b.authorGender ? [b.authorGender] : []));
+  const lands = tally(books.flatMap((b) => (b.authorCountry ? [b.authorCountry] : [])));
+  const series = tally(books.flatMap((b) => (b.series ? [b.series] : [])));
+  const known = (n: number) => (n >= 3 ? n : Infinity);
+  const landsKnown = [...lands.values()].reduce((a, b) => a + b, 0);
+  return {
+    women: sexes.filter((x) => x === "w").length / known(sexes.length),
+    men: sexes.filter((x) => x === "m").length / known(sexes.length),
+    countries: landsKnown >= 3 ? lands.size : 0,
+    topCountry: Math.max(0, ...lands.values()) / (landsKnown || 1),
+    inSeries: books.filter((b) => b.series).length / books.length,
+    topSeries: Math.max(0, ...series.values()),
+  };
+}
+
 const avg = (xs: number[]) => (xs.length >= 3 ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
 
 /** Ein Typ für die Lesungen eines Jahres; unter 3 gelesenen Büchern keiner. Lore Obsessed und Refusing to Move On gehen vor, sonst gewinnt der stärkste (auch wenn keiner ganz passt). */
@@ -88,6 +129,7 @@ export function lesetyp(readings: Book[]): Lesetyp | null {
     avgPages: avg(books.flatMap((b) => (b.pages ? [b.pages] : []))),
     avgDays: avg(books.flatMap((b) => (readHours(b) ? [(readHours(b) as number) / 24] : []))),
     again: readings.filter((b) => (b.rating ?? 0) > 0 && (b.n ?? 1) > 1).length,
+    ...people(books),
   };
   let best: { r: Rule; strength: number; value: string } | null = null;
   for (const r of RULES) {

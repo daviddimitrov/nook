@@ -33,5 +33,14 @@ describe("lesetyp", () => {
     const genres = ["Fantasy", "Horror", "Klassiker", "Jugendbuch", "Liebesroman", "Science-Fiction", "Krimi & Thriller", "Gegenwartsroman"];
     expect(lesetyp(genres.map((genre) => b({ genre })))?.nr).toBe(14);
   });
+  it("Autorinnen, Autoren, Länder, Reihen", () => {
+    const g = { genre: "Gegenwartsroman" };
+    expect(lesetyp(many(4, { ...g, authorGender: "w" }))).toMatchObject({ nr: 8, value: "100 % Autorinnen" });
+    expect(lesetyp(many(4, { ...g, authorGender: "m" }))?.nr).toBe(18);
+    expect(lesetyp(["US", "DE", "JP", "NG", "FR", "BR"].map((authorCountry) => b({ ...g, authorCountry })))).toMatchObject({ nr: 9, value: "Autor:innen aus 6 Ländern" });
+    expect(lesetyp([...many(3, { ...g, series: "Rabe" }), ...many(2, g)])?.nr).toBe(13);
+    // Unter 3 bekannten Geschlechtern zählt der Anteil nicht
+    expect(lesetyp([...many(2, { ...g, authorGender: "w" }), ...many(2, g)])?.nr).not.toBe(8);
+  });
   it("Bildpfad", () => expect(lesetypBild(7)).toBe("/lesetypen/07.webp"));
 });
