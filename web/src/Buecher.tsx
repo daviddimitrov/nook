@@ -320,13 +320,19 @@ export function Buecher({ api }: { api: NookApi }) {
         {Array.isArray(covers) && covers.length === 0 && <div className="empty">Keine Cover gefunden</div>}
         {Array.isArray(covers) &&
           covers.map((h) => (
-            <button key={h.googleId} type="button" aria-label={`Cover von ${h.title}`} onClick={() => change(rate, { cover: h.cover }, late !== null)}>
+            <button key={h.googleId} type="button" aria-label={`Cover von ${h.title}`} onClick={() => {
+                setCovers(null);
+                change(rate, { cover: h.cover }, late !== null);
+              }}>
               <Cover src={h.cover} title={h.title} />
             </button>
           ))}
       </div>
       {rate.cover && (
-        <button type="button" className="cover-remove" onClick={() => change(rate, { cover: null }, true)}>
+        <button type="button" className="cover-remove" onClick={() => {
+            setCovers(null);
+            change(rate, { cover: null }, true);
+          }}>
           Cover entfernen
         </button>
       )}
