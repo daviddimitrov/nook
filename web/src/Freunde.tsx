@@ -5,6 +5,7 @@ import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
 import type { CommonBook, Friend, Friends } from "./types";
+import { friendsChanged } from "./poll";
 
 const STATE_TEXT = { friend: "Ihr seid befreundet", out: "Anfrage gesendet", in: "Hat dich angefragt" } as const;
 
@@ -39,6 +40,7 @@ export function Freunde({ api }: { api: NookApi }) {
   const act = (run: Promise<unknown>, text: string) =>
     run.then(
       () => {
+        friendsChanged();
         setMessage(text);
         setHit(null);
         setQuery("");

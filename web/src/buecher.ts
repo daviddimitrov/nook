@@ -165,9 +165,9 @@ export function yearReview(books: Book[]): BookYear[] {
   });
 }
 
-/** Lebenswerk: alle Lesungen aller Jahre wie ein einziges Jahr (year 0). */
+/** Lebenswerk: alle gelesenen Bücher aller Jahre wie ein einziges Jahr (year 0), jedes Buch nur einmal (letzte Lesung). */
 export function lifetime(books: Book[]): BookYear {
-  const done = books.filter((b) => b.status === "gelesen" && b.rating != null);
+  const done = books.filter((b, i, list) => b.status === "gelesen" && b.rating != null && !list.slice(i + 1).some((x) => x.id === b.id));
   return {
     year: 0,
     read: done.filter((b) => (b.rating ?? 0) > 0).length,

@@ -10,15 +10,20 @@ import type { Book } from "./types";
 
 /** Einstellungen: Profilbild, Mitteilungen, Prompt für das nächste Buch, Abmelden. */
 export function Einstellungen({ api }: { api: NookApi }) {
-  const [avatar, setAvatar] = useState<string | null>(null);
+  // Letztes Profilbild aus dem Speicher, damit es nicht nachlädt
+  const [avatar, setAvatar] = useState<string | null>(() => cache.get<string>("avatar"));
   const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState("");
   useEffect(() => {
-    api.me().then((m) => setAvatar(m.avatar), () => undefined);
+    api.me().then((m) => {
+      setAvatar(m.avatar);
+      cache.set("avatar", m.avatar);
+    }, () => undefined);
   }, [api]);
 
   const pick = (id: string) => {
     setAvatar(id);
+    cache.set("avatar", id);
     setPicking(false);
     api.setAvatar(id).catch(() => undefined);
   };

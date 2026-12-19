@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
 
-import type { NookApi } from "./api";
+import { cache, type NookApi } from "./api";
+import { Blasen } from "./Blasen";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
 import { Freunde } from "./Freunde";
-import { POLL_MS } from "./poll";
+import { FRIENDS_CHANGED, POLL_MS } from "./poll";
+import type { Book } from "./types";
 
 type Page = "buecher" | "freunde" | "einstellungen";
 const TITLES: Record<Page, string> = { buecher: "Bücher", freunde: "Freunde", einstellungen: "Einstellungen" };
@@ -26,9 +28,11 @@ export function App({ api }: { api: NookApi }) {
     void load();
     const timer = window.setInterval(() => document.visibilityState === "visible" && void load(), POLL_MS);
     document.addEventListener("visibilitychange", load);
+    window.addEventListener(FRIENDS_CHANGED, load);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
+      window.removeEventListener(FRIENDS_CHANGED, load);
     };
   }, [api, page]);
 
@@ -36,12 +40,13 @@ export function App({ api }: { api: NookApi }) {
     <div className="shell nook">
       <main className="main">
         <div className="content todo-content">
+          {/* Titel scrollt mit, Menü und Rückblick-Knopf bleiben oben stehen */}
+          <div className="topbar-title">NOOK</div>
           <header className="topbar">
             <button type="button" className={`icon-btn${menu ? " active" : ""}`} onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
               {requests > 0 && !menu && <span className="menu-dot">{requests}</span>}
             </button>
-            <div className="topbar-title">NOOK</div>
             <div id="topbar-slot" />
           </header>
           {menu && (
@@ -70,6 +75,14 @@ export function App({ api }: { api: NookApi }) {
             </div>
           )}
           {page === "buecher" ? <Buecher api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
+          {/* Auf der Bücherseite hängen die Blasen an deren Liste, hier landet „Merken“ direkt im Speicher */}
+          {page !== "buecher" && (
+            <Blasen
+              api={api}
+              onKeep={(hit) => void api.addBook(hit, "merk").then((b) => cache.set("books", [...(cache.get<Book[]>("books") ?? []).filter((x) => x.id !== b.id), b]), () => undefined)}
+              onMine={(title) => (cache.get<Book[]>("books") ?? []).some((b) => b.title.toLowerCase() === title.toLowerCase())}
+            />
+          )}
         </div>
       </main>
     </div>

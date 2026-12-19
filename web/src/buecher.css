@@ -248,3 +248,5 @@
 /* Stapel-Duell: Längen erst am Ende, für mehr Spannung */
 .br-stack > b { opacity: 0; transition: opacity .5s; }
 .br-stack.fin > b { opacity: 1; }
+.br-share-year.life { font-size: 40px; }
+.br-page { display: contents; }

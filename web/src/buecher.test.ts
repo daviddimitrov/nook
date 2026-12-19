@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { authorKey, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
 const book = (id: string, rating: number | null, year = 2025, status: Book["status"] = "gelesen"): Book => ({ id, title: id, author: "", status, rating, year });
@@ -220,5 +221,17 @@ describe("Lebenswerk", () => {
   it("fasst alle Jahre zusammen", () => {
     const l = lifetime([book("a", 3, 2020), book("b", 0, 2021), book("c", 2, 2022), book("d", null, 2022, "merk")]);
     expect([l.year, l.read, l.aborted, l.highlights.length, l.books.length]).toEqual([0, 2, 1, 1, 3]);
+  });
+  it("zählt mehrfach gelesene Bücher nur einmal", () => {
+    const l = lifetime(readings([{ ...book("a", 3, 2024), reads: [{ year: 2020 }, { year: 2022 }] }, book("b", 2, 2023)]));
+    expect([l.read, l.books.map((x) => [x.id, x.year])]).toEqual([2, [["a", 2024], ["b", 2023]]]);
+  });
+});
+
+describe("Story-Seite", () => {
+  it("steht mindestens 9 s und 4 s länger als die längste Animation", () => {
+    expect(slideMs([])).toBe(9000);
+    expect(slideMs([1200, Infinity, NaN])).toBe(9000);
+    expect(slideMs([8000, 3000])).toBe(12000);
   });
 });

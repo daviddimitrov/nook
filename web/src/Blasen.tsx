@@ -4,7 +4,7 @@ import type { NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import { POLL_MS } from "./poll";
+import { FRIENDS_CHANGED, friendsChanged, POLL_MS } from "./poll";
 import type { BookHit, Person, Share } from "./types";
 
 const MAX = 3;
@@ -29,7 +29,9 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
     const timer = window.setInterval(load, POLL_MS);
     document.addEventListener("visibilitychange", load);
     navigator.serviceWorker?.addEventListener("message", load);
+    window.addEventListener(FRIENDS_CHANGED, load);
     return () => {
+      window.removeEventListener(FRIENDS_CHANGED, load);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
       navigator.serviceWorker?.removeEventListener("message", load);
@@ -143,7 +145,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               type="button"
               className="btn primary"
               onClick={() => {
-                void api.acceptRequest(request.id).catch(() => undefined);
+                void api.acceptRequest(request.id).then(friendsChanged, () => undefined);
                 done(request);
               }}
             >
@@ -153,7 +155,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               type="button"
               className="btn"
               onClick={() => {
-                void api.dropRequest(request.id).catch(() => undefined);
+                void api.dropRequest(request.id).then(friendsChanged, () => undefined);
                 done(request);
               }}
             >

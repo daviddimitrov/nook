@@ -25,6 +25,18 @@ export function countMs(end: number): number {
   return Math.round(Math.min(2200, 450 + 550 * Math.log10(Math.max(1, end))));
 }
 
+/** Standzeit einer Story-Seite: mindestens 9 s und immer 4 s länger als ihre längste Animation (Endzeiten in ms). */
+export function slideMs(ends: number[]): number {
+  return Math.max(9000, Math.max(0, ...ends.filter(Number.isFinite)) + 4000);
+}
+
+/** Endzeiten aller Animationen einer Seite: CSS-Animationen plus Zähler (data-end). */
+function animationEnds(el: HTMLElement): number[] {
+  const css = (el.getAnimations?.({ subtree: true }) ?? []).map((a) => Number(a.effect?.getComputedTiming().endTime));
+  const counts = [...el.querySelectorAll<HTMLElement>("[data-end]")].map((e) => Number(e.dataset.end));
+  return [...css, ...counts];
+}
+
 /** Zählt von 0 bis to, schnell anfangend und weich auslaufend, damit große Zahlen nicht ewig dauern. */
 function Count({ to, format = String }: { to: number; format?: (n: number) => string }) {
   const [v, setV] = useState(() => (reducedMotion() ? to : 0));
@@ -40,7 +52,7 @@ function Count({ to, format = String }: { to: number; format?: (n: number) => st
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [to]);
-  return <>{format(v)}</>;
+  return <span data-end={reducedMotion() ? 0 : 400 + countMs(to)}>{format(v)}</span>;
 }
 
 /** Cover oder, wenn keins gefunden wurde, eine Fläche im Bereichsverlauf mit dem Titel. */
@@ -130,7 +142,7 @@ export function Brain({ on = true, broken = false }: { on?: boolean; broken?: bo
 }
 
 /** Was im Rückblick vorkommt: Bücher oder Filme und Staffeln. */
-export type Entry = { id: string; title?: string; cover?: string | null; rating?: number | null; sachbuch?: boolean; n?: number };
+export type Entry = { id: string; title?: string; cover?: string | null; rating?: number | null; sachbuch?: boolean };
 
 /** Kleine Cover als Fächer. */
 function Fan({ books }: { books: Entry[] }) {
@@ -139,11 +151,6 @@ function Fan({ books }: { books: Entry[] }) {
       {books.slice(0, FAN_MAX).map((b) => (
         <span key={b.id} className="br-fan-item">
           <Cover src={b.cover} title={b.title} />
-          {(b.n ?? 1) > 1 && (
-            <span className="again-pill" aria-label="noch mal gelesen">
-              <i className="bi bi-arrow-repeat" />
-            </span>
-          )}
         </span>
       ))}
       {books.length > FAN_MAX && <span className="br-s-more">+{books.length - FAN_MAX}</span>}
@@ -196,6 +203,11 @@ const STEPS: Step[] = [
  * Leere Herz-Seiten fallen weg. lead: Seiten direkt nach dem Intro. hold: so viele letzte Seiten laufen nicht ab (dort wird gewählt und geteilt). */
 export function Rueckblick({ label, intro, lead = [], entries, steps, extra = [], hold = 0, onClose }: { label: string; intro: ReactNode; lead?: ReactNode[]; entries: Entry[]; steps: Step[]; extra?: ReactNode[]; hold?: number; onClose: () => void }) {
   const [slide, setSlide] = useState(0);
+  const page = useRef<HTMLDivElement>(null);
+  const [ms, setMs] = useState(9000);
+  useLayoutEffect(() => {
+    if (page.current) setMs(slideMs(animationEnds(page.current)));
+  }, [slide]);
   const slides = [
     intro,
     ...lead,
@@ -230,12 +242,14 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
         <div className="br-bars">
           {slides.map((_, i) => (
             <span key={i} className={i < slide || (i === slide && i >= slides.length - hold) ? "on" : ""}>
-              {i === slide && i < slides.length - hold && <span key={slide} className="br-bar-run" onAnimationEnd={next} />}
+              {i === slide && i < slides.length - hold && <span key={slide} className="br-bar-run" style={{ animationDuration: `${ms}ms` }} onAnimationEnd={next} />}
             </span>
           ))}
         </div>
         {/* key: jede Seite neu einhängen, damit Zähler und Animationen von vorn laufen */}
-        <Fragment key={slide}>{slides[slide]}</Fragment>
+        <div key={slide} ref={page} className="br-page">
+          {slides[slide]}
+        </div>
       </button>
       </div>
     </div>
@@ -295,22 +309,6 @@ function Feature({ eyebrow, value, label, books }: { eyebrow: string; value: str
       <div className="br-s-eyebrow">{eyebrow}</div>
       <div className="br-s-value">{value}</div>
       <div className="br-s-label">{label}</div>
-      <Fan books={books} />
-    </>
-  );
-}
-
-/** Noch mal gelesen: Anzahl und Cover. */
-function Again({ books }: { books: Book[] }) {
-  return (
-    <>
-      <div className="br-s-eyebrow">
-        <i className="bi bi-arrow-repeat" /> Erneut gelesen
-      </div>
-      <div className="br-s-num">
-        <Count to={books.length} />
-      </div>
-      <div className="br-s-label">{books.length === 1 ? "Buch noch mal gelesen" : "Bücher noch mal gelesen"}</div>
       <Fan books={books} />
     </>
   );
@@ -436,7 +434,7 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
   return (
     <>
       <div className="br-s-eyebrow">Du &amp; {p.name}</div>
-      <div className="br-duel">
+      <div className="br-duel" data-end={reducedMotion() ? 0 : 400 + 70 * Math.max(me, them)}>
         {[
           ["Du", me, me > them, shown[0]],
           [p.name, them, them > me, shown[1]],
@@ -476,8 +474,8 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
 /** Letzte Seite: Fächer der Lieblinge und die Zahlen als Bild zum Teilen. Cover als data-URL, sonst bleibt das Bild leer. */
 function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string | null }) {
   const life = y.year === 0;
-  // Buch des Jahres (sonst das beste) in die Mitte, die nächsten abwechselnd links und rechts daneben
-  const king = y.books.find((b) => b.id === crowned) ?? yearKing(y.books);
+  // Buch des Jahres (sonst das beste) in die Mitte, die nächsten abwechselnd links und rechts daneben; im Lebenswerk keins
+  const king = life ? undefined : (y.books.find((b) => b.id === crowned) ?? yearKing(y.books));
   const best = king ? [king, ...shareFan(y.books.filter((b) => b !== king)).slice(0, 4)] : shareFan(y.books);
   const fan = [3, 1, 0, 2, 4].map((i) => best[i]).filter(Boolean);
   const pages = pageStats(y.books);
@@ -493,7 +491,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
     <>
       <div ref={ref} className="br-share">
         <div className="br-s-eyebrow">{life ? "Meine Bücher" : "Mein Lesejahr"}</div>
-        <div className="br-share-year">{life ? "Lebenswerk" : y.year}</div>
+        <div className={`br-share-year${life ? " life" : ""}`}>{life ? "Lebenswerk" : y.year}</div>
         <div className="br-share-fan">
           {fan.map((b, i) => (
             <span key={b.id} className={`br-share-book${b === king ? " king" : ""}`} style={{ transform: `rotate(${(i - (fan.length - 1) / 2) * 9}deg)`, zIndex: Math.round(10 - 2 * Math.abs(i - (fan.length - 1) / 2)) }}>
@@ -504,7 +502,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
         </div>
         {king && (
           <div className="br-share-king">
-            {life ? "Lieblingsbuch" : "Buch des Jahres"}: <b>{king.title}</b>
+            Buch des Jahres: <b>{king.title}</b>
           </div>
         )}
         <div className="br-share-stats">
@@ -534,7 +532,6 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const author = authorOfYear(y.books);
   const time = timeTravel(y.books);
   const choices = life ? [] : crownChoices(y.books);
-  const again = y.books.filter((b) => (b.n ?? 1) > 1);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
   const [partners, setPartners] = useState<Partner[]>([]);
   useEffect(() => {
@@ -563,7 +560,6 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
         ...(time
           ? [<Feature key="z" eyebrow="Zeitreise" value={`${firstYear(time.oldest)} – ${firstYear(time.newest)}`} label={`Im Schnitt erschienen ${time.avg}`} books={[time.oldest, time.newest]} />]
           : []),
-        ...(again.length ? [<Again key="again" books={again} />] : []),
       ]}
       entries={y.books}
       steps={STEPS}
