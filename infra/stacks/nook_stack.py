@@ -217,7 +217,8 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="2"),
             targets=[targets.LambdaFunction(recs_fn, retry_attempts=0)],
         )
-        # Einmal beim Deploy (19.12., zweiter Lauf nach Fix): Empfehlungen sofort für die aus Quarto umgezogenen Konten (David, Judith).
+        # Einmal beim Deploy (19.12., zweiter Lauf nach Fix): Empfehlungen sofort
+        # für die aus Quarto umgezogenen Konten (David, Judith).
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
