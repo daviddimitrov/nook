@@ -171,7 +171,13 @@ def claude(prompt, month, image=None):
         try:
             out = buecher.bedrock.converse(
                 modelId=model,
-                messages=[{"role": "user", "content": ([{"image": {"format": "jpeg", "source": {"bytes": image}}}] if image else []) + [{"text": prompt}]}],
+                messages=[
+                    {
+                        "role": "user",
+                        "content": ([{"image": {"format": "jpeg", "source": {"bytes": image}}}] if image else [])
+                        + [{"text": prompt}],
+                    }
+                ],
                 inferenceConfig={"maxTokens": 3000 if not image else 150},
             )
         except Exception as e:

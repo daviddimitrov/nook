@@ -67,7 +67,8 @@ def books_scan(me, p, q, body):
         return 400, {"message": "Bild fehlt oder zu groß"}
     month = buecher.today()[:7]
     text = empfehlungen.claude(
-        'Das Foto zeigt ein Buchcover. Antworte nur mit JSON: {"title": "...", "author": "..."} (Felder null, wenn nicht lesbar).',
+        'Das Foto zeigt ein Buchcover. Antworte nur mit JSON: {"title": "...", "author": "..."} '
+        "(Felder null, wenn nicht lesbar).",
         month,
         image,
     )

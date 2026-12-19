@@ -22,7 +22,8 @@ def test_isbn_ungueltig_fragt_google_nicht(monkeypatch):
 
 
 def test_cover_foto_liest_titel_und_sucht(monkeypatch):
-    monkeypatch.setattr(empfehlungen, "claude", lambda prompt, month, image=None: '{"title": "Dark Matter", "author": "Crouch"}' if image == b"jpeg" else None)
+    answer = '{"title": "Dark Matter", "author": "Crouch"}'
+    monkeypatch.setattr(empfehlungen, "claude", lambda prompt, month, image=None: answer if image == b"jpeg" else None)
     monkeypatch.setattr(buecher, "search", lambda q, *a: [q])
     assert api.books_scan({}, {}, {}, {"image": FOTO}) == (200, ["Dark Matter Crouch"])
 
