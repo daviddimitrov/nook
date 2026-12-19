@@ -1,4 +1,4 @@
-"""HTTP API von Nook. Alle Routen unter /api, Login per Cognito-JWT (außer GET /api/invite/{code})."""
+"""HTTP API von Purl. Alle Routen unter /api, Login per Cognito-JWT (außer GET /api/invite/{code})."""
 
 import json
 import re

@@ -1,4 +1,4 @@
-"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter nook.daviddimitrov.de."""
+"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter purl.daviddimitrov.de."""
 
 from __future__ import annotations
 
@@ -45,9 +45,23 @@ class CryptoBundling:
 
 
 ZONE_NAME = "daviddimitrov.de"
-DOMAIN = f"nook.{ZONE_NAME}"
+DOMAIN = f"purl.{ZONE_NAME}"
+# Alter Name der App: leitet dauerhaft auf DOMAIN weiter
+OLD_DOMAIN = f"nook.{ZONE_NAME}"
 # Quarto im selben Konto: Bücher einmalig umziehen (nur lesen), Höhenvergleich vom KI-Assistenten
 QUARTO_TABLE = "quarto"
+
+# CloudFront-Funktion: nook.… leitet mit Pfad und Query dauerhaft auf purl.… um
+OLD_DOMAIN_REDIRECT = f"""function handler(event) {{
+  var r = event.request;
+  if (r.headers.host.value !== "{OLD_DOMAIN}") return r;
+  var q = Object.keys(r.querystring).map(function (k) {{
+    var v = r.querystring[k];
+    return v.multiValue ? v.multiValue.map(function (m) {{ return k + "=" + m.value; }}).join("&") : k + "=" + v.value;
+  }}).join("&");
+  var url = "https://{DOMAIN}" + r.uri + (q ? "?" + q : "");
+  return {{ statusCode: 301, statusDescription: "Moved Permanently", headers: {{ location: {{ value: url }} }} }};
+}}"""
 
 # Wie Quarto: nur eigene Skripte, Cover von Google Books und Open Library, Login direkt bei Cognito
 CONTENT_SECURITY_POLICY = "; ".join(
@@ -209,7 +223,12 @@ class NookStack(Stack):
             else route53.HostedZone.from_lookup(self, "Zone", domain_name=ZONE_NAME)
         )
         certificate = acm.DnsValidatedCertificate(
-            self, "Certificate", domain_name=DOMAIN, hosted_zone=zone, region="us-east-1"
+            self,
+            "Certificate",
+            domain_name=DOMAIN,
+            subject_alternative_names=[OLD_DOMAIN],
+            hosted_zone=zone,
+            region="us-east-1",
         )
         site_bucket = s3.Bucket(
             self,
@@ -240,13 +259,24 @@ class NookStack(Stack):
         distribution = cf.Distribution(
             self,
             "Distribution",
-            domain_names=[DOMAIN],
+            domain_names=[DOMAIN, OLD_DOMAIN],
             certificate=certificate,
             default_root_object="index.html",
             default_behavior=cf.BehaviorOptions(
                 origin=origins.S3BucketOrigin.with_origin_access_control(site_bucket),
                 viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 response_headers_policy=security_headers,
+                function_associations=[
+                    cf.FunctionAssociation(
+                        event_type=cf.FunctionEventType.VIEWER_REQUEST,
+                        function=cf.Function(
+                            self,
+                            "OldDomainRedirect",
+                            runtime=cf.FunctionRuntime.JS_2_0,
+                            code=cf.FunctionCode.from_inline(OLD_DOMAIN_REDIRECT),
+                        ),
+                    )
+                ],
             ),
         )
         # Authorization muss im Cache-Key stehen, sonst leitet CloudFront ihn nicht weiter. TTL 0.
@@ -268,8 +298,11 @@ class NookStack(Stack):
             viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
         )
         target = route53.RecordTarget.from_alias(r53targets.CloudFrontTarget(distribution))
-        route53.ARecord(self, "AliasA", zone=zone, record_name=DOMAIN, target=target)
-        route53.AaaaRecord(self, "AliasAaaa", zone=zone, record_name=DOMAIN, target=target)
+        # Logische IDs der alten Einträge bleiben, damit nook.… beim Umstellen nicht kurz verschwindet
+        route53.ARecord(self, "AliasA", zone=zone, record_name=OLD_DOMAIN, target=target)
+        route53.AaaaRecord(self, "AliasAaaa", zone=zone, record_name=OLD_DOMAIN, target=target)
+        route53.ARecord(self, "PurlA", zone=zone, record_name=DOMAIN, target=target)
+        route53.AaaaRecord(self, "PurlAaaa", zone=zone, record_name=DOMAIN, target=target)
 
         dist = ROOT / "web" / "dist"
         site = (

@@ -2,7 +2,7 @@ import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
 
-from stacks.nook_stack import DOMAIN, NookStack
+from stacks.nook_stack import DOMAIN, OLD_DOMAIN, NookStack
 
 
 @pytest.fixture(scope="module")
@@ -43,13 +43,15 @@ def test_api_mit_login_ausser_einladung_und_session(template):
     assert auth == {"ANY /api/{proxy+}": "JWT", "GET /api/invite/{code}": "NONE", "POST /api/auth/{proxy+}": "NONE"}
 
 
-def test_eigene_domain(template):
-    template.has_resource_properties(
-        "AWS::CloudFront::Distribution", {"DistributionConfig": Match.object_like({"Aliases": [DOMAIN]})}
-    )
-
-
 def test_api_hat_crypto_layer_fuer_web_push(template):
     template.has_resource_properties(
         "AWS::Lambda::LayerVersion", {"CompatibleArchitectures": ["arm64"], "CompatibleRuntimes": ["python3.12"]}
     )
+
+
+def test_alte_domain_leitet_um(template):
+    template.has_resource_properties(
+        "AWS::CloudFront::Distribution", {"DistributionConfig": Match.object_like({"Aliases": [DOMAIN, OLD_DOMAIN]})}
+    )
+    code = next(iter(template.find_resources("AWS::CloudFront::Function").values()))["Properties"]["FunctionCode"]
+    assert OLD_DOMAIN in code and f"https://{DOMAIN}" in code and "301" in code
