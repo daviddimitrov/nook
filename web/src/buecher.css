@@ -33,7 +33,7 @@
   border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--gr) border-box; box-shadow: 0 0 50px -10px var(--glow); }
 .rate-cover { width: 96px; height: 144px; border-radius: 12px; box-shadow: 0 12px 30px -8px var(--glow); }
 .rate-title { font-size: 20px; font-weight: 800; line-height: 1.2; }
-.rate-genre { margin-top: 8px; padding: 5px 10px; font-size: 13px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color-scheme: dark; outline: none; }
+.rate-genre { margin-top: 8px; padding: 5px 10px; min-height: 32px; font-size: 13px; background: rgba(255,255,255,.06); border: 1px solid rgba(255,255,255,.14); color-scheme: dark; outline: none; }
 .rate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
 .rate-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; border-radius: 18px; color: var(--text); font-weight: 600; font-size: 13px;
   border: 1.5px solid color-mix(in srgb, var(--glow) 45%, transparent); background: rgba(255,255,255,.04); }
@@ -239,3 +239,14 @@
 .br-stack.fin > b { opacity: 1; }
 .br-share-year.life { font-size: 40px; }
 .br-page { display: contents; }
+/* Unter 4 Bücher: mittig. Auto-Ränder statt justify-content, damit ein überlaufendes Band links erreichbar bleibt */
+.book-strip:not(:has(> :nth-child(4))) > :first-child,
+.read-carousel:not(:has(> :nth-child(4))) > :first-child { margin-left: auto; }
+.book-strip:not(:has(> :nth-child(4))) > :last-child,
+.read-carousel:not(:has(> :nth-child(4))) > :last-child { margin-right: auto; }
+.read-carousel:not(:has(> :nth-child(4))) { padding-inline: 16px; }
+/* 3 Merk-Cover passen sonst knapp nicht aufs Handy: dürfen schrumpfen */
+.book-strip:not(:has(> :nth-child(4))) > .book-mini { flex-shrink: 1; min-width: 0; }
+.book-strip:not(:has(> :nth-child(4))) .book-cover { width: 100%; max-width: 116px; height: auto; aspect-ratio: 2 / 3; }
+/* Buch-Menü scrollt: Kinder nicht stauchen (Genre-Auswahl war abgeschnitten) */
+.rate-sheet > * { flex-shrink: 0; }
