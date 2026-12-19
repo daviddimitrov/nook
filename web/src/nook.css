@@ -142,6 +142,9 @@
 /* Jahresrückblick-Knopf in der Kopfzeile, X des Rückblicks über den Slide-Linien */
 #topbar-slot .br-chip { margin: 0; }
 .br-wrap .br-x { top: -52px; right: 0; }
+.delete-sheet .field { width: 100%; text-align: left; margin: 0; }
+
+.delete-csv { display: flex; align-items: center; gap: 8px; width: 100%; text-align: left; font-size: 14px; }
 
 /* Empfehlungen: Kartenstapel (22A), rechts wischen = Merken (türkis), links = Nö (pink) */
 .recs { padding-bottom: 30px; }

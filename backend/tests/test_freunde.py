@@ -210,3 +210,49 @@ def test_umzug_aus_quarto_einmalig(profile, monkeypatch):
     assert len(call("GET", "/api/books")[1]) == 1  # nur einmal
     assert umzug.run("u3", "lena") is False  # kein Quarto-Profil
     assert umzug.run("u4", "jonas") is False  # nicht in der Liste
+
+
+class FakeCognito:
+    def __init__(self, ok=True):
+        self.ok, self.deleted = ok, []
+
+    def initiate_auth(self, **kw):
+        if not self.ok:
+            from botocore.exceptions import ClientError
+
+            raise ClientError({"Error": {"Code": "NotAuthorizedException", "Message": "x"}}, "InitiateAuth")
+        assert kw["AuthParameters"] == {"USERNAME": "david", "PASSWORD": "geheim123"}
+        return {"AuthenticationResult": {"AccessToken": "at"}}
+
+    def delete_user(self, AccessToken):
+        self.deleted.append(AccessToken)
+
+
+def test_konto_loeschen_braucht_passwort_und_raeumt_alles_auf(people, monkeypatch):
+    import session
+
+    david, judith, lena = people
+    befreunden(david, judith, "u2", "u1")
+    david("POST", "/api/requests", {"id": "u3"})
+    code = david("POST", "/api/invite")[1]["invite"]
+    book = buecher.add("u1", {"googleId": "g1", "title": "Momo", "author": "Ende", "status": "lese"})
+    assert david("POST", "/api/shares", {"bookId": book["id"], "kind": "lese", "to": ["u2"]})[0] == 200
+    judith_share = buecher.add("u2", {"googleId": "g2", "title": "Emil", "author": "Kästner", "status": "lese"})
+    judith("POST", "/api/shares", {"bookId": judith_share["id"], "kind": "lese", "to": ["u1"]})
+
+    fake = FakeCognito(ok=False)
+    monkeypatch.setattr(session, "cognito", lambda: fake)
+    assert david("DELETE", "/api/me", {"password": "falsch"})[0] == 403
+    assert david("DELETE", "/api/me", {})[0] == 400
+    assert freunde.is_friend("u1", "u2")
+
+    fake.ok = True
+    assert david("DELETE", "/api/me", {"password": "geheim123"})[0] == 204
+    assert fake.deleted == ["at"]
+    left = [i for i in freunde.table.scan()["Items"] if "u1" in str(i)]
+    assert left == []
+    assert judith("GET", "/api/friends")[1]["friends"] == []
+    assert judith("GET", "/api/shares")[1] == []
+    assert lena("GET", "/api/friends")[1]["incoming"] == []
+    assert freunde.invite_owner(code) is None
+    assert judith("GET", "/api/users", query={"name": "david"})[0] == 404

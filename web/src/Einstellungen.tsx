@@ -1,19 +1,77 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type FormEvent } from "react";
 
 import type { NookApi } from "./api";
-import { cache } from "./api";
+import { cache, errorText } from "./api";
 import { Avatar, AvatarPicker } from "./Avatar";
 import { logout, userName } from "./auth";
-import { recommendPrompt } from "./buecher";
+import { booksCsv, recommendPrompt } from "./buecher";
+import { PasswordInput } from "./Login";
 import { notify } from "./meldungen";
 import { PushToggle } from "./PushToggle";
 import type { Book } from "./types";
 
-/** Einstellungen: Profilbild, Mitteilungen, Prompt für das nächste Buch, Abmelden. */
+/** Bücher als CSV-Datei herunterladen. */
+async function downloadCsv(api: NookApi): Promise<void> {
+  const books = await api.books();
+  const url = URL.createObjectURL(new Blob([booksCsv(books)], { type: "text/csv;charset=utf-8" }));
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = `purl-buecher-${new Date().toISOString().slice(0, 10)}.csv`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Pop-up „Konto löschen“: Passwort nötig, vorher CSV herunterladen (an). */
+function DeleteAccount({ api, onClose }: { api: NookApi; onClose: () => void }) {
+  const [password, setPassword] = useState("");
+  const [withCsv, setWithCsv] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      if (withCsv) await downloadCsv(api);
+      await api.deleteAccount(password);
+      Object.keys(localStorage)
+        .filter((k) => k.startsWith("nook."))
+        .forEach((k) => localStorage.removeItem(k));
+      logout();
+    } catch (err) {
+      setError(errorText(err, "Löschen hat nicht geklappt."));
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="dlg-back" onClick={(e) => e.target === e.currentTarget && !busy && onClose()}>
+      <form className="dlg delete-sheet" role="alertdialog" aria-modal="true" aria-labelledby="del-t" onSubmit={(e) => void submit(e)}>
+        <div className="dlg-t" id="del-t">Konto löschen?</div>
+        <p className="dlg-x">Alle deine Bücher, Freundschaften und geteilten Blasen sind danach weg. Das lässt sich nicht rückgängig machen.</p>
+        <label className="field">
+          <span>Passwort</span>
+          <PasswordInput value={password} onChange={setPassword} autoComplete="current-password" />
+        </label>
+        <label className="delete-csv">
+          <input type="checkbox" checked={withCsv} onChange={(e) => setWithCsv(e.target.checked)} /> Vorher meine Bücher als CSV herunterladen
+        </label>
+        {error && <div className="small error-text">{error}</div>}
+        <div className="dlg-btns">
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>Abbrechen</button>
+          <button type="submit" className="btn dlg-ok" disabled={busy || !password}>{busy ? "Wird gelöscht …" : "Löschen"}</button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/** Einstellungen: Profilbild, Mitteilungen, Prompt für das nächste Buch, CSV, Abmelden, Konto löschen. */
 export function Einstellungen({ api }: { api: NookApi }) {
   const [avatar, setAvatar] = useState<string | null>(null);
   const [picking, setPicking] = useState(false);
   const [copied, setCopied] = useState("");
+  const [csv, setCsv] = useState("");
+  const [deleting, setDeleting] = useState(false);
   useEffect(() => {
     api.me().then((m) => setAvatar(m.avatar), () => undefined);
   }, [api]);
@@ -57,6 +115,14 @@ export function Einstellungen({ api }: { api: NookApi }) {
         <i className={`bi ${copied ? "bi-clipboard-check" : "bi-stars"}`} /> {copied || "Prompt fürs nächste Buch kopieren"}
       </button>
 
+      <button
+        type="button"
+        className="btn settings-btn"
+        onClick={() => downloadCsv(api).then(() => setCsv(""), () => setCsv("Herunterladen hat nicht geklappt"))}
+      >
+        <i className="bi bi-filetype-csv" /> {csv || "Meine Bücher als CSV herunterladen"}
+      </button>
+
       <div className="section-head static">
         <span>Konto</span>
         <span className="rule" />
@@ -64,6 +130,10 @@ export function Einstellungen({ api }: { api: NookApi }) {
       <button type="button" className="btn settings-btn danger-btn" onClick={logout}>
         <i className="bi bi-box-arrow-right" /> Abmelden
       </button>
+      <button type="button" className="btn settings-btn danger-btn" onClick={() => setDeleting(true)}>
+        <i className="bi bi-trash3" /> Konto löschen
+      </button>
+      {deleting && <DeleteAccount api={api} onClose={() => setDeleting(false)} />}
     </section>
   );
 }

@@ -14,6 +14,8 @@ import re
 import secrets
 import time
 
+from boto3.dynamodb.conditions import Attr
+
 import buecher
 from db import query_all, table
 
@@ -309,3 +311,34 @@ def heart(sub, share_id):
         put_share(item["from"], sub, "herz", item["bookId"], item["book"])
     dismiss(sub, share_id)
     return True
+
+
+# ---------- Konto löschen ----------
+
+
+def delete_account(sub):
+    """Alle Daten dieser Person weg: eigene Einträge, Name, Einladungen, Gegenseiten bei Freunden und Anfragen,
+    an Freunde geteilte Blasen. Cognito-Konto löscht api.me_delete danach."""
+    mine = query_all(f"USER#{sub}")
+    profile = get(user_key(sub, "PROFILE"))
+    keys = [{"PK": i["PK"], "SK": i["SK"]} for i in mine]
+    if profile:
+        keys.append({"PK": f"NAME#{profile['name'].lower()}", "SK": "NAME"})
+    other_side = {"FRIEND#": "FRIEND#", "REQ_IN#": "REQ_OUT#", "REQ_OUT#": "REQ_IN#"}
+    for i in mine:
+        for prefix, back in other_side.items():
+            if i["SK"].startswith(prefix):
+                other = i["SK"].removeprefix(prefix)
+                keys.append(user_key(other, f"{back}{sub}"))
+                if prefix == "FRIEND#":
+                    keys += [user_key(other, s["SK"]) for s in query_all(f"USER#{other}", "SHARE#") if s["from"] == sub]
+    kwargs = {"FilterExpression": Attr("by").eq(sub) & Attr("SK").eq("INVITE")}
+    while True:
+        resp = table.scan(**kwargs)
+        keys += [{"PK": i["PK"], "SK": i["SK"]} for i in resp["Items"]]
+        if "LastEvaluatedKey" not in resp:
+            break
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+    with table.batch_writer(overwrite_by_pkeys=["PK", "SK"]) as batch:
+        for k in keys:
+            batch.delete_item(Key=k)
