@@ -1,18 +1,17 @@
 import { readHours } from "./buecher";
 import type { Book } from "./types";
 
-/** Lesetyp des Jahres: Nummer (Bild /lesetypen/NN.webp), Name und die Zahl, die ihn ausgelöst hat. */
+/** Lesetyp des Jahres: Nummer (Bild /lesetypen/NN.webp) und Name. */
 export interface Lesetyp {
   nr: number;
   name: string;
-  value: string;
 }
 
 interface Rule {
   nr: number;
   name: string;
-  /** Stärke: ab 1 passt der Typ (Wert ÷ Schwelle), dazu der Text zur Zahl. */
-  test: (s: Stats) => [number, string];
+  /** Stärke: ab 1 passt der Typ (Wert ÷ Schwelle). */
+  test: (s: Stats) => number;
 }
 
 interface Stats {
@@ -32,12 +31,7 @@ interface Stats {
   topSeries: number;
 }
 
-const pct = (x: number) => `${Math.round(x * 100)} %`;
-const genreRule = (nr: number, name: string, min: number, label: string, ...genres: string[]): Rule => ({
-  nr,
-  name,
-  test: (s) => [s.share(...genres) / min, `${pct(s.share(...genres))} ${label}`],
-});
+const genreRule = (nr: number, name: string, min: number, ...genres: string[]): Rule => ({ nr, name, test: (s) => s.share(...genres) / min });
 
 // Reihenfolge = Vorrang bei gleicher Stärke: spezielle Typen vor Genres vor Mengen. SPECIAL gewinnen immer, wenn sie passen.
 const RULES: Rule[] = [
@@ -46,45 +40,49 @@ const RULES: Rule[] = [
     name: "Lore Obsessed",
     test: (s) => {
       const share = s.share("Fantasy", "Romantasy", "Science-Fiction", "Dystopie");
-      return [s.avgPages ? Math.min(share / 0.5, s.avgPages / 500) : 0, `${pct(share)} Fantasy & Sci-Fi, Ø ${s.avgPages ?? 0} Seiten`];
+      return s.avgPages ? Math.min(share / 0.5, s.avgPages / 500) : 0;
     },
   },
   {
     nr: 12,
     name: "Refusing to Move On",
-    test: (s) => [Math.max(s.again / 2, s.again / (s.books.length + s.again) / 0.2), `${s.again}× noch mal gelesen`],
+    test: (s) => Math.max(s.again / 2, s.again / (s.books.length + s.again) / 0.2),
   },
-  genreRule(1, "Delulu in a Fantasy World", 0.4, "Fantasy", "Fantasy", "Romantasy"),
-  genreRule(2, "Avoiding Earth's Plotlines", 0.4, "Sci-Fi & Dystopie", "Science-Fiction", "Dystopie"),
-  genreRule(3, "Hopeless Romantic", 0.4, "Romance", "Liebesroman", "Romantasy"),
-  genreRule(4, "Crime Junkie", 0.4, "Krimi & Thriller", "Krimi & Thriller"),
-  genreRule(5, "Little Miss Nightmare", 0.3, "Horror", "Horror"),
-  genreRule(6, "Classic Lit Snob", 0.3, "Klassiker", "Klassiker"),
-  genreRule(7, "Nerd Alert", 0.5, "Sachbücher", "Sachbuch & Ratgeber", "Biografie & Memoir"),
-  { nr: 8, name: "Girls' Girl", test: (s) => [s.women / 0.75, `${pct(s.women)} Autorinnen`] },
-  { nr: 18, name: "The Male Gaze", test: (s) => [s.men / 0.75, `${pct(s.men)} Autoren`] },
+  genreRule(1, "Delulu in a Fantasy World", 0.4, "Fantasy", "Romantasy"),
+  genreRule(2, "Avoiding Earth's Plotlines", 0.4, "Science-Fiction"),
+  genreRule(19, "Prepper", 0.4, "Dystopie"),
+  genreRule(20, "Cowboy Core", 0.3, "Western"),
+  genreRule(21, "Healing My Inner Child", 0.4, "Kinderbuch"),
+  genreRule(22, "Comic Relief", 0.4, "Graphic Novel"),
+  genreRule(3, "Hopeless Romantic", 0.4, "Liebesroman", "Romantasy"),
+  genreRule(4, "Crime Junkie", 0.4, "Krimi & Thriller"),
+  genreRule(5, "Little Miss Nightmare", 0.3, "Horror"),
+  genreRule(6, "Classic Lit Snob", 0.3, "Klassiker"),
+  genreRule(7, "Nerd Alert", 0.5, "Sachbuch & Ratgeber", "Biografie & Memoir"),
+  { nr: 8, name: "Girls' Girl", test: (s) => s.women / 0.75 },
+  { nr: 18, name: "The Male Gaze", test: (s) => s.men / 0.75 },
   {
     nr: 9,
     name: "Citizen of the World",
-    test: (s) => [s.countries ? Math.min(s.countries / 5, 0.5 / s.topCountry) : 0, `Autor:innen aus ${s.countries} Ländern`],
+    test: (s) => s.countries ? Math.min(s.countries / 5, 0.5 / s.topCountry) : 0,
   },
   {
     nr: 13,
     name: "Commitment Issues? Never.",
-    test: (s) => [Math.max(s.inSeries / 0.4, s.topSeries / 3), `${pct(s.inSeries)} aus Buchreihen`],
+    test: (s) => Math.max(s.inSeries / 0.4, s.topSeries / 3),
   },
-  { nr: 15, name: "Chunky Book Champion", test: (s) => [(s.avgPages ?? 0) / 450, `Ø ${s.avgPages ?? 0} Seiten`] },
-  { nr: 16, name: "Short King / Queen", test: (s) => [s.avgPages ? 220 / s.avgPages : 0, `Ø ${s.avgPages ?? 0} Seiten`] },
-  { nr: 10, name: "Bookworm on Steroids", test: (s) => [s.books.length / 30, `${s.books.length} Bücher`] },
+  { nr: 15, name: "Chunky Book Champion", test: (s) => (s.avgPages ?? 0) / 450 },
+  { nr: 16, name: "Short King / Queen", test: (s) => s.avgPages ? 220 / s.avgPages : 0 },
+  { nr: 10, name: "Bookworm on Steroids", test: (s) => s.books.length / 30 },
   {
     nr: 11,
     name: "No Rush, Just Vibes",
-    test: (s) => [s.books.length <= 8 && s.avgDays ? s.avgDays / 30 : 0, `Ø ${s.avgDays ?? 0} Tage pro Buch`],
+    test: (s) => s.books.length <= 8 && s.avgDays ? s.avgDays / 30 : 0,
   },
   {
     nr: 14,
     name: "Genre-Fluid",
-    test: (s) => [Math.min(s.genres / 6, 0.3 / (s.topShare || 1)), `${s.genres} Genres`],
+    test: (s) => Math.min(s.genres / 6, 0.3 / (s.topShare || 1)),
   },
 ];
 
@@ -131,14 +129,13 @@ export function lesetyp(readings: Book[]): Lesetyp | null {
     again: readings.filter((b) => (b.rating ?? 0) > 0 && (b.n ?? 1) > 1).length,
     ...people(books),
   };
-  let best: { r: Rule; strength: number; value: string } | null = null;
+  let best: { r: Rule; strength: number } | null = null;
   for (const r of RULES) {
-    const [strength, value] = r.test(s);
-    const special = SPECIAL.has(r.nr) && strength >= 1;
-    if (special) return { nr: r.nr, name: r.name, value };
-    if (!best || strength > best.strength) best = { r, strength, value };
+    const strength = r.test(s);
+    if (SPECIAL.has(r.nr) && strength >= 1) return { nr: r.nr, name: r.name };
+    if (!best || strength > best.strength) best = { r, strength };
   }
-  return best && { nr: best.r.nr, name: best.r.name, value: best.value };
+  return best && { nr: best.r.nr, name: best.r.name };
 }
 
 export const lesetypBild = (nr: number) => `/lesetypen/${String(nr).padStart(2, "0")}.webp`;

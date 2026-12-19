@@ -4,7 +4,7 @@ import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
 import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
-import { lesetyp, lesetypBild } from "./lesetypen";
+import { lesetyp, lesetypBild, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
@@ -453,6 +453,25 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
   );
 }
 
+/** Lesetyp: Bild und Name als Teilen-Bild, ohne Begründung. */
+function TypSlide({ typ, year }: { typ: Lesetyp; year: number }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <>
+      <div ref={ref} className="br-share">
+        <div className="br-s-eyebrow">Mein Lesetyp {year}</div>
+        <img className="br-typ" src={lesetypBild(typ.nr)} alt="" onLoad={() => setLoaded(true)} />
+        <div className="br-s-value">{typ.name}</div>
+        <div className="br-share-brand">PURL</div>
+      </div>
+      <span onClick={(e) => e.stopPropagation()}>
+        <ShareImageButton target={ref} filename={`lesetyp-${year}.png`} version={String(loaded)} />
+      </span>
+    </>
+  );
+}
+
 /** Letzte Seite: Fächer der Lieblinge und die Zahlen als Bild zum Teilen. Cover als data-URL, sonst bleibt das Bild leer. */
 function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string | null }) {
   const life = y.year === 0;
@@ -545,12 +564,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
           : []),
         ...(typ
           ? [
-              <Fragment key="typ">
-                <div className="br-s-eyebrow">Dein Lesetyp</div>
-                <img className="br-typ" src={lesetypBild(typ.nr)} alt="" />
-                <div className="br-s-value">{typ.name}</div>
-                <div className="br-s-label">{typ.value}</div>
-              </Fragment>,
+              <TypSlide key="typ" typ={typ} year={y.year} />,
             ]
           : []),
       ]}
