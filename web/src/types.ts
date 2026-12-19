@@ -93,3 +93,16 @@ export interface Partner {
   name: string;
   books: { id: string; title: string; author: string; cover: string | null; rating: number; pages: number | null }[];
 }
+
+/** Empfehlung (einmal im Monat neu berechnet) */
+export interface Rec {
+  id: string;
+  title: string;
+  author: string;
+  cover?: string | null;
+  published?: string | null;
+  genre?: string | null;
+  blurb: string;
+  reason: string;
+  new: boolean;
+}
