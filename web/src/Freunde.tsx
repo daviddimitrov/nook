@@ -91,8 +91,8 @@ export function Freunde({ api }: { api: NookApi }) {
               <div key={b.id} className="row common-row">
                 <Cover src={b.cover} title={b.title} className="common-cover" />
                 <b>{b.title}</b>
-                <Hearts rating={b.mine} brain={b.sachbuch} />
-                <Hearts rating={b.theirs} brain={b.sachbuch} />
+                <Hearts rating={b.mine} />
+                <Hearts rating={b.theirs} />
               </div>
             ))}
           </div>

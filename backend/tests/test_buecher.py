@@ -8,7 +8,8 @@ from conftest import USER, call
 
 OPENLIBRARY = buecher.openlibrary  # echte Funktion, die Fixture ersetzt sie sonst
 FIRST_YEAR = buecher.first_year
-DNB_SACHBUCH = buecher.dnb_sachbuch
+DNB_HINTS = buecher.dnb_hints
+CLASSIFY = buecher.classify
 PAGE_COUNT = buecher.page_count
 
 
@@ -44,7 +45,8 @@ def fake_google(monkeypatch):
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(buecher, "openlibrary", lambda title, author: None)
     monkeypatch.setattr(buecher, "first_year", lambda title, author: None)
-    monkeypatch.setattr(buecher, "dnb_sachbuch", lambda title, author: None)
+    monkeypatch.setattr(buecher, "dnb_hints", lambda title, author: [])
+    monkeypatch.setattr(buecher, "classify", lambda title, author, hints: None)
     monkeypatch.setattr(buecher, "page_count", lambda title, author: None)
     return calls
 
@@ -239,18 +241,64 @@ def test_genre_deutsch_und_genaueste_stufe():
     assert buecher.genre_of([]) is None
 
 
-def test_genre_wird_einmal_nachgeschlagen(monkeypatch):
+def test_genre_einmal_einordnen_selbst_gewaehlt_bleibt(monkeypatch):
     def google(**params):
         info = {"title": "Dark Matter", "authors": ["Blake Crouch"], "categories": ["Fiction / Thrillers / General"]}
         return [{"id": "d", "volumeInfo": info}]
 
+    seen = []
     monkeypatch.setattr(buecher, "google", google)
-    buecher.add(USER, {"googleId": "d1", "title": "Dark Matter", "author": "Blake Crouch", "status": "lese"})
-    buecher.update(USER, "d1", {"status": "gelesen", "rating": 2})
-    buecher.table.update_item(Key=buecher.key(USER, "d1"), UpdateExpression="REMOVE genre_v")
-    assert [b["genre"] for b in buecher.list_books(USER)] == ["Thriller"]
-    monkeypatch.setattr(buecher, "google", lambda **p: pytest.fail("schon nachgeschlagen"))
+    monkeypatch.setattr(buecher, "dnb_hints", lambda t, a: ["Krimis, Thriller, Spionage", "B"])
+    monkeypatch.setattr(buecher, "classify", lambda t, a, hints: seen.append(hints) or "Krimi & Thriller")
+    buecher.add(USER, {"googleId": "d1", "title": "Dark Matter", "author": "Blake Crouch", "status": "merk"})
+    assert [b["genre"] for b in buecher.list_books(USER)] == ["Krimi & Thriller"]
+    assert seen == [["Krimis, Thriller, Spionage", "B", "Google: Thriller"]]
+    monkeypatch.setattr(buecher, "classify", lambda *a: pytest.fail("schon eingeordnet"))
     buecher.list_books(USER)
+    assert buecher.update(USER, "d1", {"genre": "Horror"})["genre"] == "Horror"
+    buecher.table.update_item(Key=buecher.key(USER, "d1"), UpdateExpression="REMOVE genre_v")
+    assert buecher.list_books(USER)[0]["genre"] == "Horror"  # selbst gewählt: nie automatisch
+    with pytest.raises(ValueError, match="genre"):
+        buecher.update(USER, "d1", {"genre": "Kochen"})
+
+
+def test_genre_fehler_spaeter_erneut_alte_wahl_als_hinweis(monkeypatch):
+    buecher.table.put_item(
+        Item={**buecher.key(USER, "judith-1"), "title": "Sapiens", "status": "merk", "sachbuch": True, "genre": "x"}
+    )
+
+    def kaputt(*a):
+        raise TimeoutError
+
+    monkeypatch.setattr(buecher, "classify", kaputt)
+    assert buecher.list_books(USER)[0]["genre"] is None  # alte Google-Genres zeigt die App nicht
+    seen = []
+    monkeypatch.setattr(buecher, "classify", lambda t, a, hints: seen.append(hints) or "Sachbuch & Ratgeber")
+    assert buecher.list_books(USER)[0]["genre"] == "Sachbuch & Ratgeber"
+    assert seen == [["Leserin/Leser hat es als Sachbuch markiert"]]
+
+
+def test_classify_nimmt_nur_genres_aus_der_liste(monkeypatch):
+    answers = iter(["Fantasy.", "Kochbuch"])
+    calls = []
+
+    def converse(**kw):
+        calls.append(kw["modelId"])
+        return {"output": {"message": {"content": [{"text": next(answers)}]}}}
+
+    monkeypatch.setattr(buecher.bedrock, "converse", converse)
+    assert CLASSIFY("Der Name des Windes", "Rothfuss", ["Fantasy"]) == "Fantasy"
+    assert CLASSIFY("Kochen", "", []) is None
+
+    def erst_fehler(**kw):
+        calls.append(kw["modelId"])
+        if len(calls) == 3:
+            raise RuntimeError("Quota")
+        return {"output": {"message": {"content": [{"text": "Horror"}]}}}
+
+    monkeypatch.setattr(buecher.bedrock, "converse", erst_fehler)
+    assert CLASSIFY("Es", "King", []) == "Horror"
+    assert calls[2:] == list(buecher.MODELS)  # Ausweichmodell
 
 
 def test_erstausgabe_statt_neuauflage(monkeypatch):
@@ -306,72 +354,15 @@ def marc(title, *groups):
     return f'<record xmlns="x"><datafield tag="245"><subfield code="a">{title}</subfield></datafield>{fields}</record>'
 
 
-def test_dnb_erkennt_sachbuch(monkeypatch):
-    answers = {}
-
-    def urlopen(url, timeout):
-        assert url.startswith("https://services.dnb.de/sru/dnb?")
-        return io.BytesIO(answers["xml"].encode())
-
-    monkeypatch.setattr(buecher.urllib.request, "urlopen", urlopen)
-    answers["xml"] = marc("&#152;Das&#156; Geburtsbuch", "610") + marc("Ganz anders", "B")
-    assert DNB_SACHBUCH("Das Geburtsbuch", "Nora Imlau") is True  # fremder Titel zählt nicht
-    answers["xml"] = marc("Trauriger Tiger", "360") + marc("Trauriger Tiger", "830", "B")
-    assert DNB_SACHBUCH("Trauriger Tiger", "Neige Sinno") is False  # eine Ausgabe Belletristik reicht
-    answers["xml"] = marc("Mythen, Macht und Muttermund", "900")
-    assert DNB_SACHBUCH("Mythen, Macht & Muttermund", "Helena Barop") is True
-    answers["xml"] = marc("Persepolis", "741.5")
-    assert DNB_SACHBUCH("Persepolis", "Marjane Satrapi") is None  # Comic: unbekannt, dann Google
-    answers["xml"] = ""
-    assert DNB_SACHBUCH("8 Wochen", "") is None
-
-
-def test_sachbuch_erkennen_und_umschalten(monkeypatch):
-    for book_id, title in (("a", "Homo Deus"), ("b", "Eva"), ("c", "Persepolis")):
-        buecher.add(USER, {"googleId": book_id, "title": title, "status": "lese"})
-    monkeypatch.setattr(buecher, "dnb_sachbuch", lambda t, a: {"Homo Deus": True, "Eva": False}.get(t))
-    books = {b["id"]: b["sachbuch"] for b in buecher.list_books(USER)}
-    assert books == {"a": True, "b": False, "c": False}
-    monkeypatch.setattr(buecher, "dnb_sachbuch", lambda t, a: pytest.fail("schon erkannt"))
-    buecher.list_books(USER)
-    assert buecher.update(USER, "b", {"sachbuch": True})["sachbuch"] is True
-
-
-def test_dnb_fehler_spaeter_erneut(monkeypatch):
-    buecher.add(USER, {"googleId": "a", "title": "Eva", "status": "lese"})
-
-    def kaputt(t, a):
-        raise TimeoutError
-
-    monkeypatch.setattr(buecher, "dnb_sachbuch", kaputt)
-    buecher.list_books(USER)
-    monkeypatch.setattr(buecher, "dnb_sachbuch", lambda t, a: True)
-    assert buecher.list_books(USER)[0]["sachbuch"] is True
-
-
-def test_aeltere_erkennung_laeuft_neu_selbst_gewaehlt_bleibt(monkeypatch):
-    buecher.add(USER, {"googleId": "a", "title": "Sapiens", "status": "lese"})
-    buecher.add(USER, {"googleId": "b", "title": "Eva", "status": "lese"})
-    for book_id in ("a", "b"):
-        buecher.table.update_item(
-            Key=buecher.key(USER, book_id), UpdateExpression="SET kind_v = :v", ExpressionAttributeValues={":v": 1}
-        )
-    buecher.update(USER, "b", {"sachbuch": False})
-    monkeypatch.setattr(buecher, "dnb_sachbuch", lambda t, a: True)
-    assert {b["id"]: b["sachbuch"] for b in buecher.list_books(USER)} == {"a": True, "b": False}
-
-
-def test_ddc_wenn_keine_sachgruppe(monkeypatch):
-    xml = {"v": ""}
-    monkeypatch.setattr(buecher.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(xml["v"].encode()))
-    ddc = (
-        '<record xmlns="x"><datafield tag="245"><subfield code="a">{}</subfield></datafield>'
-        '<datafield tag="082"><subfield code="a">{}</subfield></datafield></record>'
+def test_dnb_hinweise(monkeypatch):
+    gattung = (
+        '<datafield tag="655"><subfield code="a">Science Fiction</subfield>'
+        '<subfield code="2">gatbeg</subfield></datafield>'
     )
-    xml["v"] = ddc.format("Sapiens", "306.09")
-    assert DNB_SACHBUCH("Sapiens", "Harari") is True
-    xml["v"] = ddc.format("Sapiens", "833.92") + marc("Sapiens", "306")
-    assert DNB_SACHBUCH("Sapiens", "Harari") is True  # Sachgruppe geht vor DDC
+    xml = marc("&#152;Der&#156; Astronaut", "830", "B").replace("</record>", gattung + "</record>")
+    xml += marc("Ganz anders", "610")
+    monkeypatch.setattr(buecher.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(xml.encode()))
+    assert DNB_HINTS("Der Astronaut", "Weir") == ["830", "B", "Science Fiction"]  # fremder Titel zählt nicht
 
 
 def test_noch_mal_lesen():
