@@ -1,5 +1,6 @@
 """HTTP API von Purl. Alle Routen unter /api, Login per Cognito-JWT (außer GET /api/invite/{code})."""
 
+import base64
 import json
 import re
 import urllib.error
@@ -43,6 +44,46 @@ def books_search(me, p, q, body):
     except urllib.error.HTTPError as e:
         print(f"Google Books {e.code}: {e.read()[:300]!r}")
         return 502, {"message": f"Google Books antwortet nicht (Fehler {e.code})"}
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Google Books: {e}")
+        return 502, {"message": "Google Books antwortet nicht"}
+
+
+def books_isbn(me, p, q, body):
+    try:
+        return 200, buecher.by_isbn(q.get("code"))
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Google Books ISBN: {e}")
+        return 502, {"message": "Google Books antwortet nicht"}
+
+
+def books_scan(me, p, q, body):
+    """Cover-Foto (JPEG, base64): Haiku liest Titel und Autor, dann normale Suche. 429 bei erreichtem Monatsdeckel."""
+    try:
+        image = base64.b64decode(str(body.get("image") or ""), validate=True)
+    except ValueError:
+        return 400, {"message": "Bild fehlt"}
+    if not image or len(image) > 4_000_000:
+        return 400, {"message": "Bild fehlt oder zu groß"}
+    month = buecher.today()[:7]
+    text = empfehlungen.claude(
+        'Das Foto zeigt ein Buchcover. Antworte nur mit JSON: {"title": "...", "author": "..."} '
+        "(Felder null, wenn nicht lesbar).",
+        month,
+        image,
+    )
+    if text is None:
+        return 429, {"message": "Cover-Erkennung gerade nicht verfügbar. Bitte per Barcode oder Titel suchen."}
+    found = re.search(r"\{.*\}", text, re.S)
+    try:
+        data = json.loads(found.group(0)) if found else {}
+    except ValueError:
+        data = {}
+    title = str((data or {}).get("title") or "").strip()
+    if not title:
+        return 200, []
+    try:
+        return 200, buecher.search(f"{title} {(data.get('author') or '')}".strip())
     except (urllib.error.URLError, TimeoutError) as e:
         print(f"Google Books: {e}")
         return 502, {"message": "Google Books antwortet nicht"}
@@ -240,6 +281,8 @@ ROUTES = [
     ("GET", r"/api/books", books_list),
     ("POST", r"/api/books", books_add),
     ("GET", r"/api/books/search", books_search),
+    ("GET", r"/api/books/isbn", books_isbn),
+    ("POST", r"/api/books/scan", books_scan),
     ("GET", r"/api/books/cover", books_cover),
     ("GET", r"/api/books/together", books_together),
     ("PUT", rf"/api/books/{ID}", books_update),
