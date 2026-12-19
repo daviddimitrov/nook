@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type NookApi } from "./api";
 import { Cover } from "./BuecherRueckblick";
+import { notify } from "./meldungen";
 import type { Rec } from "./types";
 
 /** Ab so vielen Pixeln seitlich zählt ein Wisch. */
@@ -22,7 +23,6 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   const [recs, setRecs] = useState<Rec[] | null>(() => cache.get<Rec[]>("recs"));
   const [total, setTotal] = useState(0);
   const [dx, setDx] = useState(0);
-  const [message, setMessage] = useState("");
   const start = useRef<number | null>(null);
 
   useEffect(() => {
@@ -39,11 +39,13 @@ export function Empfehlungen({ api }: { api: NookApi }) {
     setRecs(rest);
     cache.set("recs", rest);
     setDx(0);
-    setMessage("");
-    (kind === "merk" ? api.takeRec(top.id) : api.rejectRec(top.id)).catch((e: unknown) => {
-      setRecs((r) => [top, ...(r ?? [])]);
-      setMessage(errorText(e, "Hat nicht geklappt."));
-    });
+    (kind === "merk" ? api.takeRec(top.id) : api.rejectRec(top.id)).then(
+      () => kind === "merk" && notify("Gemerkt"),
+      (e: unknown) => {
+        setRecs((r) => [top, ...(r ?? [])]);
+        notify(errorText(e, "Hat nicht geklappt."), "e");
+      },
+    );
   };
 
   if (recs === null) return <div className="empty">Lädt …</div>;
@@ -105,7 +107,6 @@ export function Empfehlungen({ api }: { api: NookApi }) {
           <i className="bi bi-bookmark-plus-fill" />
         </button>
       </div>
-      {message && <div className="empty">{message}</div>}
       {top.blurb && (
         <>
           <div className="rec-hint"><i className="bi bi-chevron-down" /> Klappentext</div>
