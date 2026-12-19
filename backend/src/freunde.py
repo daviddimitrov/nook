@@ -21,8 +21,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
 KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
 SHARE_DAYS = 14
 INVITE_DAYS = 14
-COLORS = ("pink", "lila", "gold", "blau")  # ohne Farbe = Türkis
-AVATARS = ("hut", "hexe", "tee", "hase", "rose", "fuchs", "feder", "schluessel", "mond", "lupe", "burg", "drache")
+AVATARS = tuple(f"{i:02d}" for i in range(1, 37))  # Bilder web/public/avatare/01.webp … 36.webp
 BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
 
 
@@ -50,9 +49,8 @@ def name_of(sub):
 
 
 def valid_avatar(value):
-    """Profilbild-Id, optional mit Neonfarbe: "hase" oder "hase.pink"."""
-    base, _, color = str(value).partition(".")
-    return base in AVATARS and (color == "" or color in COLORS)
+    """Profilbild-Id "01" … "36". Alte Ids (etwa "hase.pink") gelten nicht mehr, dann greift avatar_of den Zufall."""
+    return value in AVATARS
 
 
 def avatar_of(sub):

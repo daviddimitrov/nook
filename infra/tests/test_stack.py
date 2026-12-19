@@ -55,3 +55,8 @@ def test_alte_domain_leitet_um(template):
     )
     code = next(iter(template.find_resources("AWS::CloudFront::Function").values()))["Properties"]["FunctionCode"]
     assert OLD_DOMAIN in code and f"https://{DOMAIN}" in code and "301" in code
+
+
+def test_empfehlungen_jede_nacht(template):
+    template.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "cron(0 2 * * ? *)"})
+    template.has_resource_properties("AWS::Lambda::Function", {"Handler": "empfehlungen.nightly", "Timeout": 900})

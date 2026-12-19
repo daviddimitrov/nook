@@ -5,6 +5,7 @@ import { cache } from "./api";
 import { Avatar, AvatarPicker } from "./Avatar";
 import { logout, userName } from "./auth";
 import { recommendPrompt } from "./buecher";
+import { notify } from "./meldungen";
 import { PushToggle } from "./PushToggle";
 import type { Book } from "./types";
 
@@ -25,7 +26,8 @@ export function Einstellungen({ api }: { api: NookApi }) {
     setAvatar(id);
     cache.set("avatar", id);
     setPicking(false);
-    api.setAvatar(id).catch(() => undefined);
+    notify("Neuer Look");
+    api.setAvatar(id).catch(() => notify("Konnte nicht gespeichert werden", "e"));
   };
   const copyPrompt = async () => {
     try {

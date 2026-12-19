@@ -7,7 +7,7 @@ const KIND = { lese: "lese", gelesen: "bewertet", merk: "merk" } as const;
 const WHAT = { lese: "liest du gerade", bewertet: "mit deinen Herzen", merk: "auf deiner Merkliste" } as const;
 
 /** Buch an ausgewählte Freunde teilen. Es gibt kein „Alle“: jede Person wird einzeln angehakt. */
-export function ShareSheet({ api, book, onClose }: { api: NookApi; book: Book; onClose: () => void }) {
+export function ShareSheet({ api, book, onClose, onSent }: { api: NookApi; book: Book; onClose: () => void; onSent: () => void }) {
   const [friends, setFriends] = useState<Friend[] | null>(null);
   const [picked, setPicked] = useState<string[]>([]);
   const [error, setError] = useState("");
@@ -18,7 +18,10 @@ export function ShareSheet({ api, book, onClose }: { api: NookApi; book: Book; o
   const toggle = (id: string) => setPicked(picked.includes(id) ? picked.filter((x) => x !== id) : [...picked, id]);
   const send = () =>
     api.share(book.id, kind, picked).then(
-      () => onClose(),
+      () => {
+        onSent();
+        onClose();
+      },
       (e: unknown) => setError(errorText(e, "Teilen hat nicht geklappt.")),
     );
   return (

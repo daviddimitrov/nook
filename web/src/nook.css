@@ -1,7 +1,8 @@
 /* Nook: Ergänzungen zu neon.css (Bereichsfarbe Türkis über data-area="freizeit"), Pink nur fürs Teilen und die Blasen */
-:root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); }
+:root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); --logo-gr: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); }
 .nook .main { max-width: 640px; margin: 0 auto; }
-.topbar-title { font-weight: 900; font-style: italic; letter-spacing: .04em; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.topbar-mark { width: 18px; height: 20px; flex: none; }
+.topbar-title .logo-text { font-weight: 900; font-style: italic; letter-spacing: .04em; padding-right: .1em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .icon-btn { position: relative; }
 .menu-dot { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pink); color: #fff; font: 700 11px/18px var(--font); box-shadow: 0 0 10px var(--pink); }
 .menu .count.mono:not(:empty) { background: var(--pink); color: #fff; border-radius: 10px; padding: 0 7px; box-shadow: 0 0 10px var(--pink); }
@@ -53,7 +54,7 @@
 /* Login */
 .login { max-width: 380px; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 40px) 20px 40px; display: flex; flex-direction: column; align-items: stretch; gap: 10px; }
 .login-logo { margin: 0 auto; border-radius: 24px; box-shadow: 0 0 40px -6px #7B6CF6; }
-.brand-title { text-align: center; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: .04em; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.brand-title { width: fit-content; margin: 0 auto; padding-right: .1em; text-align: center; font-size: 40px; font-weight: 900; font-style: italic; letter-spacing: .04em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .login-form { display: flex; flex-direction: column; gap: 12px; }
 .login-form .field { display: flex; flex-direction: column; gap: 5px; }
 .login-form input { font: inherit; font-size: 16px; padding: 12px; color: var(--text); background: #10061f; border: 1px solid var(--border); }
@@ -67,17 +68,12 @@
 .br-stack span:last-child { font-size: 12px; }
 
 /* Profilbilder */
-.avatar { display: inline-grid; place-items: center; flex: none; border-radius: 50%; color: var(--glow); border: 1.5px solid color-mix(in srgb, var(--glow) 70%, transparent); background: radial-gradient(circle at 50% 35%, #3A1050, #140826); box-shadow: 0 0 14px -4px var(--glow); }
-.avatar svg { width: 60%; height: 60%; filter: drop-shadow(0 0 4px var(--glow)); }
+.avatar { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; }
 .avatar.s { width: 34px; height: 34px; } .avatar.m { width: 42px; height: 42px; } .avatar.l { width: 64px; height: 64px; }
-.avatar.sel { color: #FFC2E4; border-color: #EC4FA8; box-shadow: 0 0 18px #EC4FA8; }
-.avatar-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin: 8px 0 4px; }
+.avatar.sel { box-shadow: 0 0 0 2px #fff, 0 0 18px #EC4FA8; }
+.avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 4px; }
 .avatar-pick { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 0; border-radius: 16px; border: 1px solid transparent; background: none; color: var(--muted); font: inherit; cursor: pointer; }
 .avatar-pick[aria-checked="true"] { border-color: #EC4FA8; background: rgba(236,79,168,.1); }
-.avatar-pick small { font-size: 11px; }
-.avatar-row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
-.avatar-row .avatar { width: 100%; height: auto; aspect-ratio: 1; }
-.avatar-row button { background: none; border: 0; padding: 0; cursor: pointer; }
 
 /* Einstellungen */
 .settings { display: flex; flex-direction: column; gap: 10px; }
@@ -135,12 +131,6 @@
 .year-switch .br-chip { order: -1; margin-right: auto; }
 .year-menu { left: auto; right: 0; }
 
-/* Neonfarbe des Profilbilds */
-.avatar.c-pink { --glow: #FF6FC0; } .avatar.c-lila { --glow: #A08CFF; } .avatar.c-gold { --glow: #FFC24D; } .avatar.c-blau { --glow: #4DA6FF; }
-.avatar-colors { display: flex; justify-content: center; gap: 16px; margin: 8px 0 12px; }
-.avatar-color { width: 34px; height: 34px; border-radius: 50%; border: 2px solid transparent; box-shadow: 0 0 12px -2px currentColor; padding: 0; cursor: pointer; }
-.avatar-color[aria-checked="true"] { outline: 2px solid #fff; outline-offset: 3px; }
-
 /* Aufgeklapptes Jahr-Menü: alles dahinter unscharf, Tippen schließt */
 .year-drop { position: relative; }
 .year-drop .year-menu { top: calc(100% + 6px); left: auto; right: 0; }
@@ -160,3 +150,68 @@
 .nook #topbar-slot { margin-left: auto; }
 .nook .topbar-title { position: absolute; top: 0; left: 52px; height: 44px; }
 @media (min-width: 900px) { .nook .topbar-title { display: none; } }
+/* Empfehlungen: Kartenstapel (22A), rechts wischen = Merken (türkis), links = Nö (pink) */
+.recs { padding-bottom: 30px; }
+.rec-count { text-align: right; font-size: 12px; color: var(--faint); }
+.deck { position: relative; height: min(62vh, 470px); margin-top: 10px; }
+.deck-card { position: absolute; inset: 0 14px; border-radius: 22px; overflow: hidden; background: #1B0B30; box-shadow: 0 0 0 1.5px #7B6CF6, 0 0 34px -8px var(--pink); user-select: none; transition: transform .25s ease; }
+.deck-card .deck-img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.deck-card.back { transform: scale(.93) translateY(16px); opacity: .5; }
+.deck-card.back2 { transform: scale(.86) translateY(32px); opacity: .25; }
+.deck-card.top { cursor: grab; touch-action: pan-y; }
+.deck-card.top.drag { transition: none; cursor: grabbing; }
+.stamp { position: absolute; top: 26px; padding: 6px 12px; border: 2.5px solid; border-radius: 12px; font-weight: 900; font-style: italic; text-transform: uppercase; font-size: 22px; background: #140826aa; pointer-events: none; }
+.stamp.yes { left: 18px; color: #6BF5E0; border-color: #6BF5E0; transform: rotate(-12deg); text-shadow: 0 0 12px #3DE0C8; box-shadow: 0 0 20px -2px #3DE0C8; }
+.stamp.no { right: 18px; color: #FF8CCB; border-color: var(--pink); transform: rotate(12deg); text-shadow: 0 0 12px var(--pink); box-shadow: 0 0 20px -2px var(--pink); }
+.rec-under { text-align: center; margin-top: 16px; }
+.rec-title { font-size: 18px; font-weight: 700; }
+.rec-chips { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 8px; }
+.rec-chips span { font-size: 12px; border: 1px solid #2EC4B666; color: #6BF5E0; border-radius: 12px; padding: 3px 9px; }
+.rec-chips span.p { border-color: #EC4FA866; color: #FF8CCB; }
+.rec-chips span.w { border-color: #ffffff22; color: var(--faint); }
+.rec-acts { display: flex; justify-content: center; gap: 26px; margin: 14px 0; }
+.rec-acts button { width: 60px; height: 60px; border-radius: 50%; font-size: 24px; display: grid; place-items: center; cursor: pointer; }
+.rec-acts .no { border: 1.5px solid var(--pink); background: #EC4FA81a; color: #FF8CCB; box-shadow: 0 0 18px -4px var(--pink); }
+.rec-acts .yes { border: 0; background: linear-gradient(120deg, #2EC4B6, #6BF5E0); color: #140826; box-shadow: 0 0 22px -4px #3DE0C8; }
+.rec-hint { text-align: center; font-size: 12px; color: var(--faint); }
+.rec-blurb { font-size: 14px; line-height: 1.6; color: #E4D8F7; padding: 4px 6px; white-space: pre-line; }
+@media (prefers-reduced-motion: reduce) { .deck-card { transition: none; } }
+
+/* Rückmeldung: Laserschrift (Muster A, Sora kursiv), weicher Schein ohne Kanten */
+.fx { --c: #3DE0C8; position: fixed; left: 0; right: 0; top: 42%; z-index: 80; display: flex; justify-content: center; pointer-events: none; animation: fx-out 2.8s ease forwards; }
+.fx.tone-p { --c: #EC4FA8; } .fx.tone-e { --c: #FF6B9A; }
+.fx-in { position: relative; display: block; max-width: 86vw; padding: 6px 4px; isolation: isolate; }
+.fx-in::before { content: ""; position: absolute; inset: -56px -70px; z-index: -1; background: radial-gradient(closest-side, rgba(20,8,38,.88), rgba(20,8,38,.5) 60%, transparent); filter: blur(6px); animation: fx-bg .3s ease-out both; }
+.fx-txt { display: block; text-align: center; font-size: 26px; line-height: 1.15; font-weight: 800; font-style: italic; text-transform: uppercase; color: #EFFFFC; text-shadow: 0 0 6px var(--c), 0 0 18px var(--c), 0 0 34px var(--c); clip-path: inset(-20% 100% -20% 0); animation: fx-write .7s linear forwards; }
+.fx-beam { position: absolute; top: -8%; bottom: -8%; left: 0; width: 3px; border-radius: 2px; background: #fff; box-shadow: 0 0 8px #fff, 0 0 16px var(--c), 0 0 30px var(--c); opacity: 0; animation: fx-beam .7s linear forwards; }
+@keyframes fx-write { to { clip-path: inset(-20% -2% -20% 0); } }
+@keyframes fx-beam { 0% { left: 0; opacity: 1; } 95% { opacity: 1; } 100% { left: 100%; opacity: 0; } }
+@keyframes fx-bg { from { opacity: 0; } }
+@keyframes fx-out { 0%, 80% { opacity: 1; filter: none; } 100% { opacity: 0; filter: blur(6px); } }
+
+/* Pop-up: ein Laserstrich klappt es auf */
+.dlg-back { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; padding: 20px; background: rgba(8,3,16,.6); backdrop-filter: blur(6px); }
+.dlg { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; text-align: center; background: #1B0B30; border: 1.5px solid #7B6CF6; border-radius: 24px; padding: 22px 20px 18px; box-shadow: 0 0 46px -8px #7B6CF6; animation: dlg-open .9s ease-out both; }
+.dlg > * { animation: dlg-in .9s ease-out both; }
+.dlg-t { font-size: 19px; font-weight: 800; } .dlg-x { margin: 0; font-size: 14px; color: var(--muted); }
+.dlg-btns { display: flex; gap: 10px; margin-top: 6px; } .dlg-btns .btn { flex: 1; min-height: 48px; justify-content: center; }
+.dlg-ok { background: linear-gradient(120deg, #EC4FA8, #FF6B9A) !important; border: 0 !important; color: #fff !important; box-shadow: 0 0 22px -4px #EC4FA8; }
+@keyframes dlg-open { 0% { transform: scale(0, .006); box-shadow: 0 0 30px 6px #fff; border-color: #fff; } 35% { transform: scale(1, .006); box-shadow: 0 0 30px 6px #EC4FA8; border-color: #fff; } 100% { transform: none; } }
+@keyframes dlg-in { 0%, 70% { opacity: 0; } 100% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .fx, .fx-txt, .fx-beam, .fx-in::before, .dlg, .dlg > * { animation-duration: .01s; animation-delay: 0s; } .fx { animation-duration: 2.8s; animation-delay: 0s; } .fx-beam { display: none; } }
+
+/* Desktop (ab 900 px): Seitenleiste statt Burger-Menü, Kopfzeile bleibt für Jahresrückblick und Lebenswerk */
+@media (min-width: 900px) {
+  .nook .topbar { display: flex; }
+  .nook .topbar > .icon-btn { display: none; }
+  .nook .menu-backdrop { display: none; }
+  .nook .menu { display: flex; top: 0; bottom: 0; left: 0; right: auto; width: 232px; border-radius: 0; border-width: 0 1.5px 0 0; padding: 22px 14px; gap: 4px; z-index: 30; }
+  .nook .menu-brand { display: flex; align-items: center; gap: 10px; margin: 0 6px 18px; }
+  .nook .menu-brand .topbar-mark { width: 26px; height: 30px; }
+  .nook .menu-brand .logo-text { font-weight: 900; font-style: italic; font-size: 24px; letter-spacing: .04em; padding-right: .1em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .nook .topbar-title { visibility: hidden; }
+  .nook .main { max-width: none; margin: 0 0 0 232px; padding: 28px 40px 48px; }
+  .nook .content { max-width: 1040px; }
+}
+@media (max-width: 899px) { .menu-brand { display: none; } }
+@media (max-width: 480px) { .fx-txt { font-size: 21px; } }

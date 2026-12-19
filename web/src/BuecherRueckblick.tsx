@@ -4,6 +4,7 @@ import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
 import { authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { lesetyp, lesetypBild } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
@@ -482,6 +483,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
   const time = timeTravel(y.books);
+  const typ = life ? null : lesetyp(y.books);
   const choices = life ? [] : crownChoices(y.books);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
   const [partners, setPartners] = useState<Partner[]>([]);
@@ -510,6 +512,16 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
         ...(author ? [<Feature key="a" eyebrow="Autor:in des Jahres" value={author.author} label={`${author.books.length} Bücher`} books={author.books} />] : []),
         ...(time
           ? [<Feature key="z" eyebrow="Zeitreise" value={`${firstYear(time.oldest)} – ${firstYear(time.newest)}`} label={`Im Schnitt erschienen ${time.avg}`} books={[time.oldest, time.newest]} />]
+          : []),
+        ...(typ
+          ? [
+              <Fragment key="typ">
+                <div className="br-s-eyebrow">Dein Lesetyp</div>
+                <img className="br-typ" src={lesetypBild(typ.nr)} alt="" />
+                <div className="br-s-value">{typ.name}</div>
+                <div className="br-s-label">{typ.value}</div>
+              </Fragment>,
+            ]
           : []),
       ]}
       entries={y.books}

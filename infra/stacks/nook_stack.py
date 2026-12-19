@@ -17,6 +17,8 @@ from aws_cdk import aws_cloudfront as cf
 from aws_cdk import aws_cloudfront_origins as origins
 from aws_cdk import aws_cognito as cognito
 from aws_cdk import aws_dynamodb as ddb
+from aws_cdk import aws_events as events
+from aws_cdk import aws_events_targets as targets
 from aws_cdk import aws_iam as iam
 from aws_cdk import aws_lambda as lambda_
 from aws_cdk import aws_logs as logs
@@ -187,15 +189,30 @@ class NookStack(Stack):
         )
         table.grant_read_write_data(api_fn)
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
-        # Genre-Einordnung mit Claude Haiku (EU-Profil verteilt auf EU-Regionen)
-        api_fn.add_to_role_policy(
-            iam.PolicyStatement(
-                actions=["bedrock:InvokeModel"],
-                resources=[
-                    "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-*",
-                    f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-haiku-*",
-                ],
-            )
+        # Genre-Einordnung und Empfehlungen mit Claude Haiku (EU-Profil verteilt auf EU-Regionen)
+        haiku = iam.PolicyStatement(
+            actions=["bedrock:InvokeModel"],
+            resources=[
+                "arn:aws:bedrock:*::foundation-model/anthropic.claude-haiku-*",
+                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-haiku-*",
+            ],
+        )
+        api_fn.add_to_role_policy(haiku)
+
+        # Empfehlungen: jede Nacht um 3 Uhr (MEZ) für alle, deren Liste fehlt, 30 Tage alt oder fast leer ist
+        recs_fn = function(
+            "RecsFn",
+            "empfehlungen.nightly",
+            {"TABLE_NAME": table.table_name, "GOOGLE_BOOKS_KEY": os.environ.get("GOOGLE_BOOKS_KEY", "")},
+            timeout=900,
+        )
+        table.grant_read_write_data(recs_fn)
+        recs_fn.add_to_role_policy(haiku)
+        events.Rule(
+            self,
+            "RecsNightly",
+            schedule=events.Schedule.cron(minute="0", hour="2"),
+            targets=[targets.LambdaFunction(recs_fn, retry_attempts=0)],
         )
 
         session_fn = function(

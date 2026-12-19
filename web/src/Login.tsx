@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 
 import { NookApi } from "./api";
-import { AVATARS, Avatar } from "./Avatar";
+import { AvatarPicker } from "./Avatar";
 import { forgotPassword, login, register, resetPassword, type AppConfig } from "./auth";
 
 type Mode = "login" | "register" | "forgot" | "reset";
@@ -28,6 +28,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [avatar, setAvatar] = useState<string | null>(null);
+  const [step2, setStep2] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -79,6 +80,8 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
 
       {mode === "register" && (
         <form className="login-form" onSubmit={run(async () => {
+            // Schritt 1 (E-Mail, Name, Passwort) nur prüfen lassen, angelegt wird erst nach der Bildwahl
+            if (!step2) return setStep2(true);
             await register(config, invite ?? "", name, email, password);
             if (avatar) await new NookApi().setAvatar(avatar).catch(() => undefined);
             window.history.replaceState(null, "", "/");
@@ -87,18 +90,8 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
           <p className="muted center">
             {inviter === null ? "Einladung wird geprüft …" : inviter === false ? "Dieser Einladungslink gilt nicht (mehr)." : inviter === "Purl" ? "Willkommen bei Purl" : `${inviter} hat dich eingeladen`}
           </p>
-          {inviter !== false && (
+          {inviter !== false && !step2 && (
             <>
-              <div className="field">
-                <span>Dein Bild</span>
-                <div className="avatar-row" role="radiogroup" aria-label="Profilbild">
-                  {AVATARS.map((a) => (
-                    <button key={a.id} type="button" role="radio" aria-checked={avatar === a.id} aria-label={a.name} onClick={() => setAvatar(a.id)}>
-                      <Avatar id={a.id} selected={avatar === a.id} />
-                    </button>
-                  ))}
-                </div>
-              </div>
               <label className="field">
                 <span>E-Mail</span>
                 <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
@@ -113,7 +106,17 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
                 <PasswordInput autoComplete="new-password" minLength={10} value={password} onChange={setPassword} />
                 <small className="muted">Mindestens 10 Zeichen mit Kleinbuchstaben und Ziffern.</small>
               </label>
-              <button className="btn primary" disabled={busy || !nameOk || !inviter}>Konto anlegen</button>
+              <button className="btn primary" disabled={!nameOk || !inviter}>Weiter</button>
+            </>
+          )}
+          {inviter !== false && step2 && (
+            <>
+              <div className="field">
+                <span>Wähl dein Bild</span>
+                <AvatarPicker value={avatar} onPick={setAvatar} />
+              </div>
+              <button className="btn primary" disabled={busy || !avatar}>Konto anlegen</button>
+              <button type="button" className="link-muted" onClick={() => setStep2(false)}>Zurück</button>
             </>
           )}
           <button type="button" className="link-muted" onClick={() => setMode("login")}>Ich habe schon ein Konto</button>
