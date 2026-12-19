@@ -83,7 +83,7 @@ self.addEventListener("push", (event) => {
     data = { body: event.data && event.data.text() };
   }
   const jobs = [
-    self.registration.showNotification(data.title || "Nook", {
+    self.registration.showNotification(data.title || "Purl", {
       body: data.body || "",
       icon: "/apple-touch-icon.png",
       tag: data.tag || "nook",

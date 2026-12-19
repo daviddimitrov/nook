@@ -80,13 +80,13 @@ def invite_code(sub):
 
 
 def invite_owner(code):
-    """Name der Person, deren Link das ist, sonst None. Der Startlink (NOOK_START_INVITE) gehört „Nook“:
+    """Name der Person, deren Link das ist, sonst None. Der Startlink (NOOK_START_INVITE) gehört „Purl“:
     damit legt sich das erste Konto an, bevor es Einladungen gibt."""
     if not isinstance(code, str) or not re.fullmatch(r"[\w-]{6,40}", code):
         return None
     start = os.environ.get("NOOK_START_INVITE", "")
     if len(start) >= 16 and secrets.compare_digest(code, start):
-        return "Nook"
+        return "Purl"
     item = get({"PK": f"INVITE#{code}", "SK": "INVITE"})
     # DynamoDB löscht abgelaufene Einträge erst später per TTL, deshalb hier prüfen
     return item["name"] if item and int(item["expires"]) > time.time() else None
