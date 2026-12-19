@@ -101,6 +101,7 @@ def test_suche_gruppiert_ausgaben_und_wirft_muell_raus(monkeypatch):
             vol("hb", "Harry Potter und die Kammer des Schreckens - Hörbuch", rowling, "2010"),
         ],
     )
+    hits_all = buecher.google()
     hits = buecher.search("Harry Potter Schreckens")
     assert [(h["googleId"], h["title"], h["published"]) for h in hits] == [
         ("s16", "Harry Potter und die Kammer des Schreckens", "2000"),
@@ -108,6 +109,17 @@ def test_suche_gruppiert_ausgaben_und_wirft_muell_raus(monkeypatch):
         ("en", "Harry Potter and the Chamber of Secrets", "1999"),
     ]
     assert len(buecher.search("Harry Potter", editions=True)) == 9
+    # Nur Nachname: ihre Bücher vor der Studie, die „Rowling“ im Titel trägt
+    monkeypatch.setattr(
+        buecher,
+        "google",
+        lambda **kw: [
+            vol("bio", "J. K. Rowling", "Colleen Sexton", "2005", votes=50),
+            vol("hp1", "Harry Potter und der Stein der Weisen", rowling, "1998"),
+        ],
+    )
+    assert [h["googleId"] for h in buecher.search("Rowling")] == ["hp1", "bio"]
+    monkeypatch.setattr(buecher, "google", lambda **kw: hits_all)
     by_author = buecher.search('inauthor:"J. K. Rowling"')
     assert [h["googleId"] for h in by_author] == ["s16", "box", "en"]  # meiste Ausgaben zuerst, ohne Garbe
 
