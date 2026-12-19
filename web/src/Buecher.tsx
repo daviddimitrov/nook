@@ -341,6 +341,9 @@ export function Buecher({ api }: { api: NookApi }) {
   };
   const yearList = years.map((y) => y.year);
   const alle = year === "alle";
+  // Buch des Jahres: Krone aufs Cover im Regal, wie im Rückblick
+  const king = shown ? yearKing(shown.books) : undefined;
+  const isKing = (b: Book) => b.id === king?.id && b.year === king.year;
   const frueher = year === "frueher";
   // Gelesen ohne bekanntes Lesejahr
   const early = allReads.filter((b) => !b.year);
@@ -511,20 +514,6 @@ export function Buecher({ api }: { api: NookApi }) {
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
           {reviewCard}
-          {[shown ? yearKing(shown.books) : undefined]
-            .filter((b) => b !== undefined)
-            .map((b) => (
-              <button key={b.id} type="button" className="row br-king" onClick={() => open(b)}>
-                <Cover src={b.cover} title={b.title} />
-                <span>
-                  <span className="br-king-label">
-                    <i className="bi bi-award-fill" /> Buch des Jahres
-                  </span>
-                  <span className="br-king-title">{b.title}</span>
-                  <span className="media-where mono">{b.author}</span>
-                </span>
-              </button>
-            ))}
           {shelves(alle ? (items ?? []) : frueher ? early : allReads.filter((b) => b.year === shown?.year), alle).map((s) => (
             <section key={s.name} className="shelf">
               <div className="section-head static">
@@ -534,9 +523,10 @@ export function Buecher({ api }: { api: NookApi }) {
                 <span className="rule" />
               </div>
               <div className="shelf-grid">
-                {s.books.map((b) => (
-                  <button key={b.id} type="button" className="shelf-book" onClick={() => open(b)}>
+                {[...s.books].sort((a, c) => Number(isKing(c)) - Number(isKing(a))).map((b) => (
+                  <button key={b.id} type="button" className={`shelf-book${isKing(b) ? " king" : ""}`} onClick={() => open(b)}>
                     <span className="again-wrap">
+                      {isKing(b) && <i className="bi bi-award-fill br-crown" aria-label="Buch des Jahres" />}
                       <Cover src={b.cover} title={b.title} />
                       <Again n={b.n} />
                     </span>
