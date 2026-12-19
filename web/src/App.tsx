@@ -3,13 +3,15 @@ import { useEffect, useState } from "react";
 import type { NookApi } from "./api";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
+import { Empfehlungen } from "./Empfehlungen";
 import { Freunde } from "./Freunde";
 import { POLL_MS } from "./poll";
 
-type Page = "buecher" | "freunde" | "einstellungen";
-const TITLES: Record<Page, string> = { buecher: "Bücher", freunde: "Freunde", einstellungen: "Einstellungen" };
+type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen";
+const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen" };
 
-export const pageOf = (hash: string): Page => (hash === "#freunde" ? "freunde" : hash === "#einstellungen" ? "einstellungen" : "buecher");
+const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen" };
+export const pageOf = (hash: string): Page => PAGES[hash] ?? "buecher";
 
 /** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
 export function App({ api }: { api: NookApi }) {
@@ -52,6 +54,10 @@ export function App({ api }: { api: NookApi }) {
                   <i className="bi bi-book" />
                   <span>Bücher</span>
                 </a>
+                <a className={`side-link${page === "empfehlungen" ? " active" : ""}`} href="#empfehlungen" onClick={() => setMenu(false)}>
+                  <i className="bi bi-stars" />
+                  <span>Empfehlungen</span>
+                </a>
                 <a className={`side-link${page === "freunde" ? " active" : ""}`} href="#freunde" onClick={() => setMenu(false)}>
                   <i className="bi bi-people-fill" />
                   <span>Freunde</span>
@@ -69,7 +75,7 @@ export function App({ api }: { api: NookApi }) {
               <h1>{TITLES[page]}</h1>
             </div>
           )}
-          {page === "buecher" ? <Buecher api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
+          {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
         </div>
       </main>
     </div>

@@ -6,6 +6,7 @@ import urllib.error
 from decimal import Decimal
 
 import buecher
+import empfehlungen
 import freunde
 import push
 import umzug
@@ -73,6 +74,22 @@ def books_update(me, p, q, body):
 def books_delete(me, p, q, body):
     table.delete_item(Key=buecher.key(me["sub"], p["id"]))
     return 204, None
+
+
+# ---------- Empfehlungen ----------
+
+
+def recs_list(me, p, q, body):
+    return 200, empfehlungen.recs(me["sub"])
+
+
+def rec_take(me, p, q, body):
+    book = empfehlungen.take(me["sub"], p["id"])
+    return (200, book) if book else (404, {"message": "Nicht gefunden"})
+
+
+def rec_reject(me, p, q, body):
+    return (204, None) if empfehlungen.reject(me["sub"], p["id"]) else (404, {"message": "Nicht gefunden"})
 
 
 # ---------- Ich, Freunde, Teilen ----------
@@ -204,6 +221,9 @@ ROUTES = [
     ("GET", r"/api/books/together", books_together),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
+    ("GET", r"/api/recs", recs_list),
+    ("POST", rf"/api/recs/{ID}/merk", rec_take),
+    ("POST", rf"/api/recs/{ID}/nein", rec_reject),
     ("GET", r"/api/me", me_get),
     ("PUT", r"/api/me", me_put),
     ("POST", r"/api/invite", invite_new),
