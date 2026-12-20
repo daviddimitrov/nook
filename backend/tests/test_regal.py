@@ -8,18 +8,21 @@ from conftest import USER, call
 
 FOTO = base64.b64encode(b"jpeg").decode()
 HIT = {"googleId": "g1", "title": "Dark Matter", "author": "Blake Crouch"}
-CROP = "data:image/jpeg;base64,AAAA"
 
 
 def test_foto_liest_ruecken_und_schlaegt_nach(monkeypatch):
     answer = (
-        '[{"title": "Dark Matter", "author": "Crouch", "x0": 0, "x1": 8}, '
-        '{"title": "", "x0": 8, "x1": 9}, {"title": "X", "x0": 9, "x1": 3}]'
+        '[{"title": "Dark Matter", "author": "Crouch"}, {"title": ""}, '
+        '{"title": "Das Buch, von dem du dir wünschest", "author": null}]'
     )
     monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: answer)
-    monkeypatch.setattr(buecher, "search", lambda q, *a: [HIT])
+    monkeypatch.setattr(
+        buecher,
+        "search",
+        lambda q, *a: [{**HIT, "title": "Ganz anderes Buch"}, HIT] if "Dark" in q else [{**HIT, "title": "Alphabet"}],
+    )
     status, out = api.regal_foto({}, {}, {}, {"image": FOTO})
-    assert status == 200 and [s["title"] for s in out] == ["Dark Matter"] and out[0]["hit"] == HIT
+    assert status == 200 and out[0]["hit"] == HIT and out[1]["hit"] is None and len(out) == 2
 
 
 def test_foto_deckel_und_ohne_bild(monkeypatch):
@@ -34,8 +37,8 @@ def test_stapel_bis_fertig(profile, monkeypatch):
         "/api/regal",
         {
             "items": [
-                {"title": "Dark Matter", "author": "Blake Crouch", "hit": HIT, "crop": CROP},
-                {"title": "Eva", "author": "", "crop": CROP},
+                {"title": "Dark Matter", "author": "Blake Crouch", "hit": HIT},
+                {"title": "Eva", "author": ""},
                 {"title": "Neu", "author": "A B", "hit": {**HIT, "googleId": "g3", "title": "Neu", "author": "A B"}},
                 {"title": ""},
             ]

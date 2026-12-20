@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText, type NookApi } from "./api";
 import { fire, REGAL_CHANGED, REGAL_OPEN } from "./poll";
-import { cropBox } from "./regal";
 import type { BookHit } from "./types";
 
 type Mode = "barcode" | "cover" | "regal";
@@ -83,14 +82,7 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
         .regalFoto(image)
         .then((spines) => {
           if (!spines.length) return setMsg("Keine Rücken erkannt. Näher ran oder mehr Licht.");
-          const items = spines.map((sp) => {
-            const box = cropBox(sp.x0, sp.x1, c.width);
-            const out = document.createElement("canvas");
-            out.height = Math.min(c.height, 240);
-            out.width = Math.max(1, Math.round((box.width * out.height) / c.height));
-            out.getContext("2d")?.drawImage(c, box.left, 0, box.width, c.height, 0, 0, out.width, out.height);
-            return { title: sp.title, author: sp.author, hit: sp.hit, crop: out.toDataURL("image/jpeg", 0.7) };
-          });
+          const items = spines.map(({ title, author, hit }) => ({ title, author, hit }));
           return api.regalAdd(items).then((added) => {
             setMsg("");
             setShots((n) => ({ photos: n.photos + 1, books: n.books + added.length }));
