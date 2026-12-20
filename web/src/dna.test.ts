@@ -37,4 +37,9 @@ describe("neuesterTyp", () => {
     const books = alsBuecher(Array.from({ length: 5 }, () => buch({ year: 2024 })));
     expect(neuesterTyp(books)?.year).toBe(2024);
   });
+  it("laufendes Jahr bleibt geheim, bis Januar", () => {
+    const books = alsBuecher([...Array.from({ length: 5 }, () => buch({ year: 2026 })), ...Array.from({ length: 5 }, () => buch({ year: 2025 }))]);
+    expect(neuesterTyp(books, Date.parse("2026-12-21"))?.year).toBe(2025);
+    expect(neuesterTyp(books, Date.parse("2027-01-01"))?.year).toBe(2026);
+  });
 });

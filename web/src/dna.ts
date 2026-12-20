@@ -58,9 +58,10 @@ export function paare(mine: Spectrum[], theirs: Spectrum[]): { left: string; rig
   return mine.flatMap((m, i) => (m.value !== null && theirs[i].value !== null ? [{ left: m.left, right: m.right, a: m.value, b: theirs[i].value as number }] : []));
 }
 
-/** Lesetyp des jüngsten Jahres, für das einer feststeht, sonst null. */
-export function neuesterTyp(all: Book[]): { year: number; typ: Lesetyp } | null {
+/** Lesetyp des jüngsten abgeschlossenen Jahres, für das einer feststeht, sonst null. Das laufende Jahr bleibt geheim bis Januar. */
+export function neuesterTyp(all: Book[], now: number = Date.now()): { year: number; typ: Lesetyp } | null {
   for (const y of yearReview(readings(all))) {
+    if (y.year >= new Date(now).getFullYear()) continue;
     const typ = lesetyp(y.books);
     if (typ) return { year: y.year, typ };
   }
