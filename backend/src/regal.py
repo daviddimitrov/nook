@@ -30,7 +30,8 @@ READ = (
     "Jedes der {n} Bilder zeigt den Rücken eines Buchs, schon gedreht. Lies Titel und Autor. "
     "Antworte nur mit einem JSON-Array mit genau {n} Einträgen in der Reihenfolge der Bilder: "
     '[{{"title": "...", "author": "...", "upright": true}}]. '
-    "title ist der Buchtitel, auch wenn er ein langer Satz ist, ohne Verlag und Reihe. title null, wenn nicht sicher lesbar. "
+    "title ist der Buchtitel, auch wenn er ein langer Satz ist, ohne Verlag und Reihe. "
+    "title null, wenn nicht sicher lesbar. "
     "author null, wenn nicht lesbar. "
     "upright false, wenn die Schrift auf dem Kopf steht."
 )
