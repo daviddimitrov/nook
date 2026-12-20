@@ -306,3 +306,22 @@
 .welcome-mini button.done { opacity: .8; }
 .welcome-mini button.here { opacity: 1; outline: 2px solid #EC4FA8; }
 .welcome-mini-cover { width: 34px; height: 51px; object-fit: cover; border-radius: 5px; display: block; }
+
+/* Freundesprofil: Lese-DNA */
+.dna { padding: 4px 2px 10px; text-align: left; }
+.dna-types { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 6px 0 10px; }
+.dna-type { padding: 10px; border-radius: 18px; text-align: center; background: #1B0B30; border: 1.5px solid var(--c); box-shadow: 0 0 22px -8px var(--c); }
+.dna-type img { width: 100%; border-radius: 12px; display: block; }
+.dna-type b { display: block; font-size: 13px; margin-top: 6px; }
+.dna-type small { color: var(--muted); font-size: 10px; }
+.dna .me, .dna-type.me { --c: #6BF5E0; }
+.dna .fr, .dna-type.fr { --c: #EC4FA8; }
+.dna-sp { margin: 0 0 14px; }
+.dna-lab { display: flex; justify-content: space-between; font-size: 11px; color: var(--muted); margin-bottom: 6px; }
+.dna-line { position: relative; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .11); }
+.dna-dot { position: absolute; top: 50%; width: 16px; height: 16px; border-radius: 50%; background: var(--c); transform: translate(-50%, -50%); box-shadow: 0 0 12px var(--c); }
+.dna-dot { z-index: 1; }
+.friend-page .btn.share { width: 100%; margin: 8px 0 16px; }
+.dna-bridge { position: absolute; top: 0; bottom: 0; border-radius: 3px; box-shadow: 0 0 10px rgba(123, 108, 246, .55); }
+.dna-bridge.ab { background: linear-gradient(90deg, #6BF5E0, #EC4FA8); }
+.dna-bridge.ba { background: linear-gradient(90deg, #EC4FA8, #6BF5E0); }

@@ -102,6 +102,8 @@ export class NookApi {
   findUser = (name: string) => this.request<Person & { state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
   friends = () => this.request<Friends>("GET", "/friends");
   common = (friend: string) => this.request<CommonBook[]>("GET", `/friends/${id(friend)}/common`);
+  /** Bücher des Freunds ohne Titel und Cover, nur für die Lese-DNA */
+  friendDna = (friend: string) => this.request<Partial<Book>[]>("GET", `/friends/${id(friend)}/dna`);
   removeFriend = (friend: string) => this.request<null>("DELETE", `/friends/${id(friend)}`);
   sendRequest = (to: string) => this.request<{ state: "out" | "friend" }>("POST", "/requests", { id: to });
   acceptRequest = (from: string) => this.request<null>("POST", `/requests/${id(from)}/accept`);

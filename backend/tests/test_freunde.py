@@ -256,3 +256,14 @@ def test_konto_loeschen_braucht_passwort_und_raeumt_alles_auf(people, monkeypatc
     assert lena("GET", "/api/friends")[1]["incoming"] == []
     assert freunde.invite_owner(code) is None
     assert judith("GET", "/api/users", query={"name": "david"})[0] == 404
+
+
+def test_dna_nur_zahlen_ohne_titel_und_nur_fuer_freunde(people):
+    david, judith, lena = people
+    befreunden(david, judith, "u2", "u1")
+    gelesen("u2", "y", "Geheim", 1, pages=100)
+    status, body = david("GET", "/api/friends/u2/dna")
+    assert status == 200 and len(body) == 1
+    assert body[0]["pages"] == 100 and body[0]["rating"] == 1
+    assert "title" not in body[0] and "author" not in body[0] and "cover" not in body[0]
+    assert david("GET", "/api/friends/u3/dna")[0] == 404
