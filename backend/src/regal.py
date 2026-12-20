@@ -1,6 +1,6 @@
 """Regal-Import: ein Foto je Regalbrett, Haiku liest die Rücken, der Stapel liegt im Konto bis Fertig oder Verwerfen.
 
-Datenmodell (PK USER#<sub>): REGAL#<id> mit crop (kleines JPEG als data-URL), title, author, hit (BookHit oder fehlt),
+Datenmodell (PK USER#<sub>): REGAL#<id> mit title, author, hit (BookHit oder fehlt),
 have (steht schon in der Liste), status (gelesen|lese|merk|nein, fehlt = noch offen), rating, year (0 = unbekannt).
 """
 
@@ -13,13 +13,12 @@ from db import query_all, table
 
 MAX_SPINES = 25
 MAX_NEW = 30  # je Aufruf, ein Foto hat höchstens so viele Rücken
-CROP_MAX = 30_000  # Zeichen der data-URL, damit der Eintrag klein bleibt
 STATUS = ("gelesen", "lese", "merk", "nein")
 PROMPT = (
     "Das Foto zeigt ein Regalbrett mit Buchrücken. Lies jeden Rücken von links nach rechts. "
-    'Antworte nur mit einem JSON-Array: [{"title": "...", "author": "...", "x0": 0, "x1": 8}]. '
-    "x0 und x1 sind linker und rechter Rand des Rückens in Prozent der Bildbreite (0 bis 100). "
-    "author null, wenn nicht lesbar. Rücken ohne lesbaren Titel weglassen."
+    'Antworte nur mit einem JSON-Array: [{"title": "...", "author": "..."}]. '
+    "title ist nur der Buchtitel, wie er auf dem Rücken steht, keine Werbesprüche oder Untertitel-Texte. "
+    "author null, wenn nicht lesbar. Rücken ohne sicher lesbaren Titel weglassen."
 )
 
 
@@ -28,8 +27,9 @@ def key(user_id, item_id):
 
 
 def first_hit(entry):
+    """Erster Treffer, dessen Titel zum gelesenen passt. Sonst None: lieber „nicht erkannt“ als ein falsches Buch."""
     hits = buecher.search(f"{entry['title']} {entry.get('author') or ''}".strip())
-    return hits[0] if hits else None
+    return next((h for h in hits if buecher.matches(h, entry["title"], entry.get("author"))), None)
 
 
 def read_photo(image):
@@ -40,9 +40,8 @@ def read_photo(image):
     spines = []
     for d in empfehlungen.json_part(text, dict)[:MAX_SPINES]:
         title = str(d.get("title") or "").strip()
-        x0, x1 = d.get("x0"), d.get("x1")
-        if title and all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in (x0, x1)) and x0 < x1:
-            spines.append({"title": title[:200], "author": str(d.get("author") or "")[:200], "x0": x0, "x1": x1})
+        if title:
+            spines.append({"title": title[:200], "author": str(d.get("author") or "")[:200]})
     looked = buecher.look(spines, lambda t, a: first_hit({"title": t, "author": a}), "Regal")
     found = {id(e): h for e, h in looked}
     return [{**s, "hit": found.get(id(s))} for s in spines]
@@ -65,15 +64,12 @@ def add(user_id, items):
         if not isinstance(raw, dict) or not str(raw.get("title") or "").strip():
             continue
         hit = raw.get("hit") if isinstance(raw.get("hit"), dict) and raw["hit"].get("googleId") else None
-        crop = raw.get("crop")
         item = {
             **key(user_id, f"{stamp:013d}-{n:03d}"),
             "title": str(raw["title"])[:200],
             "author": str(raw.get("author") or "")[:200],
             "have": bool(hit) and has(own, hit),
         }
-        if isinstance(crop, str) and crop.startswith("data:image/") and len(crop) <= CROP_MAX:
-            item["crop"] = crop
         if hit:
             item["hit"] = hit_of(hit)
         table.put_item(Item=item)

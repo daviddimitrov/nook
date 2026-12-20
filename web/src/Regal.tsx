@@ -96,12 +96,12 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
       ) : (
         <>
           <div className="regal-card">
-            {item.crop && <img className="regal-crop" src={item.crop} alt="Rückenausschnitt" />}
             {item.hit?.cover ? <img className="regal-cover" src={item.hit.cover} alt="" /> : <div className="regal-cover none">?</div>}
           </div>
           <div className="regal-title">
             <b>{item.hit?.title ?? item.title}</b>
             <small>{item.hit ? item.hit.author : "Nicht erkannt"}</small>
+            <small className="regal-read">Vom Rücken gelesen: „{item.title}“{item.author ? `, ${item.author}` : ""}</small>
             {item.have && <span className="regal-have">Schon in deiner Liste</span>}
           </div>
 
@@ -145,7 +145,7 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
           )}
           {!find && !pick && (
             <div className="regal-foot">
-              <button type="button" className="link-muted" onClick={() => search(item.title)}>{item.hit ? "Falsch erkannt? Per Titel suchen" : "Per Titel suchen"}</button>
+              <button type="button" className="link-muted" onClick={() => setFind({ q: "", hits: [] })}>{item.hit ? "Falsch erkannt? Per Titel suchen" : "Per Titel suchen"}</button>
               {at > 0 && <button type="button" className="link-muted" onClick={() => setAt(at - 1)}>Zurück</button>}
             </div>
           )}

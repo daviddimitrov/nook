@@ -15,7 +15,6 @@ export interface RegalItem {
   id: string;
   title: string;
   author: string;
-  crop?: string;
   hit?: BookHit;
   have: boolean;
   status?: "gelesen" | "lese" | "merk" | "nein";
@@ -24,12 +23,10 @@ export interface RegalItem {
   year?: number;
 }
 
-/** Von der Foto-Erkennung: Rücken mit Rand in Prozent der Bildbreite */
+/** Von der Foto-Erkennung: gelesener Rücken und gefundenes Buch */
 export interface Spine {
   title: string;
   author: string;
-  x0: number;
-  x1: number;
   hit: BookHit | null;
 }
 

@@ -326,12 +326,12 @@
 .regal-bar { height: 6px; border-radius: 3px; background: #2d1450; }
 .regal-bar i { display: block; height: 100%; border-radius: 3px; background: linear-gradient(90deg, #7B6CF6, #EC4FA8, #FFA84D); transition: width .3s; }
 .regal-card { display: flex; gap: 12px; justify-content: center; align-items: center; min-height: 210px; border-radius: 14px; background: #1B0B30; border: 1px solid #4a2a7a; padding: 10px; }
-.regal-crop { max-height: 190px; max-width: 70px; border-radius: 3px; object-fit: contain; }
 .regal-cover { height: 180px; aspect-ratio: 2 / 3; border-radius: 6px; object-fit: cover; }
 .regal-cover.none { display: grid; place-items: center; background: #2d1450; font-size: 40px; color: var(--muted); }
 .regal-title { text-align: center; display: flex; flex-direction: column; gap: 2px; }
 .regal-title b { font-size: 18px; }
 .regal-title small { color: var(--muted); }
+.regal-read { margin-top: 4px; font-size: 12px; opacity: .8; }
 .regal-have { margin-top: 6px; color: #FFD36B; font-size: 13px; }
 .regal-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .regal-btns button { padding: 14px; border-radius: 14px; border: 0; background: #2d1450; color: var(--text); font: inherit; font-weight: 700; }
