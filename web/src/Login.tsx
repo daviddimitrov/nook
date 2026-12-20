@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { NookApi } from "./api";
 import { AvatarPicker } from "./Avatar";
+import { openWelcome } from "./willkommen";
 import { forgotPassword, login, register, resetPassword, type AppConfig } from "./auth";
 
 type Mode = "login" | "register" | "forgot" | "reset";
@@ -83,6 +84,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
             // Schritt 1 (E-Mail, Name, Passwort) nur prüfen lassen, angelegt wird erst nach der Bildwahl
             if (!step2) return setStep2(true);
             await register(config, invite ?? "", name, email, password);
+            openWelcome();
             if (avatar) await new NookApi().setAvatar(avatar).catch(() => undefined);
             window.history.replaceState(null, "", "/");
             onDone();
