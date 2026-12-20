@@ -42,11 +42,6 @@ function fixViewportAfterKeyboard() {
   window.addEventListener("pageshow", later);
   document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && later());
   later();
-  window.visualViewport?.addEventListener("resize", later);
-  // Bleibt die Ansicht verschoben (offsetTop > 0) obwohl keine Tastatur offen ist, springt die feste Tab-Leiste mit.
-  window.visualViewport?.addEventListener("scroll", () => {
-    if (!typing() && (window.visualViewport?.offsetTop ?? 0) > 0 && window.scrollY === 0) later();
-  });
 }
 
 async function start() {
