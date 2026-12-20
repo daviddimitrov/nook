@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from "react";
 
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
+import { Avatar } from "./Avatar";
 import { Blasen } from "./Blasen";
 import { BOOKS_CHANGED } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Scanner } from "./Scan";
 import { ShareSheet } from "./Teilen";
-import type { Book, BookHit } from "./types";
+import type { Book, BookHit, FriendRating } from "./types";
 
 /** Pille unten auf dem Cover: noch mal gelesen, ab der 3. Lesung mit Anzahl. */
 function Again({ n }: { n?: number }) {
@@ -28,6 +29,31 @@ const SEEN_KEY = "nook.rueckblick-gesehen";
 const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
 
 /** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
+/** Wie die Freunde das Buch fanden; nichts, solange kein Freund bewertet hat. Lädt neu, wenn sich meine Bewertung ändert. */
+function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; rating: number | null | undefined }) {
+  const [list, setList] = useState<FriendRating[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.bookFriends(bookId).then((l) => live && setList(l)).catch(() => live && setList([]));
+    return () => {
+      live = false;
+    };
+  }, [api, bookId, rating]);
+  if (!list.length) return null;
+  return (
+    <div className="friend-ratings" aria-label="So fanden es deine Freunde">
+      <div className="their-label">So fanden es deine Freunde</div>
+      {list.map((f) => (
+        <div key={f.id} className="friend-rating">
+          <Avatar id={f.avatar} size="xs" />
+          <span>{f.name}</span>
+          {f.rating ? <Hearts rating={f.rating} /> : <span className="muted">abgebrochen</span>}
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function Hearts({ rating, big = false }: { rating: number; big?: boolean }) {
   if (rating === 0)
     return (
@@ -743,6 +769,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 <span>{RATING_NAMES[rate.rating ?? 0]}</span>
               </button>
             )}
+            {rate.status === "gelesen" && <FriendRatings api={api} bookId={rate.id} rating={rate.rating} />}
             {edit === "rate" && rate.status !== "gelesen" && rate.rating != null ? (
               <div className="small muted">
                 Bisher <Hearts rating={rate.rating} />. Stimmt das noch?

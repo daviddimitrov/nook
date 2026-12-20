@@ -213,6 +213,20 @@ def common_books(sub, other):
     return out
 
 
+def friends_rating(sub, book_id):
+    """Wie meine Freunde dieses Buch bewertet haben (nur wer es gelesen und bewertet hat; 0 = abgebrochen)."""
+    mine = get(buecher.key(sub, book_id))
+    if not mine:
+        return None
+    out = []
+    for other, name in friend_ids(sub):
+        for t in read(buecher.books_of(other)):
+            if same_book(mine, t):
+                out.append({"id": other, "name": name, "avatar": avatar_of(other), "rating": int(t["rating"])})
+                break
+    return sorted(out, key=lambda f: (-f["rating"], f["name"]))
+
+
 DNA_FIELDS = (
     "status",
     "rating",

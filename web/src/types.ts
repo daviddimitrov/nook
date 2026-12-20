@@ -91,6 +91,14 @@ export interface Friends {
   outgoing: Person[];
 }
 
+/** Wie ein Freund ein Buch bewertet hat (0 = abgebrochen) */
+export interface FriendRating {
+  id: string;
+  name: string;
+  avatar: string;
+  rating: number;
+}
+
 /** Gemeinsam gelesenes Buch mit meiner und seiner Bewertung */
 export interface CommonBook {
   id: string;

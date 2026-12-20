@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { Book, BookHit, CommonBook, Friends, LovedBook, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
+import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -102,6 +102,7 @@ export class NookApi {
   findUser = (name: string) => this.request<Person & { state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
   friends = () => this.request<Friends>("GET", "/friends");
   common = (friend: string) => this.request<CommonBook[]>("GET", `/friends/${id(friend)}/common`);
+  bookFriends = (bookId: string) => this.request<FriendRating[]>("GET", `/books/${id(bookId)}/friends`);
   /** Bücher des Freunds ohne Titel und Cover, nur für die Lese-DNA */
   friendDna = (friend: string) => this.request<Partial<Book>[]>("GET", `/friends/${id(friend)}/dna`);
 

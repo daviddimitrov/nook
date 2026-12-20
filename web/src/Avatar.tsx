@@ -10,7 +10,7 @@ const NAMES = [
 export const AVATARS = NAMES.map((name, i) => ({ id: String(i + 1).padStart(2, "0"), name }));
 
 /** Bild einer Person; ohne gültige Id ein Standardbild. */
-export function Avatar({ id, size = "m", selected = false }: { id?: string | null; size?: "s" | "m" | "l"; selected?: boolean }) {
+export function Avatar({ id, size = "m", selected = false }: { id?: string | null; size?: "xs" | "s" | "m" | "l"; selected?: boolean }) {
   const a = AVATARS.find((x) => x.id === id) ?? AVATARS[0];
   return <img className={`avatar ${size}${selected ? " sel" : ""}`} src={`/avatare/${a.id}.webp`} alt={a.name} draggable={false} />;
 }
