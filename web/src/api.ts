@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { Book, BookHit, CommonBook, Friends, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
+import type { Book, BookHit, CommonBook, Friends, LovedBook, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -102,6 +102,7 @@ export class NookApi {
   findUser = (name: string) => this.request<Person & { state: "none" | "friend" | "out" | "in" }>("GET", `/users?name=${id(name)}`);
   friends = () => this.request<Friends>("GET", "/friends");
   common = (friend: string) => this.request<CommonBook[]>("GET", `/friends/${id(friend)}/common`);
+  loved = (friend: string) => this.request<LovedBook[]>("GET", `/friends/${id(friend)}/loved`);
   removeFriend = (friend: string) => this.request<null>("DELETE", `/friends/${id(friend)}`);
   sendRequest = (to: string) => this.request<{ state: "out" | "friend" }>("POST", "/requests", { id: to });
   acceptRequest = (from: string) => this.request<null>("POST", `/requests/${id(from)}/accept`);

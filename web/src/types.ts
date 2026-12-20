@@ -101,6 +101,17 @@ export interface CommonBook {
   theirs: number;
 }
 
+/** Vom Freund mit 3 Herzen bewertet, bei mir unbekannt */
+export interface LovedBook {
+  id: string;
+  title: string;
+  author: string;
+  cover?: string | null;
+  published?: string | null;
+  genre?: string | null;
+  pages?: number | null;
+}
+
 export type ShareKind = "lese" | "bewertet" | "merk" | "herz";
 
 /** Geteiltes Buch an mich: schwebt als pinke Blase auf der Startseite */
