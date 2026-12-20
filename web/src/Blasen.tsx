@@ -5,8 +5,10 @@ import type { NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import { FRIENDS_CHANGED, friendsChanged, POLL_MS } from "./poll";
-import type { BookHit, Person, Share } from "./types";
+import { FRIENDS_CHANGED, friendsChanged, POLL_MS, REGAL_CHANGED, REGAL_OPEN } from "./poll";
+import { Regal } from "./Regal";
+import { decided } from "./regal";
+import type { BookHit, Person, RegalItem, Share } from "./types";
 
 const MAX = 3;
 const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerkt", herz: "mag, dass du es geteilt hast" } as const;
@@ -19,19 +21,27 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
   const [requests, setRequests] = useState<Request[]>([]);
   const [open, setOpen] = useState<Share | Request | null>(null);
   const [all, setAll] = useState(false);
+  const [regal, setRegal] = useState<RegalItem[]>([]);
+  const [wizard, setWizard] = useState(false);
   // Neue Blasen sofort: alle 15 s, beim Zurückkehren in die App und wenn eine Mitteilung ankommt (sw.js meldet sie)
   useEffect(() => {
     const load = () => {
       if (document.visibilityState !== "visible") return;
       api.shares().then(setShares, () => undefined);
       api.friends().then((f) => setRequests(f.incoming), () => undefined);
+      api.regal().then(setRegal, () => undefined);
     };
     load();
     const timer = window.setInterval(load, POLL_MS);
     document.addEventListener("visibilitychange", load);
     navigator.serviceWorker?.addEventListener("message", load);
     window.addEventListener(FRIENDS_CHANGED, load);
+    window.addEventListener(REGAL_CHANGED, load);
+    const open = () => setWizard(true);
+    window.addEventListener(REGAL_OPEN, open);
     return () => {
+      window.removeEventListener(REGAL_CHANGED, load);
+      window.removeEventListener(REGAL_OPEN, open);
       window.removeEventListener(FRIENDS_CHANGED, load);
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", load);
@@ -51,8 +61,18 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
 
   return (
     <>
-      {items.length > 0 && (
+      {wizard && <Regal api={api} onClose={() => setWizard(false)} />}
+      {(items.length > 0 || (regal.length > 0 && !wizard)) && (
         <div className="bubbles">
+          {regal.length > 0 && !wizard && (
+            <button type="button" className="bubble" onClick={() => setWizard(true)}>
+              <span className="bubble-icon"><i className="bi bi-collection" /></span>
+              <span>
+                <b>Regal-Import läuft</b>
+                <small>{decided(regal)} von {regal.length} geprüft · Weitermachen</small>
+              </span>
+            </button>
+          )}
           {shown.map((x) =>
             "kind" in x ? (
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>

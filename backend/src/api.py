@@ -10,6 +10,7 @@ import buecher
 import empfehlungen
 import freunde
 import push
+import regal
 import session
 import umzug
 from db import table
@@ -87,6 +88,41 @@ def books_scan(me, p, q, body):
     except (urllib.error.URLError, TimeoutError) as e:
         print(f"Google Books: {e}")
         return 502, {"message": "Google Books antwortet nicht"}
+
+
+def regal_foto(me, p, q, body):
+    try:
+        image = base64.b64decode(str(body.get("image") or ""), validate=True)
+    except ValueError:
+        return 400, {"message": "Bild fehlt"}
+    if not image or len(image) > 4_000_000:
+        return 400, {"message": "Bild fehlt oder zu groß"}
+    spines = regal.read_photo(image)
+    if spines is None:
+        return 429, {"message": "Regal-Erkennung gerade nicht verfügbar. Bitte später oder per Titel suchen."}
+    return 200, spines
+
+
+def regal_list(me, p, q, body):
+    return 200, regal.list_items(me["sub"])
+
+
+def regal_add(me, p, q, body):
+    return 201, regal.add(me["sub"], body.get("items"))
+
+
+def regal_update(me, p, q, body):
+    item = regal.update(me["sub"], p["id"], body)
+    return (200, item) if item else (404, {"message": "Nicht gefunden"})
+
+
+def regal_drop(me, p, q, body):
+    regal.drop(me["sub"])
+    return 204, None
+
+
+def regal_finish(me, p, q, body):
+    return 200, {"imported": regal.finish(me["sub"])}
 
 
 def books_cover(me, p, q, body):
@@ -284,6 +320,12 @@ ROUTES = [
     ("GET", r"/api/books/isbn", books_isbn),
     ("POST", r"/api/books/scan", books_scan),
     ("GET", r"/api/books/cover", books_cover),
+    ("POST", r"/api/regal/foto", regal_foto),
+    ("POST", r"/api/regal/fertig", regal_finish),
+    ("GET", r"/api/regal", regal_list),
+    ("POST", r"/api/regal", regal_add),
+    ("PUT", rf"/api/regal/{ID}", regal_update),
+    ("DELETE", r"/api/regal", regal_drop),
     ("GET", r"/api/books/together", books_together),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),

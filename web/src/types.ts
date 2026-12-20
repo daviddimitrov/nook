@@ -10,6 +10,29 @@ export interface BookHit {
   blurb?: string | null;
 }
 
+/** Ein Rücken im Regal-Stapel (`regal.py`); hit fehlt, wenn nichts gefunden wurde, have = steht schon in der Liste */
+export interface RegalItem {
+  id: string;
+  title: string;
+  author: string;
+  crop?: string;
+  hit?: BookHit;
+  have: boolean;
+  status?: "gelesen" | "lese" | "merk" | "nein";
+  rating?: number;
+  /** 0 = Lesejahr unbekannt */
+  year?: number;
+}
+
+/** Von der Foto-Erkennung: Rücken mit Rand in Prozent der Bildbreite */
+export interface Spine {
+  title: string;
+  author: string;
+  x0: number;
+  x1: number;
+  hit: BookHit | null;
+}
+
 export interface Book {
   id: string;
   /** Erste Autor:in: w/m und Land (ISO), Buchreihe; für die Lesetypen */

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
+import { BOOKS_CHANGED } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Scanner } from "./Scan";
@@ -207,6 +208,8 @@ export function Buecher({ api }: { api: NookApi }) {
 
   useEffect(() => {
     load();
+    window.addEventListener(BOOKS_CHANGED, load);
+    return () => window.removeEventListener(BOOKS_CHANGED, load);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
@@ -414,7 +417,7 @@ export function Buecher({ api }: { api: NookApi }) {
           onChange={(e) => setQuery(e.target.value)}
         />
         <button type="button" className="info-btn scan-btn" aria-label="Buch scannen" onClick={() => setScan(true)}>
-          <i className="bi bi-upc-scan" />
+          <i className="bi bi-camera" />
         </button>
         {/* Leeres Feld schließt auch die Vorschläge */}
         {query && (
