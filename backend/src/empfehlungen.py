@@ -163,7 +163,7 @@ def spent(month):
     return float((table.get_item(Key={"PK": "COST", "SK": month}).get("Item") or {}).get("usd", 0))
 
 
-def claude(prompt, month, image=None):
+def claude(prompt, month, image=None, max_tokens=150):
     """Haiku über Bedrock, Kosten mitzählen. None, wenn der Monatsdeckel erreicht ist oder alles scheitert."""
     if spent(month) >= MAX_USD:
         return None
@@ -178,7 +178,7 @@ def claude(prompt, month, image=None):
                         + [{"text": prompt}],
                     }
                 ],
-                inferenceConfig={"maxTokens": 3000 if not image else 150},
+                inferenceConfig={"maxTokens": max_tokens if image else 3000},
             )
         except Exception as e:
             print(f"Bedrock {model}: {e}")

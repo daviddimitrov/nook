@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText, type NookApi } from "./api";
+import { fire, REGAL_CHANGED, REGAL_OPEN } from "./poll";
+import { cropBox } from "./regal";
 import type { BookHit } from "./types";
 
-type Mode = "barcode" | "cover";
+type Mode = "barcode" | "cover" | "regal";
 
 /** Vollbild-Kamera: Strichcode (ISBN) oder Cover-Foto. Treffer gehen an onHit, die Kamera bleibt offen (mehrere Bücher hintereinander). */
 export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi; paused: boolean; onHit: (h: BookHit) => void; onClose: () => void; onTitle: () => void }) {
   const [mode, setMode] = useState<Mode>("barcode");
   const [msg, setMsg] = useState("");
   const [busy, setBusy] = useState(false);
+  const [shots, setShots] = useState({ photos: 0, books: 0 });
   const video = useRef<HTMLVideoElement>(null);
   const last = useRef({ code: "", at: 0 });
   const live = useRef({ paused, onHit });
@@ -31,7 +34,7 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
     let stop = () => {};
     let gone = false;
     navigator.mediaDevices
-      ?.getUserMedia({ video: { facingMode: "environment" }, audio: false })
+      ?.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1920 } }, audio: false })
       .then(async (s) => {
         if (gone) return s.getTracks().forEach((t) => t.stop());
         stream = s;
@@ -63,18 +66,43 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
-  // Foto auf 1024 px verkleinern (Kosten, Upload), dann liest Haiku Titel und Autor
+  // Cover: auf 1024 px verkleinern (Kosten, Upload). Regal: 2000 px, sonst sind die Rücken nicht lesbar.
   const shoot = () => {
     const v = video.current;
     if (!v || !v.videoWidth || busy) return;
-    const k = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+    const regal = mode === "regal";
+    const k = Math.min(1, (regal ? 2000 : 1024) / Math.max(v.videoWidth, v.videoHeight));
     const c = document.createElement("canvas");
     c.width = Math.round(v.videoWidth * k);
     c.height = Math.round(v.videoHeight * k);
     c.getContext("2d")?.drawImage(v, 0, 0, c.width, c.height);
+    const image = c.toDataURL("image/jpeg", 0.85).split(",")[1];
     setBusy(true);
+    if (regal) {
+      api
+        .regalFoto(image)
+        .then((spines) => {
+          if (!spines.length) return setMsg("Keine Rücken erkannt. Näher ran oder mehr Licht.");
+          const items = spines.map((sp) => {
+            const box = cropBox(sp.x0, sp.x1, c.width);
+            const out = document.createElement("canvas");
+            out.height = Math.min(c.height, 240);
+            out.width = Math.max(1, Math.round((box.width * out.height) / c.height));
+            out.getContext("2d")?.drawImage(c, box.left, 0, box.width, c.height, 0, 0, out.width, out.height);
+            return { title: sp.title, author: sp.author, hit: sp.hit, crop: out.toDataURL("image/jpeg", 0.7) };
+          });
+          return api.regalAdd(items).then((added) => {
+            setMsg("");
+            setShots((n) => ({ photos: n.photos + 1, books: n.books + added.length }));
+            fire(REGAL_CHANGED);
+          });
+        })
+        .catch((e: unknown) => setMsg(errorText(e, "Erkennung nicht erreichbar")))
+        .finally(() => setBusy(false));
+      return;
+    }
     api
-      .scanCover(c.toDataURL("image/jpeg", 0.8).split(",")[1])
+      .scanCover(image)
       .then((r) => (r[0] ? (setMsg(""), onHit(r[0])) : setMsg("Nicht gefunden")))
       .catch((e: unknown) => setMsg(errorText(e, "Erkennung nicht erreichbar")))
       .finally(() => setBusy(false));
@@ -87,19 +115,25 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
         <div className="scan-tabs">
           <button type="button" className={mode === "barcode" ? "on" : ""} onClick={() => { setMsg(""); setMode("barcode"); }}>Barcode</button>
           <button type="button" className={mode === "cover" ? "on" : ""} onClick={() => { setMsg(""); setMode("cover"); }}>Cover</button>
+          <button type="button" className={mode === "regal" ? "on" : ""} onClick={() => { setMsg(""); setMode("regal"); }}>Regal</button>
         </div>
         <button type="button" className="icon-btn" aria-label="Schließen" onClick={onClose}><i className="bi bi-x-lg" /></button>
       </div>
       {mode === "barcode" && <div className="scan-frame"><i /></div>}
       <div className="scan-bottom">
-        <div className="scan-hint">{busy ? "Suche läuft …" : mode === "barcode" ? "Halte den Strichcode in den Rahmen" : "Halte das Cover ins Bild"}</div>
+        <div className="scan-hint">{busy ? "Suche läuft …" : mode === "barcode" ? "Halte den Strichcode in den Rahmen" : mode === "cover" ? "Halte das Cover ins Bild" : "Ein Regalbrett pro Foto, 8 bis 15 Bücher. Rücken gerade und scharf."}</div>
         {msg && (
           <div className="scan-msg">
             {msg}
             {msg === "Nicht gefunden" && <button type="button" className="chip-btn" onClick={onTitle}>Per Titel suchen</button>}
           </div>
         )}
-        {mode === "cover" && <button type="button" className="scan-shutter" aria-label="Foto aufnehmen" disabled={busy} onClick={shoot} />}
+        {mode === "regal" && shots.photos > 0 && (
+          <button type="button" className="chip-btn big" onClick={() => { onClose(); fire(REGAL_OPEN); }}>
+            Fertig, {shots.books} Bücher prüfen
+          </button>
+        )}
+        {mode !== "barcode" && <button type="button" className="scan-shutter" aria-label="Foto aufnehmen" disabled={busy} onClick={shoot} />}
       </div>
     </div>
   );
