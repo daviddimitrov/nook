@@ -213,7 +213,22 @@ def common_books(sub, other):
     return out
 
 
-DNA_FIELDS = ("status", "rating", "year", "started", "finished", "days", "genre", "firstYear", "published", "pages", "authorGender", "authorCountry", "series", "reads")
+DNA_FIELDS = (
+    "status",
+    "rating",
+    "year",
+    "started",
+    "finished",
+    "days",
+    "genre",
+    "firstYear",
+    "published",
+    "pages",
+    "authorGender",
+    "authorCountry",
+    "series",
+    "reads",
+)
 
 
 def profile_books(sub, other):

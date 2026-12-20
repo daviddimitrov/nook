@@ -275,7 +275,7 @@ def test_geliebt_und_unbekannt(people, monkeypatch):
 
 
 def test_dna_nur_zahlen_ohne_titel_und_nur_fuer_freunde(people):
-    david, judith, lena = people
+    david, judith, _ = people
     befreunden(david, judith, "u2", "u1")
     gelesen("u2", "y", "Geheim", 1, pages=100)
     status, body = david("GET", "/api/friends/u2/dna")
