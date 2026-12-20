@@ -118,7 +118,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
           <div className="welcome-genres">
             {GENRES.map((g) => (
               <button key={g} type="button" className={`welcome-genre${genres.includes(g) ? " sel" : ""}`} aria-pressed={genres.includes(g)} onClick={() => pickGenre(g)}>
-                {genres.includes(g) && <i className="bi bi-check-lg" />} {g}
+                {g}
               </button>
             ))}
           </div>
