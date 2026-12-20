@@ -243,6 +243,11 @@ def friend_common(me, p, q, body):
     return (200, books) if books is not None else (404, {"message": "Kein Freund"})
 
 
+def book_friends(me, p, q, body):
+    out = freunde.friends_rating(me["sub"], p["id"])
+    return (200, out) if out is not None else (404, {"message": "Buch nicht gefunden"})
+
+
 def friend_remove(me, p, q, body):
     freunde.remove(me["sub"], p["id"])
     return 204, None
@@ -344,6 +349,7 @@ ROUTES = [
     ("DELETE", r"/api/regal", regal_drop),
     ("GET", r"/api/books/together", books_together),
     ("GET", r"/api/willkommen", welcome_books),
+    ("GET", rf"/api/books/{ID}/friends", book_friends),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/recs", recs_list),

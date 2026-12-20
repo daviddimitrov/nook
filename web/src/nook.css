@@ -69,6 +69,7 @@
 
 /* Profilbilder */
 .avatar { display: inline-block; flex: none; border-radius: 50%; object-fit: cover; }
+.avatar.xs { width: 22px; height: 22px; }
 .avatar.s { width: 34px; height: 34px; } .avatar.m { width: 42px; height: 42px; } .avatar.l { width: 64px; height: 64px; }
 .avatar.sel { box-shadow: 0 0 0 2px #fff, 0 0 18px #EC4FA8; }
 .avatar-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 8px 0 4px; }

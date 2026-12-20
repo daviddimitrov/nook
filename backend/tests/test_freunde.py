@@ -158,6 +158,10 @@ def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
     assert hidden == {"rating": 1, "pages": 100, "id": "", "title": "", "author": "", "cover": None}
     assert next(p for p in body if p["name"] == "lena")["books"] == []  # Freunde ohne Bücher bleiben drin
     assert david("GET", "/api/books/together", query={"year": "x"})[0] == 400
+    gelesen("u3", "a", "Eva", 0)  # abgebrochen zählt mit
+    ratings = david("GET", "/api/books/a/friends")[1]
+    assert [(f["name"], f["rating"]) for f in ratings] == [("judith", 3), ("lena", 0)]
+    assert david("GET", "/api/books/nix/friends")[0] == 404
     assert david("GET", "/api/books/together", query={"year": "alle"})[0] == 200
 
 
