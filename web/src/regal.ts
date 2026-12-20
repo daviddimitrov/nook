@@ -10,14 +10,14 @@ export const decided = (items: RegalItem[]) => items.filter((i) => i.status || i
 /** Zahl der Bücher, die beim Fertig neu in die Liste kommen. */
 export const toImport = (items: RegalItem[]) => items.filter((i) => i.hit && !i.have && i.status && i.status !== "nein").length;
 
-/** Pixelrechteck eines Rückens mit etwas Luft (8 % je Seite), begrenzt auf das Foto. */
-export function padRect(b: Box, width: number, height: number) {
+/** Pixelrechteck eines Rückens mit Luft (pad je Seite, Standard 8 %), begrenzt auf das Foto. */
+export function padRect(b: Box, width: number, height: number, pad = 0.08) {
   const w = ((b.x1 - b.x0) / 100) * width;
   const h = ((b.y1 - b.y0) / 100) * height;
-  const left = Math.max(0, (b.x0 / 100) * width - w * 0.08);
-  const top = Math.max(0, (b.y0 / 100) * height - h * 0.08);
-  const right = Math.min(width, (b.x1 / 100) * width + w * 0.08);
-  const bottom = Math.min(height, (b.y1 / 100) * height + h * 0.08);
+  const left = Math.max(0, (b.x0 / 100) * width - w * pad);
+  const top = Math.max(0, (b.y0 / 100) * height - h * pad);
+  const right = Math.min(width, (b.x1 / 100) * width + w * pad);
+  const bottom = Math.min(height, (b.y1 / 100) * height + h * pad);
   return { sx: left, sy: top, sw: right - left, sh: bottom - top };
 }
 

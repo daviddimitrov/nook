@@ -25,20 +25,21 @@ export interface RegalItem {
   year?: number;
 }
 
-/** Rechteck um einen Buchrücken in Prozent des Fotos; turn = Grad im Uhrzeigersinn, damit die Schrift aufrecht steht */
+/** Rechteck in Prozent des Fotos (bzw. des Ausschnitts) */
 export interface Box {
   x0: number;
   y0: number;
   x1: number;
   y1: number;
-  turn: 0 | 90 | 180 | 270;
 }
 
-/** Gelesener Ausschnitt: Titel, Autor, ob er aufrecht stand, gefundenes Buch */
+/** Gelesener Ausschnitt: ob ein Buch drauf ist, Titel, Autor, Drehung (Grad im Uhrzeigersinn, damit die Schrift aufrecht steht), enges Rechteck, gefundenes Buch */
 export interface Reading {
+  book: boolean;
   title: string;
   author: string;
-  upright: boolean;
+  turn: 0 | 90 | 180 | 270;
+  box: Box | null;
   hit: BookHit | null;
 }
 
