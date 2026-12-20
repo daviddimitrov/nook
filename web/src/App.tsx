@@ -7,6 +7,8 @@ import { Einstellungen } from "./Einstellungen";
 import { Empfehlungen } from "./Empfehlungen";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
+import { Willkommen } from "./Willkommen";
+import { welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
 import type { Book } from "./types";
 
@@ -21,6 +23,7 @@ export function App({ api }: { api: NookApi }) {
   const [page, setPage] = useState<Page>(() => pageOf(window.location.hash));
   const [menu, setMenu] = useState(false);
   const [requests, setRequests] = useState(0);
+  const [welcome, setWelcome] = useState(welcomeOpen);
   // Ab 900 px steht das Menü als Seitenleiste immer da (CSS blendet dann den Burger aus)
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   useEffect(() => {
@@ -47,6 +50,13 @@ export function App({ api }: { api: NookApi }) {
     };
   }, [api, page]);
 
+  if (welcome)
+    return (
+      <div className="shell nook">
+        <Willkommen api={api} onDone={() => setWelcome(false)} />
+        <Meldungen />
+      </div>
+    );
   return (
     <div className="shell nook">
       <main className="main">

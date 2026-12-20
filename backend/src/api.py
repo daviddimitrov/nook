@@ -13,6 +13,7 @@ import push
 import regal
 import session
 import umzug
+import willkommen
 from db import table
 
 
@@ -149,6 +150,11 @@ def books_together(me, p, q, body):
 def books_add(me, p, q, body):
     book = buecher.add(me["sub"], body)
     return (201, book) if book else (400, {"message": "googleId und status merk oder lese nötig"})
+
+
+def welcome_books(me, p, q, body):
+    genres = [g for g in str(q.get("genres") or "").split("|") if g in willkommen.BOOKS]
+    return (200, willkommen.books(genres)) if genres else (400, {"message": "genres nötig (mit | getrennt)"})
 
 
 def books_update(me, p, q, body):
@@ -332,6 +338,7 @@ ROUTES = [
     ("PUT", rf"/api/regal/{ID}", regal_update),
     ("DELETE", r"/api/regal", regal_drop),
     ("GET", r"/api/books/together", books_together),
+    ("GET", r"/api/willkommen", welcome_books),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/recs", recs_list),
