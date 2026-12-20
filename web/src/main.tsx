@@ -45,6 +45,7 @@ function fixViewportAfterKeyboard() {
 }
 
 async function start() {
+  document.documentElement.style.setProperty("--sh", `${Math.max(screen.height, window.innerHeight)}px`);
   fixViewportAfterKeyboard();
   if (import.meta.env.PROD && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js").catch(() => undefined);
   document.documentElement.dataset.area = "freizeit";
