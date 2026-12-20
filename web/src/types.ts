@@ -15,6 +15,8 @@ export interface RegalItem {
   id: string;
   title: string;
   author: string;
+  /** Gedrehter Ausschnitt des Rückens (JPEG als data-URL) */
+  crop?: string;
   hit?: BookHit;
   have: boolean;
   status?: "gelesen" | "lese" | "merk" | "nein";
@@ -23,10 +25,20 @@ export interface RegalItem {
   year?: number;
 }
 
-/** Von der Foto-Erkennung: gelesener Rücken und gefundenes Buch */
-export interface Spine {
+/** Rechteck um einen Buchrücken in Prozent des Fotos; turn = Grad im Uhrzeigersinn, damit die Schrift aufrecht steht */
+export interface Box {
+  x0: number;
+  y0: number;
+  x1: number;
+  y1: number;
+  turn: 0 | 90 | 180 | 270;
+}
+
+/** Gelesener Ausschnitt: Titel, Autor, ob er aufrecht stand, gefundenes Buch */
+export interface Reading {
   title: string;
   author: string;
+  upright: boolean;
   hit: BookHit | null;
 }
 
