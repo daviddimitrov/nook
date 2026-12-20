@@ -96,12 +96,13 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
       ) : (
         <>
           <div className="regal-card">
+            {item.crop && <img className="regal-crop" src={item.crop} alt="Gedrehter Rücken" />}
             {item.hit?.cover ? <img className="regal-cover" src={item.hit.cover} alt="" /> : <div className="regal-cover none">?</div>}
           </div>
           <div className="regal-title">
             <b>{item.hit?.title ?? item.title}</b>
             <small>{item.hit ? item.hit.author : "Nicht erkannt"}</small>
-            <small className="regal-read">Vom Rücken gelesen: „{item.title}“{item.author ? `, ${item.author}` : ""}</small>
+            {item.title && <small className="regal-read">Vom Rücken gelesen: „{item.title}“{item.author ? `, ${item.author}` : ""}</small>}
             {item.have && <span className="regal-have">Schon in deiner Liste</span>}
           </div>
 

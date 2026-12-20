@@ -7,28 +7,44 @@ import regal
 from conftest import USER, call
 
 FOTO = base64.b64encode(b"jpeg").decode()
+CROP = "data:image/jpeg;base64,AAAA"
 HIT = {"googleId": "g1", "title": "Dark Matter", "author": "Blake Crouch"}
 
 
-def test_foto_liest_ruecken_und_schlaegt_nach(monkeypatch):
+def test_foto_findet_rechtecke(monkeypatch):
     answer = (
-        '[{"title": "Dark Matter", "author": "Crouch"}, {"title": ""}, '
-        '{"title": "Das Buch, von dem du dir wünschest", "author": null}]'
+        '[{"x0": 5, "y0": 10, "x1": 50, "y1": 20, "turn": 270}, {"x0": 5, "y0": 10, "x1": 5.2, "y1": 20},'
+        ' {"x0": -3, "y0": 1, "x1": 9, "y1": 9}, {"x0": 60, "y0": 0, "x1": 70, "y1": 80, "turn": 45}]'
     )
     monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: answer)
+    status, out = api.regal_foto({}, {}, {}, {"image": FOTO})
+    assert status == 200 and [(b["x0"], b["turn"]) for b in out] == [(5, 270), (60, 0)]
+
+
+def test_lesen_liest_ausschnitte_und_schlaegt_nach(monkeypatch):
+    seen = {}
+    answer = (
+        '[{"title": "Dark Matter", "author": "Crouch", "upright": true}, '
+        '{"title": "Das Buch, von dem du dir wünschest", "author": null, "upright": false}, {"title": null}]'
+    )
+    monkeypatch.setattr(empfehlungen, "claude", lambda p, m, img, **k: seen.update(n=len(img)) or answer)
     monkeypatch.setattr(
         buecher,
         "search",
         lambda q, *a: [{**HIT, "title": "Ganz anderes Buch"}, HIT] if "Dark" in q else [{**HIT, "title": "Alphabet"}],
     )
-    status, out = api.regal_foto({}, {}, {}, {"image": FOTO})
-    assert status == 200 and out[0]["hit"] == HIT and out[1]["hit"] is None and len(out) == 2
+    status, out = api.regal_lesen({}, {}, {}, {"images": [FOTO, FOTO, FOTO]})
+    assert status == 200 and seen["n"] == 3
+    assert out[0]["hit"] == HIT and out[1]["hit"] is None and out[1]["upright"] is False
+    assert out[2]["title"] == "" and out[2]["hit"] is None
 
 
 def test_foto_deckel_und_ohne_bild(monkeypatch):
     monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: None)
     assert api.regal_foto({}, {}, {}, {"image": FOTO})[0] == 429
     assert api.regal_foto({}, {}, {}, {})[0] == 400
+    assert api.regal_lesen({}, {}, {}, {"images": [FOTO]})[0] == 429
+    assert api.regal_lesen({}, {}, {}, {"images": []})[0] == 400
 
 
 def test_stapel_bis_fertig(profile, monkeypatch):
@@ -38,19 +54,19 @@ def test_stapel_bis_fertig(profile, monkeypatch):
         {
             "items": [
                 {"title": "Dark Matter", "author": "Blake Crouch", "hit": HIT},
-                {"title": "Eva", "author": ""},
+                {"title": "Eva", "author": "", "crop": CROP},
                 {"title": "Neu", "author": "A B", "hit": {**HIT, "googleId": "g3", "title": "Neu", "author": "A B"}},
                 {"title": ""},
             ]
         },
     )
-    assert status == 201 and len(added) == 3
-    a, b, c = (i["id"] for i in added)
+    assert status == 201 and len(added) == 4 and added[1]["crop"] == CROP
+    a, b, c, _ = (i["id"] for i in added)
     assert call("PUT", f"/api/regal/{a}", {"status": "gelesen"})[0] == 400  # Herzen fehlen
     assert call("PUT", f"/api/regal/{a}", {"status": "gelesen", "rating": 2, "year": 0})[0] == 200
     assert call("PUT", f"/api/regal/{b}", {"status": "merk"})[0] == 200  # ohne Treffer: wird übersprungen
     assert call("PUT", f"/api/regal/{c}", {"status": "lese"})[0] == 200
-    assert [i["status"] for i in call("GET", "/api/regal")[1]] == ["gelesen", "merk", "lese"]
+    assert [i.get("status") for i in call("GET", "/api/regal")[1]] == ["gelesen", "merk", "lese", None]
     assert call("POST", "/api/regal/fertig")[1] == {"imported": 2}
     books = {x["title"]: x for x in call("GET", "/api/books")[1]}
     assert books["Dark Matter"]["status"] == "gelesen" and books["Dark Matter"]["rating"] == 2

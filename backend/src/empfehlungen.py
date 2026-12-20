@@ -164,7 +164,10 @@ def spent(month):
 
 
 def claude(prompt, month, image=None, max_tokens=150):
-    """Haiku über Bedrock, Kosten mitzählen. None, wenn der Monatsdeckel erreicht ist oder alles scheitert."""
+    """Haiku über Bedrock, Kosten mitzählen. image: ein JPEG oder eine Liste davon.
+
+    None, wenn der Monatsdeckel erreicht ist oder alles scheitert.
+    """
     if spent(month) >= MAX_USD:
         return None
     for model in buecher.MODELS:
@@ -174,7 +177,10 @@ def claude(prompt, month, image=None, max_tokens=150):
                 messages=[
                     {
                         "role": "user",
-                        "content": ([{"image": {"format": "jpeg", "source": {"bytes": image}}}] if image else [])
+                        "content": [
+                            {"image": {"format": "jpeg", "source": {"bytes": img}}}
+                            for img in ([image] if isinstance(image, bytes) else image or [])
+                        ]
                         + [{"text": prompt}],
                     }
                 ],

@@ -90,17 +90,33 @@ def books_scan(me, p, q, body):
         return 502, {"message": "Google Books antwortet nicht"}
 
 
-def regal_foto(me, p, q, body):
+def jpeg(value):
     try:
-        image = base64.b64decode(str(body.get("image") or ""), validate=True)
+        data = base64.b64decode(str(value or ""), validate=True)
     except ValueError:
-        return 400, {"message": "Bild fehlt"}
-    if not image or len(image) > 4_000_000:
+        return None
+    return data if 0 < len(data) <= 4_000_000 else None
+
+
+def regal_foto(me, p, q, body):
+    image = jpeg(body.get("image"))
+    if not image:
         return 400, {"message": "Bild fehlt oder zu groß"}
-    spines = regal.read_photo(image)
-    if spines is None:
+    boxes = regal.find_books(image)
+    if boxes is None:
         return 429, {"message": "Regal-Erkennung gerade nicht verfügbar. Bitte später oder per Titel suchen."}
-    return 200, spines
+    return 200, boxes
+
+
+def regal_lesen(me, p, q, body):
+    raw = body.get("images")
+    images = [jpeg(i) for i in raw[:10]] if isinstance(raw, list) else []
+    if not images or None in images:
+        return 400, {"message": "Bilder fehlen oder zu groß"}
+    reads = regal.read_crops(images)
+    if reads is None:
+        return 429, {"message": "Regal-Erkennung gerade nicht verfügbar. Bitte später oder per Titel suchen."}
+    return 200, reads
 
 
 def regal_list(me, p, q, body):
@@ -321,6 +337,7 @@ ROUTES = [
     ("POST", r"/api/books/scan", books_scan),
     ("GET", r"/api/books/cover", books_cover),
     ("POST", r"/api/regal/foto", regal_foto),
+    ("POST", r"/api/regal/lesen", regal_lesen),
     ("POST", r"/api/regal/fertig", regal_finish),
     ("GET", r"/api/regal", regal_list),
     ("POST", r"/api/regal", regal_add),

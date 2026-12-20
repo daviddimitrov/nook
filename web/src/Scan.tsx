@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { errorText, type NookApi } from "./api";
 import { fire, REGAL_CHANGED, REGAL_OPEN } from "./poll";
+import { padRect, renderCrop } from "./regal";
 import type { BookHit } from "./types";
 
 type Mode = "barcode" | "cover" | "regal";
@@ -65,6 +66,25 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mode]);
 
+  // Regal: Rechtecke finden, jeden Rücken aufrecht drehen, einzeln lesen, Ausschnitt im Stapel speichern
+  const readShelf = async (shelf: HTMLCanvasElement, image: string) => {
+    const boxes = await api.regalFoto(image);
+    const crops = boxes.map((b) => renderCrop(shelf, padRect(b, shelf.width, shelf.height), b.turn));
+    setMsg(`${crops.length} Bücher gefunden, lese die Rücken …`);
+    const url = (c: HTMLCanvasElement) => c.toDataURL("image/jpeg", 0.8);
+    const groups = Array.from({ length: Math.ceil(crops.length / 8) }, (_, i) => crops.slice(i * 8, i * 8 + 8));
+    const reads = (await Promise.all(groups.map((g) => api.regalLesen(g.map((c) => url(c).split(",")[1]))))).flat();
+    const items = crops.map((c, i) => {
+      const r = reads[i];
+      // Stand die Schrift auf dem Kopf, den Ausschnitt noch einmal um 180 Grad drehen
+      const out = r?.upright === false ? renderCrop(c, { sx: 0, sy: 0, sw: c.width, sh: c.height }, 180) : c;
+      return { title: r?.title ?? "", author: r?.author ?? "", hit: r?.hit ?? null, crop: url(out) };
+    });
+    if (items.length) await api.regalAdd(items);
+    fire(REGAL_CHANGED);
+    return items.length;
+  };
+
   // Cover: auf 1024 px verkleinern (Kosten, Upload). Regal: 2000 px, sonst sind die Rücken nicht lesbar.
   const shoot = () => {
     const v = video.current;
@@ -78,16 +98,10 @@ export function Scanner({ api, paused, onHit, onClose, onTitle }: { api: NookApi
     const image = c.toDataURL("image/jpeg", 0.85).split(",")[1];
     setBusy(true);
     if (regal) {
-      api
-        .regalFoto(image)
-        .then((spines) => {
-          if (!spines.length) return setMsg("Keine Rücken erkannt. Näher ran oder mehr Licht.");
-          const items = spines.map(({ title, author, hit }) => ({ title, author, hit }));
-          return api.regalAdd(items).then((added) => {
-            setMsg("");
-            setShots((n) => ({ photos: n.photos + 1, books: n.books + added.length }));
-            fire(REGAL_CHANGED);
-          });
+      void readShelf(c, image)
+        .then((n) => {
+          setMsg(n ? "" : "Keine Bücher erkannt. Näher ran oder mehr Licht.");
+          if (n) setShots((s) => ({ photos: s.photos + 1, books: s.books + n }));
         })
         .catch((e: unknown) => setMsg(errorText(e, "Erkennung nicht erreichbar")))
         .finally(() => setBusy(false));
