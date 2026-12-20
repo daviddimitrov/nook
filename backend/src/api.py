@@ -248,6 +248,16 @@ def book_friends(me, p, q, body):
     return (200, out) if out is not None else (404, {"message": "Buch nicht gefunden"})
 
 
+def friend_dna(me, p, q, body):
+    books = freunde.profile_books(me["sub"], p["id"])
+    return (200, books) if books is not None else (404, {"message": "Kein Freund"})
+
+
+def friend_loved(me, p, q, body):
+    books = freunde.loved_books(me["sub"], p["id"])
+    return (200, books) if books is not None else (404, {"message": "Kein Freund"})
+
+
 def friend_remove(me, p, q, body):
     freunde.remove(me["sub"], p["id"])
     return 204, None
@@ -363,6 +373,8 @@ ROUTES = [
     ("GET", r"/api/users", user_search),
     ("GET", r"/api/friends", friends_list),
     ("GET", rf"/api/friends/{ID}/common", friend_common),
+    ("GET", rf"/api/friends/{ID}/dna", friend_dna),
+    ("GET", rf"/api/friends/{ID}/loved", friend_loved),
     ("DELETE", rf"/api/friends/{ID}", friend_remove),
     ("POST", r"/api/requests", request_send),
     ("POST", rf"/api/requests/{ID}/accept", request_accept),

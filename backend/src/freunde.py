@@ -227,6 +227,45 @@ def friends_rating(sub, book_id):
     return sorted(out, key=lambda f: (-f["rating"], f["name"]))
 
 
+DNA_FIELDS = (
+    "status",
+    "rating",
+    "year",
+    "started",
+    "finished",
+    "days",
+    "genre",
+    "firstYear",
+    "published",
+    "pages",
+    "authorGender",
+    "authorCountry",
+    "series",
+    "reads",
+)
+
+
+def profile_books(sub, other):
+    """Für die Lese-DNA im Freundesprofil: Bücher des Freundes nur mit Zahlen und Genre, ohne Titel, Autor und Cover."""
+    if not is_friend(sub, other):
+        return None
+    return [{k: dto[k] for k in DNA_FIELDS} for dto in map(buecher.to_dto, buecher.books_of(other))]
+
+
+def loved_books(sub, other):
+    """Bücher mit 3 Herzen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
+    if not is_friend(sub, other):
+        return None
+    mine = buecher.books_of(sub)
+    seen, out = set(), []
+    for t in read(buecher.books_of(other)):
+        if int(t["rating"]) == 3 and t["SK"] not in seen and not any(same_book(m, t) for m in mine):
+            seen.add(t["SK"])
+            dto = buecher.to_dto(t)
+            out.append({k: dto[k] for k in ("id", "title", "author", "cover", "published", "genre", "pages")})
+    return sorted(out, key=lambda b: b["title"].lower())
+
+
 def together(sub, year):
     """Für den Rückblick: je Freund die gemeinsam gelesenen Bücher des Jahres (year None = Lebenswerk, alle Jahre)
     mit Herzen beider, dazu Seitenzahlen aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort
