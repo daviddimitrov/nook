@@ -5,7 +5,7 @@ import { GENRES } from "./buecher";
 import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
 import type { BookHit } from "./types";
-import { fresh, nextStep } from "./willkommen";
+import { fresh, STEPS } from "./willkommen";
 
 type Step = "lese" | "genres" | "raster" | "herzen";
 const NOW = new Date().getFullYear();
@@ -21,6 +21,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
   const [books, setBooks] = useState<BookHit[]>([]);
   const [next, setNext] = useState<number | null>(0); // Listenplatz für den nächsten Abruf, null = Liste zu Ende
   const [loading, setLoading] = useState(false);
+  const [batch, setBatch] = useState(0); // geladene Pakete (30, 60, 99)
   const [read, setRead] = useState<Record<string, number | null>>({}); // googleId → Herzen (0 = abgebrochen, null = offen)
   const [years, setYears] = useState<Record<string, number>>({}); // googleId → Lesejahr, 0 = unbekannt („Früher“)
   const [pos, setPos] = useState(0); // Buch auf der Bewertungskarte
@@ -30,29 +31,36 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
   const steps: Step[] = ["lese", "genres", "raster", ...(checked.length ? ["herzen" as const] : [])];
   const step = steps[at];
   const open = checked.filter((b) => read[b.googleId] === null).length;
-  const more = nextStep(books.length);
   const card = checked[Math.min(pos, checked.length - 1)];
 
   const busy = useRef(false);
   /** Bis zu target Bücher im Raster. shortcut: was über target hinaus geladen wurde, fällt weg (Liste ist lang genug). */
-  const load = (target: number) => {
-    if (next === null || busy.current) return;
+  // Ein Knopfdruck = ein volles Paket: so lange abrufen, bis STEPS[batch] Bücher da sind oder die Liste endet
+  const load = async (batch: number) => {
+    if (busy.current) return;
     busy.current = true;
     setLoading(true);
-    api
-      .welcomeBooks(genres, next, Math.min(40, target - books.length + reading.length))
-      .then((r) => {
-        setBooks((old) => [...old, ...fresh(r.books, [...reading, ...old])].slice(0, target));
-        setNext(r.next);
-      })
-      .catch((err) => notify(errorText(err, "Bücher ließen sich nicht laden"), "e"))
-      .finally(() => {
-        busy.current = false;
-        setLoading(false);
-      });
+    const target = STEPS[batch];
+    let have = books;
+    let at = next;
+    try {
+      while (at !== null && have.length < target) {
+        const r = await api.welcomeBooks(genres, at, Math.min(40, target - have.length + reading.length));
+        have = [...have, ...fresh(r.books, [...reading, ...have])].slice(0, target);
+        at = r.next;
+      }
+      setBatch(batch + 1);
+    } catch (err) {
+      notify(errorText(err, "Bücher ließen sich nicht laden"), "e");
+    } finally {
+      setBooks(have);
+      setNext(at);
+      busy.current = false;
+      setLoading(false);
+    }
   };
   useEffect(() => {
-    if (step === "raster" && !books.length) load(30);
+    if (step === "raster" && !books.length) void load(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step]);
 
@@ -61,6 +69,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
     // Andere Genres, andere Bücher: Raster neu
     setBooks([]);
     setNext(0);
+    setBatch(0);
     setRead({});
   };
 
@@ -157,9 +166,9 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
             ))}
           </div>
           {loading && <p className="muted center">Bücher werden gesucht …</p>}
-          {!loading && more && next !== null && (
-            <button type="button" className="welcome-more" onClick={() => load(more)}>
-              Mehr Bücher ({more - books.length} weitere)
+          {!loading && batch < STEPS.length && next !== null && (
+            <button type="button" className="welcome-more" onClick={() => void load(batch)}>
+              Mehr Bücher
             </button>
           )}
           <div className="welcome-foot">

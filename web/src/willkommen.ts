@@ -4,7 +4,6 @@ import type { BookHit } from "./types";
 
 /** Raster wächst per Knopf in diesen Schritten, mehr gibt es nicht. */
 export const STEPS = [30, 60, 99];
-export const nextStep = (shown: number) => STEPS.find((s) => s > shown) ?? null;
 
 /** Was man gerade liest oder schon im Raster hat, fliegt raus (gleiche ID oder gleicher Titel). */
 export function fresh(hits: BookHit[], skip: BookHit[]): BookHit[] {
