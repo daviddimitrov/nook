@@ -256,3 +256,19 @@ def test_konto_loeschen_braucht_passwort_und_raeumt_alles_auf(people, monkeypatc
     assert lena("GET", "/api/friends")[1]["incoming"] == []
     assert freunde.invite_owner(code) is None
     assert judith("GET", "/api/users", query={"name": "david"})[0] == 404
+
+
+def test_geliebt_und_unbekannt(people, monkeypatch):
+    david, judith, _ = people
+    befreunden(david, judith, "u2", "u1")
+    gelesen("u1", "a", "Eva", 2)
+    gelesen("u2", "x", "Eva", 3)  # andere Ausgabe, bei mir gelesen
+    gelesen("u2", "m", "Merkbuch", 3)
+    gelesen("u2", "n", "Nur zwei", 2)
+    buecher.table.put_item(
+        Item={**buecher.key("u1", "m"), "title": "Merkbuch", "author": "Eva Muster", "status": "merk"}
+    )
+    gelesen("u2", "k", "Kennst du nicht", 3)
+    loved = david("GET", "/api/friends/u2/loved")[1]
+    assert [b["title"] for b in loved] == ["Kennst du nicht"]  # Eva (gelesen), Merkbuch (gemerkt), 2 Herzen fallen raus
+    assert david("GET", "/api/friends/u9/loved")[0] == 404

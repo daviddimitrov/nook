@@ -6,6 +6,7 @@ import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
 import type { CommonBook, Friend, Friends } from "./types";
+import { FreundeGeliebt } from "./FreundeGeliebt";
 import { friendsChanged } from "./poll";
 
 const STATE_TEXT = { friend: "Ihr seid befreundet", out: "Anfrage gesendet", in: "Hat dich angefragt" } as const;
@@ -97,6 +98,7 @@ export function Freunde({ api }: { api: NookApi }) {
             ))}
           </div>
         )}
+        <FreundeGeliebt api={api} friend={open.id} name={open.name} />
         <button
           type="button"
           className="link-danger"
