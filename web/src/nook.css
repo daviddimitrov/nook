@@ -150,13 +150,9 @@
 .shell.nook { min-height: 100vh; min-height: 100dvh; }
 /* iOS 26: Der Streifen unten tritt nur bei nicht scrollbarer Seite auf. 1 px Überhang macht jede Seite scrollbar.
    shortcut: Umgehung für einen Apple-Fehler, entfernen sobald iOS ihn behebt. */
-@media (max-width: 899px) { .shell.nook { min-height: calc(100dvh + 1px); } }
-/* iOS 26: Der Streifen unten (zu kurze Ansicht beim Start) färbt iOS mit der Farbe eines festen Elements am unteren Rand, sonst mit background-color (dunkel).
-   Dunkler Streifen auf rosa Verlaufsende = sichtbar, wie er langsam verschwindet. Dieses Element gibt iOS das Verlaufsende (#4A1240) vor, ohne die Farbe oben zu ändern.
-   WebKit (LocalFrameView::fixedContainerEdges) nimmt nur echte Elemente (kein ::after), fest, fast volle Breite, höher als 10 px, oben liegend und mit Hintergrundfarbe.
-   shortcut: Umgehung für einen Apple-Fehler, entfernen sobald iOS ihn behebt. */
-.ios-bottom-edge { display: none; }
-@media (max-width: 899px) { .ios-bottom-edge { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 24px; z-index: 35; pointer-events: none; background: #4A1240; -webkit-mask-image: linear-gradient(transparent, #000); mask-image: linear-gradient(transparent, #000); } }
+/* iOS 26: Beim Start ist die Ansicht ~47 pt zu kurz; unter dem Dokumentende malt iOS dunkel, und das fährt nach dem Mini-Scroll langsam weg.
+   Dokument daher mindestens Gerätehöhe (--sh, main.tsx), dann liegt der Streifen im Dokument und zeigt den Verlauf. */
+@media (max-width: 899px) { .shell.nook { min-height: calc(100dvh + 1px); min-height: calc(max(100dvh, var(--sh, 100dvh)) + 1px); } }
 .nook .topbar { position: sticky; top: calc(env(safe-area-inset-top) + 12px); z-index: 30; pointer-events: none; }
 .nook .topbar > * { pointer-events: auto; }
 /* Dunkles Glas hinter Kopfzeile und iOS-Statusleiste, deckt die Knöpfe ganz ab und läuft darunter weich aus (nur Handy, am Mac steht die Seitenleiste) */
