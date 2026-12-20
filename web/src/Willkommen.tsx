@@ -133,7 +133,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
       {step === "raster" && (
         <>
           <h1 className="welcome-title">Schon gelesen?</h1>
-          <p className="muted">{books.length} von 99 · tipp alle an, die du gelesen hast</p>
+          <p className="muted">Tipp alle an, die du gelesen hast</p>
           <div className="welcome-grid">
             {books.map((b) => (
               <button

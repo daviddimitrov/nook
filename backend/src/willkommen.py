@@ -3,8 +3,12 @@
 Feste Liste (Titel, Autor:in), bekannteste zuerst. Cover und Google-ID kommen beim Abruf über die normale Suche.
 """
 
+import json
+
 import buecher
 import regal
+
+CACHE = "WILLKOMMEN"  # PK der gemerkten Google-Treffer; die Liste ist fest, also nur einmal nachschlagen
 
 BOOKS = {
     "Fantasy": [
@@ -617,7 +621,7 @@ def books(genres, start=0, n=30):
     next: Listenplatz für den nächsten Abruf (None = Liste zu Ende)."""
     full = pick(genres)
     wanted = full[start : start + n + 8]
-    found = {id(e): h for e, h in buecher.look(wanted, regal.first_hit, "Willkommen", whole=True)}
+    found = cached(wanted)
     hits, used = [], 0
     for e in wanted:
         if len(hits) == n:
@@ -628,3 +632,19 @@ def books(genres, start=0, n=30):
             hits.append({**h, "genre": e["genre"]})
     nxt = start + used
     return {"books": hits, "next": nxt if nxt < len(full) else None}
+
+
+def cached(wanted):
+    """Treffer je Eintrag (None = bei Google nicht gefunden). Fehlende einmal nachschlagen und merken,
+    Google-Fehler werden nicht gemerkt."""
+    sk = lambda e: f"{e['title']}|{e['author']}"  # noqa: E731
+    known = {
+        i["SK"]: json.loads(i["hit"])
+        for i in buecher.table.query(KeyConditionExpression="PK = :p", ExpressionAttributeValues={":p": CACHE})["Items"]
+    }
+    new = buecher.look([e for e in wanted if sk(e) not in known], regal.first_hit, "Willkommen", whole=True)
+    with buecher.table.batch_writer() as w:
+        for e, h in new:
+            known[sk(e)] = h
+            w.put_item(Item={"PK": CACHE, "SK": sk(e), "hit": json.dumps(h)})
+    return {id(e): known.get(sk(e)) for e in wanted}

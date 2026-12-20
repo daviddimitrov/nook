@@ -29,3 +29,16 @@ def test_abruf_nur_mit_cover_und_weiter(monkeypatch):
     assert rest["next"] is None and not {b["googleId"] for b in rest["books"]} & {b["googleId"] for b in out["books"]}
     assert api.welcome_books({}, {}, {"genres": "Quatsch"}, {})[0] == 400
     assert api.welcome_books({}, {}, {"genres": "Dystopie", "n": "99"}, {})[0] == 400
+
+
+def test_treffer_werden_gemerkt(monkeypatch):
+    calls = []
+
+    def search(q, *a):
+        calls.append(q)
+        return [] if q.startswith("1984") else [{"googleId": "g" + q, "title": q, "author": q, "cover": "https://c"}]
+
+    monkeypatch.setattr(buecher, "search", search)
+    first = api.welcome_books({}, {}, {"genres": "Dystopie", "n": "5"}, {})[1]
+    n = len(calls)
+    assert api.welcome_books({}, {}, {"genres": "Dystopie", "n": "5"}, {})[1] == first and len(calls) == n
