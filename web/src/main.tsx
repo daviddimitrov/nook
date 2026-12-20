@@ -36,7 +36,7 @@ function fixViewportAfterKeyboard() {
     window.scrollTo(0, y);
   };
   // Die Tastatur fährt ca. 300 ms lang ein/aus; ein einzelner Scroll nach 100 ms kommt zu früh und greift nicht.
-  const later = () => [100, 400, 800].forEach((ms) => setTimeout(realign, ms));
+  const later = () => [0, 100, 400, 800].forEach((ms) => setTimeout(realign, ms));
   document.addEventListener("focusout", later);
   // Der Streifen unten tritt nur auf, wenn die Seite scrollbar ist: genau dann wirkt der Mini-Scroll. Daher auch beim Öffnen/Zurückkehren.
   window.addEventListener("pageshow", later);
