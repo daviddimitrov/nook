@@ -54,7 +54,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
       {books.map((b) => (
         <div key={b.id} className="loved-card">
           <button type="button" className="loved-open" onClick={() => setOpen(b)}>
-            <Cover src={b.cover} title={b.title} className="loved-cover" />
+            <Cover src={b.cover} title={b.title} className="book-cover loved-cover" />
             <span className="loved-tx">
               <b>{b.title}</b>
               <span className="muted small">{b.author}</span>
