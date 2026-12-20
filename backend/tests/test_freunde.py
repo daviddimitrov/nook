@@ -272,3 +272,14 @@ def test_geliebt_und_unbekannt(people, monkeypatch):
     loved = david("GET", "/api/friends/u2/loved")[1]
     assert [b["title"] for b in loved] == ["Kennst du nicht"]  # Eva (gelesen), Merkbuch (gemerkt), 2 Herzen fallen raus
     assert david("GET", "/api/friends/u9/loved")[0] == 404
+
+
+def test_dna_nur_zahlen_ohne_titel_und_nur_fuer_freunde(people):
+    david, judith, _ = people
+    befreunden(david, judith, "u2", "u1")
+    gelesen("u2", "y", "Geheim", 1, pages=100)
+    status, body = david("GET", "/api/friends/u2/dna")
+    assert status == 200 and len(body) == 1
+    assert body[0]["pages"] == 100 and body[0]["rating"] == 1
+    assert "title" not in body[0] and "author" not in body[0] and "cover" not in body[0]
+    assert david("GET", "/api/friends/u3/dna")[0] == 404

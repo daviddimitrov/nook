@@ -1,0 +1,40 @@
+import { describe, expect, it } from "vitest";
+
+import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
+
+const buch = (o: object) => ({ status: "gelesen" as const, rating: 2, year: 2025, ...o });
+
+describe("spectra", () => {
+  it("ohne Bücher keine Werte", () => {
+    expect(spectra([]).every((s) => s.value === null)).toBe(true);
+  });
+  it("dick, großzügig, Sachbuch, Merkliste", () => {
+    const books = alsBuecher([
+      buch({ pages: 600, rating: 3, genre: "Sachbuch & Ratgeber" }),
+      { status: "merk" },
+    ]);
+    const v = Object.fromEntries(spectra(books).map((s) => [s.right, s.value]));
+    expect(v["dick"]).toBe(1);
+    expect(v["großzügig"]).toBe(1);
+    expect(v["Sachbuch"]).toBe(1);
+    expect(v["Merkliste voll"]).toBeCloseTo(1 / 40);
+    expect(v["viel Leser"]).toBe(0);
+  });
+  it("paare nur mit Daten auf beiden Seiten", () => {
+    const a = spectra(alsBuecher([buch({ pages: 150 })]));
+    const b = spectra(alsBuecher([buch({ pages: 600 }), buch({ authorGender: "w" })]));
+    const p = paare(a, b);
+    expect(p.find((x) => x.right === "dick")).toMatchObject({ a: 0, b: 1 });
+    expect(p.find((x) => x.right === "Autorinnen")).toBeUndefined();
+  });
+});
+
+describe("neuesterTyp", () => {
+  it("null unter 5 Büchern", () => {
+    expect(neuesterTyp(alsBuecher([buch({})]))).toBeNull();
+  });
+  it("Typ des jüngsten Jahres mit mindestens 5 Büchern", () => {
+    const books = alsBuecher(Array.from({ length: 5 }, () => buch({ year: 2024 })));
+    expect(neuesterTyp(books)?.year).toBe(2024);
+  });
+});

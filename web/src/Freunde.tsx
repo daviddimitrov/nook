@@ -1,11 +1,14 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ask, notify } from "./meldungen";
 import { cache, errorText, type NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import type { CommonBook, Friend, Friends } from "./types";
+import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
+import { lesetypBild } from "./lesetypen";
+import type { Book, CommonBook, Friend, Friends } from "./types";
+import { ShareImageButton } from "./ui";
 import { FreundeGeliebt } from "./FreundeGeliebt";
 import { friendsChanged } from "./poll";
 
@@ -13,6 +16,58 @@ const STATE_TEXT = { friend: "Ihr seid befreundet", out: "Anfrage gesendet", in:
 
 export function inviteLink(code: string): string {
   return `${window.location.origin}/?einladung=${encodeURIComponent(code)}`;
+}
+
+/** Gemeinsames Profil: beide Lesetypen und die Lese-DNA als Linien, nur das Stück zwischen den Punkten gefärbt. */
+function Dna({ api, friend }: { api: NookApi; friend: Friend }) {
+  const [books, setBooks] = useState<{ mine: Book[]; theirs: Book[] } | null>(null);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    Promise.all([api.books(), api.friendDna(friend.id)]).then(([mine, theirs]) => setBooks({ mine, theirs: alsBuecher(theirs) }), () => undefined);
+  }, [api, friend.id]);
+  if (!books) return null;
+  const typ = { me: neuesterTyp(books.mine), fr: neuesterTyp(books.theirs) };
+  const lines = paare(spectra(books.mine), spectra(books.theirs));
+  if (!typ.me && !typ.fr && !lines.length) return null;
+  return (
+    <>
+      <div ref={ref} className="dna">
+        {typ.me && typ.fr && (
+          <div className="dna-types">
+            {([["me", "Du", typ.me], ["fr", friend.name, typ.fr]] as const).map(([k, who, t]) => (
+              <div key={k} className={`dna-type ${k}`}>
+                <img src={lesetypBild(t.typ.nr)} alt="" />
+                <b>{t.typ.name}</b>
+                <small>{who} · {t.year}</small>
+              </div>
+            ))}
+          </div>
+        )}
+        {lines.length > 0 && (
+          <>
+            <div className="section-head static">
+              <span>Lese-DNA</span>
+              <span className="rule" />
+            </div>
+            {lines.map((l) => (
+              <div key={l.left} className="dna-sp">
+                <div className="dna-lab">
+                  <span>{l.left}</span>
+                  <span>{l.right}</span>
+                </div>
+                <div className="dna-line">
+                  <i className={`dna-bridge ${l.a < l.b ? "ab" : "ba"}`} style={{ left: `${Math.min(l.a, l.b) * 100}%`, width: `${Math.abs(l.a - l.b) * 100}%` }} />
+                  <i className="dna-dot me" style={{ left: `${l.a * 100}%` }} />
+                  <i className="dna-dot fr" style={{ left: `${l.b * 100}%` }} />
+                </div>
+              </div>
+            ))}
+          </>
+        )}
+      </div>
+      <ShareImageButton target={ref} filename={`lese-dna-${friend.name}.png`} version={`${friend.id}${lines.length}`} />
+    </>
+  );
 }
 
 /** Freundesliste: per exaktem Benutzernamen suchen, Anfragen annehmen, Einladungslink teilen. */
@@ -82,6 +137,7 @@ export function Freunde({ api }: { api: NookApi }) {
             <div className="muted friend-cap">gemeinsam gelesen</div>
           </div>
         </div>
+        <Dna api={api} friend={open} />
         {common && common.length > 0 && (
           <div className="common-list">
             <div className="common-head">
