@@ -206,7 +206,6 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
                 </button>
               ))}
             </div>
-            <small className="muted">wischen · ohne Jahr = Früher</small>
           </div>
           <div className="welcome-mini">
             {checked.map((b, i) => (
