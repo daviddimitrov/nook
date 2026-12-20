@@ -18,22 +18,25 @@ CROP_MAX = 60_000  # Zeichen der data-URL, damit der Eintrag klein bleibt
 STATUS = ("gelesen", "lese", "merk", "nein")
 FIND = (
     "Das Foto zeigt ein Regalbrett. Bücher stehen, liegen gestapelt oder lehnen schräg. "
-    "Finde jedes einzelne Buch, dessen Rücken mit Schrift sichtbar ist (nicht die Seitenschnitte, nicht Dekoration). "
-    'Antworte nur mit einem JSON-Array: [{"x0": 0, "y0": 0, "x1": 10, "y1": 30, "turn": 270}]. '
+    "Über das Foto ist ein Raster gelegt: Linien alle 10 Prozent, beschriftet am oberen und linken Rand. "
+    "Lies damit die Positionen genau ab. "
+    "Finde jedes einzelne Buch, dessen Rücken mit Schrift zu sehen ist (nicht Regalbretter, Wände, Dekoration). "
+    'Antworte nur mit einem JSON-Array: [{"x0": 0, "y0": 0, "x1": 10, "y1": 30}]. '
     "x0, y0 ist die obere linke, x1, y1 die untere rechte Ecke eines Rechtecks um genau diesen Rücken, "
-    "in Prozent der Bildbreite und Bildhöhe (0 bis 100). "
-    "turn: Um wie viel Grad (0, 90, 180 oder 270) muss man das Rechteck im Uhrzeigersinn drehen, "
-    "damit die Schrift waagerecht und aufrecht steht? "
-    "Läuft die Schrift von oben nach unten, ist es 270. Von unten nach oben 90. Auf dem Kopf 180. Normal 0."
+    "in Prozent der Bildbreite und Bildhöhe (0 bis 100)."
 )
 READ = (
-    "Jedes der {n} Bilder zeigt den Rücken eines Buchs, schon gedreht. Lies Titel und Autor. "
-    "Antworte nur mit einem JSON-Array mit genau {n} Einträgen in der Reihenfolge der Bilder: "
-    '[{{"title": "...", "author": "...", "upright": true}}]. '
+    "Jedes der {n} Bilder ist ein Ausschnitt aus einem Regal. In der Mitte sollte ein Buchrücken mit Schrift sein, "
+    "am Rand können Nachbarn oder Holz zu sehen sein. Antworte nur mit einem JSON-Array mit genau {n} Einträgen "
+    "in der Reihenfolge der Bilder: "
+    '[{{"book": true, "title": "...", "author": "...", "turn": 270, "x0": 10, "y0": 5, "x1": 60, "y1": 90}}]. '
+    "book false, wenn in der Mitte kein Buchrücken mit Schrift ist (dann alles andere weglassen). "
     "title ist der Buchtitel, auch wenn er ein langer Satz ist, ohne Verlag und Reihe. "
-    "title null, wenn nicht sicher lesbar. "
-    "author null, wenn nicht lesbar. "
-    "upright false, wenn die Schrift auf dem Kopf steht."
+    "title null, wenn nicht sicher lesbar. author null, wenn nicht lesbar. "
+    "turn: Um wie viel Grad (0, 90, 180 oder 270) muss man das Bild im Uhrzeigersinn drehen, damit die Schrift "
+    "waagerecht und aufrecht steht? Von oben nach unten laufende Schrift: 270. Von unten nach oben: 90. "
+    "Auf dem Kopf: 180. Normal: 0. "
+    "x0, y0, x1, y1: enges Rechteck um genau diesen Rücken, in Prozent dieses Bildes (0 bis 100)."
 )
 
 
@@ -64,37 +67,52 @@ def num(v, low, high):
     return float(v) if isinstance(v, (int, float)) and not isinstance(v, bool) and low <= v <= high else None
 
 
+def overlap(a, b):
+    """Anteil der kleineren Fläche, den beide Rechtecke gemeinsam haben."""
+    w = min(a["x1"], b["x1"]) - max(a["x0"], b["x0"])
+    h = min(a["y1"], b["y1"]) - max(a["y0"], b["y0"])
+    small = min((a["x1"] - a["x0"]) * (a["y1"] - a["y0"]), (b["x1"] - b["x0"]) * (b["y1"] - b["y0"]))
+    return max(0, w) * max(0, h) / small
+
+
+def box_of(d):
+    x0, y0, x1, y1 = (num(d.get(k), 0, 100) for k in ("x0", "y0", "x1", "y1"))
+    return None if None in (x0, y0, x1, y1) or x1 - x0 < 1 or y1 - y0 < 1 else {"x0": x0, "y0": y0, "x1": x1, "y1": y1}
+
+
 def find_books(image):
-    """Rechtecke (Prozent) mit Drehung je Buchrücken. None, wenn der Monatsdeckel erreicht ist."""
+    """Rechtecke (Prozent) je Buchrücken, Doppelte weg. None, wenn der Monatsdeckel erreicht ist."""
     text = empfehlungen.claude(FIND, buecher.today()[:7], image, max_tokens=2500)
     if text is None:
         return None
     boxes = []
     for d in empfehlungen.json_part(text, dict)[:MAX_BOOKS]:
-        x0, y0, x1, y1 = (num(d.get(k), 0, 100) for k in ("x0", "y0", "x1", "y1"))
-        if None in (x0, y0, x1, y1) or x1 - x0 < 1 or y1 - y0 < 1:
-            continue
-        turn = d.get("turn")
-        boxes.append({"x0": x0, "y0": y0, "x1": x1, "y1": y1, "turn": turn if turn in (90, 180, 270) else 0})
+        box = box_of(d)
+        if box and all(overlap(box, other) < 0.7 for other in boxes):
+            boxes.append(box)
     return boxes
 
 
 def read_crops(images):
-    """Gedrehte Ausschnitte lesen (ein Aufruf, bis 10 Bilder) und bei Google Books nachschlagen. None bei Deckel."""
+    """Ausschnitte lesen (ein Aufruf, bis 10 Bilder): Titel, Drehung, enges Rechteck. Dann bei Google nachschlagen."""
+    images = images[:10]
     text = empfehlungen.claude(
-        READ.format(n=len(images)), buecher.today()[:7], images[:10], max_tokens=150 * len(images) + 100
+        READ.format(n=len(images)), buecher.today()[:7], images, max_tokens=200 * len(images) + 100
     )
     if text is None:
         return None
     reads = empfehlungen.json_part(text, dict)
     out = []
-    for i in range(len(images[:10])):
+    for i in range(len(images)):
         d = reads[i] if i < len(reads) else {}
+        turn = d.get("turn")
         out.append(
             {
+                "book": d.get("book") is not False,
                 "title": str(d.get("title") or "").strip()[:200],
                 "author": str(d.get("author") or "").strip()[:200],
-                "upright": d.get("upright") is not False,
+                "turn": turn if turn in (90, 180, 270) else 0,
+                "box": box_of(d),
             }
         )
     looked = buecher.look([o for o in out if o["title"]], lambda t, a: first_hit({"title": t, "author": a}), "Regal")

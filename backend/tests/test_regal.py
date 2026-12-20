@@ -11,21 +11,24 @@ CROP = "data:image/jpeg;base64,AAAA"
 HIT = {"googleId": "g1", "title": "Dark Matter", "author": "Blake Crouch"}
 
 
-def test_foto_findet_rechtecke(monkeypatch):
+def test_foto_findet_rechtecke_ohne_doppelte(monkeypatch):
     answer = (
-        '[{"x0": 5, "y0": 10, "x1": 50, "y1": 20, "turn": 270}, {"x0": 5, "y0": 10, "x1": 5.2, "y1": 20},'
-        ' {"x0": -3, "y0": 1, "x1": 9, "y1": 9}, {"x0": 60, "y0": 0, "x1": 70, "y1": 80, "turn": 45}]'
+        '[{"x0": 5, "y0": 10, "x1": 50, "y1": 20}, {"x0": 6, "y0": 11, "x1": 49, "y1": 19},'
+        ' {"x0": 5, "y0": 10, "x1": 5.2, "y1": 20}, {"x0": -3, "y0": 1, "x1": 9, "y1": 9},'
+        ' {"x0": 60, "y0": 0, "x1": 70, "y1": 80}]'
     )
     monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: answer)
     status, out = api.regal_foto({}, {}, {}, {"image": FOTO})
-    assert status == 200 and [(b["x0"], b["turn"]) for b in out] == [(5, 270), (60, 0)]
+    assert status == 200 and [b["x0"] for b in out] == [5, 60]
 
 
 def test_lesen_liest_ausschnitte_und_schlaegt_nach(monkeypatch):
     seen = {}
     answer = (
-        '[{"title": "Dark Matter", "author": "Crouch", "upright": true}, '
-        '{"title": "Das Buch, von dem du dir wünschest", "author": null, "upright": false}, {"title": null}]'
+        '[{"book": true, "title": "Dark Matter", "author": "Crouch", "turn": 270,'
+        ' "x0": 10, "y0": 5, "x1": 60, "y1": 90},'
+        ' {"book": true, "title": "Das Buch, von dem du dir wünschest", "author": null, "turn": 7},'
+        ' {"book": false}]'
     )
     monkeypatch.setattr(empfehlungen, "claude", lambda p, m, img, **k: seen.update(n=len(img)) or answer)
     monkeypatch.setattr(
@@ -35,8 +38,9 @@ def test_lesen_liest_ausschnitte_und_schlaegt_nach(monkeypatch):
     )
     status, out = api.regal_lesen({}, {}, {}, {"images": [FOTO, FOTO, FOTO]})
     assert status == 200 and seen["n"] == 3
-    assert out[0]["hit"] == HIT and out[1]["hit"] is None and out[1]["upright"] is False
-    assert out[2]["title"] == "" and out[2]["hit"] is None
+    assert out[0]["hit"] == HIT and out[0]["turn"] == 270 and out[0]["box"]["x1"] == 60
+    assert out[1]["hit"] is None and out[1]["turn"] == 0 and out[1]["box"] is None
+    assert out[2]["book"] is False
 
 
 def test_foto_deckel_und_ohne_bild(monkeypatch):
