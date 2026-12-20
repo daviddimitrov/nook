@@ -214,7 +214,7 @@ def common_books(sub, other):
 
 
 def friends_rating(sub, book_id):
-    """Wie meine Freunde dieses Buch bewertet haben (nur Freunde, die es gelesen und bewertet haben; 0 = abgebrochen)."""
+    """Wie meine Freunde dieses Buch bewertet haben (nur wer es gelesen und bewertet hat; 0 = abgebrochen)."""
     mine = get(buecher.key(sub, book_id))
     if not mine:
         return None
