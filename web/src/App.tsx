@@ -8,14 +8,14 @@ import { Empfehlungen } from "./Empfehlungen";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
 import { Willkommen } from "./Willkommen";
-import { welcomeOpen } from "./willkommen";
+import { closeWelcome, DEMO_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
 import type { Book } from "./types";
 
-type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen";
-const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen" };
+type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo";
+const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo" };
 
-const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen" };
+const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#demo": "demo" };
 export const pageOf = (hash: string): Page => PAGES[hash] ?? "buecher";
 
 /** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
@@ -24,6 +24,10 @@ export function App({ api }: { api: NookApi }) {
   const [menu, setMenu] = useState(false);
   const [requests, setRequests] = useState(0);
   const [welcome, setWelcome] = useState(welcomeOpen);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => {
+    api.me().then((m) => setDemo(m.name.toLowerCase() === DEMO_USER), () => undefined);
+  }, [api]);
   // Ab 900 px steht das Menü als Seitenleiste immer da (CSS blendet dann den Burger aus)
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   useEffect(() => {
@@ -53,7 +57,7 @@ export function App({ api }: { api: NookApi }) {
   if (welcome)
     return (
       <div className="shell nook">
-        <Willkommen api={api} onDone={() => setWelcome(false)} />
+        <Willkommen api={api} onDone={() => (closeWelcome(), setWelcome(false))} />
         <Meldungen />
       </div>
     );
@@ -88,6 +92,12 @@ export function App({ api }: { api: NookApi }) {
                   <i className="bi bi-gear" />
                   <span>Einstellungen</span>
                 </a>
+                {demo && (
+                  <a className={`side-link${page === "demo" ? " active" : ""}`} href="#demo" onClick={() => setMenu(false)}>
+                    <i className="bi bi-stars" />
+                    <span>Demo</span>
+                  </a>
+                )}
               </nav>
             </>
           )}
@@ -96,7 +106,15 @@ export function App({ api }: { api: NookApi }) {
               <h1>{TITLES[page]}</h1>
             </div>
           )}
-          {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? <Freunde api={api} /> : <Einstellungen api={api} />}
+          {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
+            <Freunde api={api} />
+          ) : page === "demo" ? (
+            <button type="button" className="btn primary" onClick={() => setWelcome(true)}>
+              Willkommens-Interview starten
+            </button>
+          ) : (
+            <Einstellungen api={api} />
+          )}
           {/* Auf der Bücherseite hängen die Blasen an deren Liste, hier landet „Merken“ direkt im Speicher */}
           {page !== "buecher" && (
             <Blasen

@@ -1,56 +1,77 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { errorText, type NookApi } from "./api";
 import { GENRES } from "./buecher";
 import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
 import type { BookHit } from "./types";
-import { closeWelcome, path, topGenres, type Question } from "./willkommen";
+import { fresh, nextStep } from "./willkommen";
 
-type Step = Question | "lese" | "liebling" | "genres" | "raster" | "herzen";
-const COLORS = ["#5B2C8F", "#8F2C6B", "#2C5B8F", "#1d6b66", "#7a3d1e", "#3d2c8f"];
+type Step = "lese" | "genres" | "raster" | "herzen";
+const NOW = new Date().getFullYear();
+/** Jahre fürs Rad: 0 = „Früher“ (unbekannt), dann dieses Jahr rückwärts 30 Jahre */
+const YEARS = [0, ...Array.from({ length: 30 }, (_, i) => NOW - i)];
+const COLORS: Record<Step, string> = { lese: "#5B2C8F", genres: "#2C5B8F", raster: "#1d6b66", herzen: "#8F2C6B" };
 
-/** Willkommens-Interview (Entwurf C „Bühne“): einmal direkt nach dem Registrieren. */
+/** Willkommens-Interview (Entwurf A): Was liest du gerade, Lieblingsgenres, Schon gelesen?, Wie fandest du sie? */
 export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }) {
-  const [answers, setAnswers] = useState<Record<string, number[]>>({});
   const [at, setAt] = useState(0);
-  const [reading, setReading] = useState<BookHit | null>(null);
-  const [fav, setFav] = useState<BookHit | null>(null);
-  const [genres, setGenres] = useState<string[] | null>(null);
-  const [books, setBooks] = useState<BookHit[] | null | "error">(null);
-  const [read, setRead] = useState<Record<string, number>>({}); // googleId → Herzen (0 = abgebrochen)
+  const [reading, setReading] = useState<BookHit[]>([]);
+  const [genres, setGenres] = useState<string[]>([]);
+  const [books, setBooks] = useState<BookHit[]>([]);
+  const [next, setNext] = useState<number | null>(0); // Listenplatz für den nächsten Abruf, null = Liste zu Ende
+  const [loading, setLoading] = useState(false);
+  const [read, setRead] = useState<Record<string, number | null>>({}); // googleId → Herzen (0 = abgebrochen, null = offen)
+  const [years, setYears] = useState<Record<string, number>>({}); // googleId → Lesejahr, 0 = unbekannt („Früher“)
+  const [pos, setPos] = useState(0); // Buch auf der Bewertungskarte
   const [saving, setSaving] = useState(false);
 
-  const qs = path(answers);
-  const wann = qs.findIndex((q) => q.id === "wann") + 1;
-  const steps: Step[] = [...qs.slice(0, wann), "lese", ...qs.slice(wann), "liebling", "genres", "raster", ...(Object.keys(read).length ? ["herzen" as const] : [])];
+  const checked = books.filter((b) => b.googleId in read);
+  const steps: Step[] = ["lese", "genres", "raster", ...(checked.length ? ["herzen" as const] : [])];
   const step = steps[at];
-  const next = () => setAt((a) => Math.min(a + 1, steps.length - 1));
+  const open = checked.filter((b) => read[b.googleId] === null).length;
+  const more = nextStep(books.length);
+  const card = checked[Math.min(pos, checked.length - 1)];
 
-  // Genres erst beim Erreichen vorauswählen, damit sie zu allen Antworten passen
-  useEffect(() => {
-    if (step === "genres" && genres === null) setGenres(topGenres(answers));
-    if (step === "raster" && books === null && genres?.length) api.welcomeBooks(genres).then(setBooks, () => setBooks("error"));
-  }, [step, genres, books, answers, api]);
-
-  const skip = () => {
-    closeWelcome();
-    onDone();
+  const busy = useRef(false);
+  /** Bis zu target Bücher im Raster. shortcut: was über target hinaus geladen wurde, fällt weg (Liste ist lang genug). */
+  const load = (target: number) => {
+    if (next === null || busy.current) return;
+    busy.current = true;
+    setLoading(true);
+    api
+      .welcomeBooks(genres, next, Math.min(40, target - books.length + reading.length))
+      .then((r) => {
+        setBooks((old) => [...old, ...fresh(r.books, [...reading, ...old])].slice(0, target));
+        setNext(r.next);
+      })
+      .catch((err) => notify(errorText(err, "Bücher ließen sich nicht laden"), "e"))
+      .finally(() => {
+        busy.current = false;
+        setLoading(false);
+      });
   };
+  useEffect(() => {
+    if (step === "raster" && !books.length) load(30);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [step]);
+
+  const pickGenre = (g: string) => {
+    setGenres(genres.includes(g) ? genres.filter((x) => x !== g) : [...genres, g]);
+    // Andere Genres, andere Bücher: Raster neu
+    setBooks([]);
+    setNext(0);
+    setRead({});
+  };
+
   const finish = async () => {
     setSaving(true);
     try {
       const gelesen = async (hit: BookHit, rating: number) => {
         const b = await api.addBook(hit, "merk");
-        await api.updateBook(b.id, { status: "gelesen", rating, year: 0 });
+        await api.updateBook(b.id, { status: "gelesen", rating, year: years[hit.googleId] ?? 0 });
       };
-      const list = Array.isArray(books) ? books : [];
-      await Promise.all([
-        ...(reading ? [api.addBook(reading, "lese")] : []),
-        ...(fav ? [gelesen(fav, 3)] : []),
-        ...list.filter((b) => b.googleId in read && b.googleId !== fav?.googleId).map((b) => gelesen(b, read[b.googleId])),
-      ]);
-      closeWelcome();
+      await Promise.all([...reading.map((h) => api.addBook(h, "lese")), ...checked.map((b) => gelesen(b, read[b.googleId] ?? 0))]);
       onDone();
     } catch (err) {
       notify(errorText(err, "Speichern ging nicht, versuch es noch mal"), "e");
@@ -58,21 +79,11 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
     }
   };
 
-  const choose = (q: Question, i: number) => {
-    if (q.multi) {
-      const had = answers[q.id] ?? [];
-      return setAnswers({ ...answers, [q.id]: had.includes(i) ? had.filter((x) => x !== i) : [...had, i] });
-    }
-    setAnswers({ ...answers, [q.id]: [i] });
-    next();
-  };
-
-  const nr = typeof step === "object" ? qs.indexOf(step) + 1 : 0;
   return (
-    <div className="welcome" style={{ "--bg": COLORS[at % COLORS.length] } as React.CSSProperties}>
+    <div className="welcome" style={{ "--bg": COLORS[step] } as React.CSSProperties}>
       <div className="welcome-dots">
-        {steps.map((_, i) => (
-          <i key={i} className={i <= at ? "on" : ""} />
+        {steps.map((s, i) => (
+          <i key={s} className={i <= at ? "on" : ""} />
         ))}
       </div>
       <div className="welcome-nav">
@@ -83,129 +94,126 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
         ) : (
           <span />
         )}
-        <button type="button" className="welcome-link" onClick={skip}>
+        <button type="button" className="welcome-link" onClick={onDone}>
           Überspringen
         </button>
       </div>
+      <p className="welcome-kick">Schritt {at + 1}</p>
 
-      {typeof step === "object" && (
+      {step === "lese" && (
         <>
-          <p className="welcome-kick">{nr <= 3 ? "Wer bist du?" : `Frage ${nr}`}</p>
-          <h1 className="welcome-title">{step.title}</h1>
-          {step.pair ? (
-            <div className="welcome-split">
-              {step.options.map((o, i) => (
-                <button key={o.text} type="button" className={`welcome-half${answers[step.id]?.includes(i) ? " sel" : ""}`} onClick={() => choose(step, i)}>
-                  <i className={`bi ${o.icon}`} />
-                  <b>{o.text}</b>
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="welcome-pills">
-              {step.options.map((o, i) => (
-                <button key={o.text} type="button" className={`welcome-pill${answers[step.id]?.includes(i) ? " sel" : ""}`} onClick={() => choose(step, i)}>
-                  <i className={`bi ${o.icon}`} />
-                  {o.text}
-                </button>
-              ))}
-            </div>
-          )}
-          {step.multi && (
-            <button type="button" className="btn primary welcome-go" disabled={!answers[step.id]?.length} onClick={next}>
-              Weiter
+          <h1 className="welcome-title">Was liest du gerade?</h1>
+          <Search api={api} picked={reading} setPicked={setReading} />
+          <div className="welcome-foot">
+            <button type="button" className="btn primary" onClick={() => setAt(1)}>
+              {reading.length ? `Weiter mit ${reading.length}` : "Gerade nichts"}
             </button>
-          )}
+          </div>
         </>
       )}
 
-      {step === "lese" && <Search api={api} kick="Wer bist du?" title="Was liest du gerade?" none="Gerade nichts" hit={reading} setHit={setReading} onNext={next} />}
-      {step === "liebling" && <Search api={api} kick="Fast geschafft" title="Dein Lieblingsbuch aller Zeiten?" none="Keins, weiter" hit={fav} setHit={setFav} onNext={next} />}
-
-      {step === "genres" && genres && (
+      {step === "genres" && (
         <>
-          <p className="welcome-kick">Deine Welten</p>
-          <h1 className="welcome-title">Das liest du gern</h1>
-          <p className="muted">Vorausgewählt aus deinen Antworten. Tipp zum Ändern.</p>
+          <h1 className="welcome-title">Deine Lieblings&shy;genres</h1>
           <div className="welcome-genres">
             {GENRES.map((g) => (
-              <button key={g} type="button" className={`welcome-genre${genres.includes(g) ? " sel" : ""}`} onClick={() => (setGenres(genres.includes(g) ? genres.filter((x) => x !== g) : [...genres, g]), setBooks(null))}>
+              <button key={g} type="button" className={`welcome-genre${genres.includes(g) ? " sel" : ""}`} aria-pressed={genres.includes(g)} onClick={() => pickGenre(g)}>
                 {genres.includes(g) && <i className="bi bi-check-lg" />} {g}
               </button>
             ))}
           </div>
-          <button type="button" className="btn primary welcome-go" disabled={!genres.length} onClick={next}>
-            Weiter
-          </button>
+          <div className="welcome-foot">
+            <button type="button" className="btn primary" disabled={!genres.length} onClick={() => setAt(2)}>
+              Weiter
+            </button>
+          </div>
         </>
       )}
 
       {step === "raster" && (
         <>
-          <p className="welcome-kick">Fast geschafft</p>
           <h1 className="welcome-title">Schon gelesen?</h1>
-          <p className="muted">Tipp alles an, was du gelesen hast.</p>
-          {books === null && <p className="muted">Bücher werden gesucht …</p>}
-          {books === "error" && <p className="muted">Die Bücher ließen sich gerade nicht laden.</p>}
-          {Array.isArray(books) && (
-            <div className="welcome-grid">
-              {books.map((b) => (
-                <button
-                  key={b.googleId}
-                  type="button"
-                  className={`welcome-book${b.googleId in read ? " on" : ""}`}
-                  aria-pressed={b.googleId in read}
-                  aria-label={b.title}
-                  onClick={() => {
-                    const { [b.googleId]: had, ...rest } = read;
-                    setRead(had === undefined ? { ...read, [b.googleId]: 2 } : rest);
-                  }}
-                >
-                  <Cover src={b.cover} title={b.title} className="welcome-cover" />
-                  {b.googleId in read && (
-                    <span className="welcome-check">
-                      <i className="bi bi-check-lg" />
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
+          <p className="muted">{books.length} von 99 · tipp alle an, die du gelesen hast</p>
+          <div className="welcome-grid">
+            {books.map((b) => (
+              <button
+                key={b.googleId}
+                type="button"
+                className={`welcome-book${b.googleId in read ? " on" : ""}`}
+                aria-pressed={b.googleId in read}
+                aria-label={b.title}
+                onClick={() => {
+                  const { [b.googleId]: had, ...rest } = read;
+                  setRead(had === undefined ? { ...read, [b.googleId]: null } : rest);
+                }}
+              >
+                <Cover src={b.cover} title={b.title} className="welcome-cover" />
+                {b.googleId in read && (
+                  <span className="welcome-check">
+                    <i className="bi bi-check-lg" />
+                  </span>
+                )}
+              </button>
+            ))}
+          </div>
+          {loading && <p className="muted center">Bücher werden gesucht …</p>}
+          {!loading && more && next !== null && (
+            <button type="button" className="welcome-more" onClick={() => load(more)}>
+              Mehr Bücher ({more - books.length} weitere)
+            </button>
           )}
           <div className="welcome-foot">
-            {Object.keys(read).length > 0 && <span className="welcome-count">{Object.keys(read).length}</span>}
-            <button type="button" className="btn primary" disabled={saving} onClick={() => (Object.keys(read).length ? next() : void finish())}>
-              {Object.keys(read).length ? "Weiter" : "Fertig"}
+            {checked.length > 0 && <span className="welcome-count">{checked.length}</span>}
+            <button type="button" className="btn primary" disabled={saving || loading} onClick={() => (checked.length ? (setPos(0), setAt(3)) : void finish())}>
+              {checked.length ? "Weiter" : "Fertig"}
             </button>
           </div>
         </>
       )}
 
-      {step === "herzen" && Array.isArray(books) && (
+      {step === "herzen" && card && (
         <>
-          <p className="welcome-kick">Zum Schluss</p>
           <h1 className="welcome-title">Wie fandest du sie?</h1>
-          <div className="welcome-rates">
-            {books
-              .filter((b) => b.googleId in read)
-              .map((b) => (
-                <div key={b.googleId} className="welcome-rate">
-                  <Cover src={b.cover} title={b.title} className="welcome-rate-cover" />
-                  <div className="welcome-hearts">
-                    {[1, 2, 3].map((n) => (
-                      <button key={n} type="button" aria-label={`${n} Herzen`} onClick={() => setRead({ ...read, [b.googleId]: n })}>
-                        <i className={`bi ${n <= read[b.googleId] ? "bi-heart-fill on" : "bi-heart"}`} />
-                      </button>
-                    ))}
-                    <button type="button" className={`welcome-abort${read[b.googleId] === 0 ? " on" : ""}`} onClick={() => setRead({ ...read, [b.googleId]: 0 })}>
-                      Abgebrochen
-                    </button>
-                  </div>
-                </div>
+          <div className="welcome-card">
+            <Cover src={card.cover} title={card.title} className="welcome-card-cover" eager />
+            <b>
+              Buch {pos + 1} von {checked.length}
+            </b>
+            <div className="welcome-hearts">
+              {[1, 2, 3].map((n) => (
+                <button key={n} type="button" aria-label={`${n} Herzen`} onClick={() => setRead({ ...read, [card.googleId]: n })}>
+                  <i className={`bi ${n <= (read[card.googleId] ?? 0) ? "bi-heart-fill on" : "bi-heart"}`} />
+                </button>
               ))}
+            </div>
+            <button type="button" className={`welcome-abort${read[card.googleId] === 0 ? " on" : ""}`} onClick={() => setRead({ ...read, [card.googleId]: 0 })}>
+              Abgebrochen
+            </button>
+            <span className="muted">Wann gelesen?</span>
+            <div className="welcome-years">
+              {YEARS.map((y) => (
+                <button key={y} type="button" className={(years[card.googleId] ?? 0) === y ? "sel" : ""} onClick={() => setYears({ ...years, [card.googleId]: y })}>
+                  {y || "Früher"}
+                </button>
+              ))}
+            </div>
+            <small className="muted">wischen · ohne Jahr = Früher</small>
+          </div>
+          <div className="welcome-mini">
+            {checked.map((b, i) => (
+              <button key={b.googleId} type="button" aria-label={b.title} className={`${i === pos ? "here" : ""}${read[b.googleId] !== null ? " done" : ""}`} onClick={() => setPos(i)}>
+                <Cover src={b.cover} title={b.title} className="welcome-mini-cover" />
+              </button>
+            ))}
           </div>
           <div className="welcome-foot">
-            <button type="button" className="btn primary" disabled={saving} onClick={() => void finish()}>
-              {saving ? "Speichert …" : "Fertig"}
+            <button
+              type="button"
+              className="btn primary"
+              disabled={saving || read[card.googleId] === null || (pos === checked.length - 1 && open > 0)}
+              onClick={() => (pos < checked.length - 1 ? setPos(pos + 1) : void finish())}
+            >
+              {saving ? "Speichert …" : read[card.googleId] === null ? "Erst Herzen vergeben" : pos < checked.length - 1 ? "Nächstes Buch" : open ? `Noch ${open} bewerten` : "Fertig"}
             </button>
           </div>
         </>
@@ -214,9 +222,8 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
   );
 }
 
-/** Buchsuche mit einem Treffer zum Antippen. */
-function Search(props: { api: NookApi; kick: string; title: string; none: string; hit: BookHit | null; setHit: (h: BookHit | null) => void; onNext: () => void }) {
-  const { api, kick, title, none, hit, setHit, onNext } = props;
+/** Buchsuche, mehrere Treffer anhakbar. */
+function Search({ api, picked, setPicked }: { api: NookApi; picked: BookHit[]; setPicked: (h: BookHit[]) => void }) {
   const [q, setQ] = useState("");
   const [found, setFound] = useState<BookHit[] | null | "error">(null);
   const search = (e: React.FormEvent) => {
@@ -225,32 +232,32 @@ function Search(props: { api: NookApi; kick: string; title: string; none: string
     setFound(null);
     api.searchBooks(q.trim()).then(setFound, () => setFound("error"));
   };
+  const on = (h: BookHit) => picked.some((p) => p.googleId === h.googleId);
+  const list = Array.isArray(found) ? [...picked, ...found.slice(0, 8).filter((h) => !on(h))] : picked;
   return (
     <>
-      <p className="welcome-kick">{kick}</p>
-      <h1 className="welcome-title">{title}</h1>
       <form className="welcome-search" onSubmit={search}>
-        <input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel oder Autor:in" enterKeyHint="search" />
+        <input type="search" autoComplete="off" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Titel oder Autor:in" enterKeyHint="search" aria-label="Buch suchen" />
         <button className="icon-btn" aria-label="Suchen">
           <i className="bi bi-search" />
         </button>
       </form>
       {found === "error" && <p className="muted">Die Suche ging gerade nicht.</p>}
       <div className="welcome-rates">
-        {(hit && !Array.isArray(found) ? [hit] : Array.isArray(found) ? found.slice(0, 6) : []).map((h) => (
-          <button key={h.googleId} type="button" className={`welcome-rate${hit?.googleId === h.googleId ? " sel" : ""}`} onClick={() => setHit(hit?.googleId === h.googleId ? null : h)}>
+        {list.map((h) => (
+          <button key={h.googleId} type="button" className={`welcome-rate${on(h) ? " sel" : ""}`} aria-pressed={on(h)} onClick={() => setPicked(on(h) ? picked.filter((p) => p.googleId !== h.googleId) : [...picked, h])}>
             <Cover src={h.cover} title={h.title} className="welcome-rate-cover" />
             <span className="welcome-hit">
               <b>{h.title}</b>
               <small>{h.author}</small>
             </span>
+            {on(h) && (
+              <span className="welcome-check welcome-check-row">
+                <i className="bi bi-check-lg" />
+              </span>
+            )}
           </button>
         ))}
-      </div>
-      <div className="welcome-foot">
-        <button type="button" className="btn primary" onClick={onNext}>
-          {hit ? "Weiter" : none}
-        </button>
       </div>
     </>
   );

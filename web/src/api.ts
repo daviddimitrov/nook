@@ -82,7 +82,8 @@ export class NookApi {
   regalDrop = () => this.request<null>("DELETE", "/regal");
   regalFinish = async () => (await this.request<{ imported: number }>("POST", "/regal/fertig")).imported;
   addBook = (hit: BookHit, status: "merk" | "lese") => this.request<Book>("POST", "/books", { ...hit, status });
-  welcomeBooks = (genres: string[]) => this.request<BookHit[]>("GET", `/willkommen?genres=${id(genres.join("|"))}`);
+  welcomeBooks = (genres: string[], start: number, n: number) =>
+    this.request<{ books: BookHit[]; next: number | null }>("GET", `/willkommen?genres=${id(genres.join("|"))}&ab=${start}&n=${n}`);
   updateBook = (bookId: string, patch: BookPatch) => this.request<Book>("PUT", `/books/${id(bookId)}`, patch);
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
   booksTogether = (year: number | "alle") => this.request<Partner[]>("GET", `/books/together?year=${year}`);
