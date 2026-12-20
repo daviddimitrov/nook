@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { Book, BookHit, CommonBook, Friends, Partner, Person, RegalItem, Rec, Share, ShareKind, Box, Reading } from "./types";
+import type { Book, BookHit, CommonBook, Friends, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -74,10 +74,9 @@ export class NookApi {
     this.request<BookHit[]>("GET", `/books/search?q=${id(q)}${editions ? "&ausgaben=1" : ""}${page ? `&seite=${page}` : ""}`);
   bookByIsbn = (code: string) => this.request<BookHit[]>("GET", `/books/isbn?code=${id(code)}`);
   scanCover = (image: string) => this.request<BookHit[]>("POST", "/books/scan", { image });
-  regalFoto = (image: string) => this.request<Box[]>("POST", "/regal/foto", { image });
-  regalLesen = (images: string[]) => this.request<Reading[]>("POST", "/regal/lesen", { images });
+  regalFoto = (image: string) => this.request<Reading[]>("POST", "/regal/foto", { image });
   regal = () => this.request<RegalItem[]>("GET", "/regal");
-  regalAdd = (items: { title: string; author: string; hit: BookHit | null; crop: string }[]) => this.request<RegalItem[]>("POST", "/regal", { items });
+  regalAdd = (items: { title: string; author: string; hit: BookHit | null }[]) => this.request<RegalItem[]>("POST", "/regal", { items });
   regalSet = (itemId: string, patch: { status?: RegalItem["status"] | null; rating?: number; year?: number; hit?: BookHit }) =>
     this.request<RegalItem>("PUT", `/regal/${id(itemId)}`, patch);
   regalDrop = () => this.request<null>("DELETE", "/regal");

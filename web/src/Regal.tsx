@@ -96,7 +96,6 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
       ) : (
         <>
           <div className="regal-card">
-            {item.crop && <img className="regal-crop" src={item.crop} alt="Gedrehter Rücken" />}
             {item.hit?.cover ? <img className="regal-cover" src={item.hit.cover} alt="" /> : <div className="regal-cover none">?</div>}
           </div>
           <div className="regal-title">
