@@ -154,7 +154,12 @@ def books_add(me, p, q, body):
 
 def welcome_books(me, p, q, body):
     genres = [g for g in str(q.get("genres") or "").split("|") if g in willkommen.BOOKS]
-    return (200, willkommen.books(genres)) if genres else (400, {"message": "genres nötig (mit | getrennt)"})
+    if not genres:
+        return 400, {"message": "genres nötig (mit | getrennt)"}
+    start, n = str(q.get("ab") or "0"), str(q.get("n") or "30")
+    if not (start.isdigit() and n.isdigit() and 0 < int(n) <= 40):
+        return 400, {"message": "ab: Zahl, n: 1 bis 40"}
+    return 200, willkommen.books(genres, int(start), int(n))
 
 
 def books_update(me, p, q, body):
