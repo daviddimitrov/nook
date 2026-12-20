@@ -214,7 +214,7 @@ def common_books(sub, other):
 
 
 def loved_books(sub, other):
-    """Bücher, die der Freund mit 3 Herzen bewertet hat und die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
+    """Bücher mit 3 Herzen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
     if not is_friend(sub, other):
         return None
     mine = buecher.books_of(sub)
