@@ -29,17 +29,8 @@ const SEEN_KEY = "nook.rueckblick-gesehen";
 const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
 
 /** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
-/** Wie die Freunde das Buch fanden; nichts, solange kein Freund bewertet hat. Lädt neu, wenn sich meine Bewertung ändert. */
-function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; rating: number | null | undefined }) {
-  const [list, setList] = useState<FriendRating[]>([]);
-  useEffect(() => {
-    let live = true;
-    api.bookFriends(bookId).then((l) => live && setList(l)).catch(() => live && setList([]));
-    return () => {
-      live = false;
-    };
-  }, [api, bookId, rating]);
-  if (!list.length) return null;
+/** Karte „So fanden es deine Freunde“ */
+function FriendList({ list }: { list: FriendRating[] }) {
   return (
     <div className="friend-ratings" aria-label="So fanden es deine Freunde">
       <div className="their-label">So fanden es deine Freunde</div>
@@ -52,6 +43,19 @@ function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; 
       ))}
     </div>
   );
+}
+
+/** Auf der Buchseite; nichts, solange kein Freund bewertet hat. Lädt neu, wenn sich meine Bewertung ändert. */
+function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; rating: number | null | undefined }) {
+  const [list, setList] = useState<FriendRating[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.bookFriends(bookId).then((l) => live && setList(l)).catch(() => live && setList([]));
+    return () => {
+      live = false;
+    };
+  }, [api, bookId, rating]);
+  return list.length ? <FriendList list={list} /> : null;
 }
 
 export function Hearts({ rating, big = false }: { rating: number; big?: boolean }) {
@@ -291,13 +295,19 @@ export function Buecher({ api }: { api: NookApi }) {
   };
 
   // stay: Dialog bleibt offen (Start/Ende bearbeiten)
+  // Gleich nach dem Bewerten: wie die Freunde das Buch fanden (nur wenn mindestens einer bewertet hat)
+  const [friendPop, setFriendPop] = useState<{ title: string; list: FriendRating[] } | null>(null);
   const change = (b: Book, patch: BookPatch, stay = false) => {
     if (stay) setRateBook({ ...b, ...patch });
     else setRate(null);
     keep((items ?? []).map((x) => (x.id === b.id ? { ...x, ...patch } : x)));
     api
       .updateBook(b.id, patch)
-      .then((saved) => keep((cache.get<Book[]>(BOOKS) ?? []).map((x) => (x.id === saved.id ? saved : x))))
+      .then((saved) => {
+        keep((cache.get<Book[]>(BOOKS) ?? []).map((x) => (x.id === saved.id ? saved : x)));
+        if (patch.rating === undefined) return;
+        api.bookFriends(b.id).then((list) => list.length && setFriendPop({ title: b.title, list })).catch(() => {});
+      })
       .catch(() => {
         notify("Konnte nicht gespeichert werden", "e");
         load();
@@ -619,6 +629,14 @@ export function Buecher({ api }: { api: NookApi }) {
       {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : null}
       {scan && createPortal(<Scanner api={api} paused={!!detail || !!rate} onHit={setDetail} onClose={() => setScan(false)} onTitle={() => { setScan(false); document.querySelector<HTMLInputElement>(".media-search input")?.focus(); }} />, document.body)}
       {rate ? null : detailSheet}
+      {friendPop && (
+        <div className="rate-backdrop" onClick={() => setFriendPop(null)}>
+          <div className="rate-sheet" role="dialog" aria-label={friendPop.title} onClick={(e) => e.stopPropagation()}>
+            <div className="rate-title">{friendPop.title}</div>
+            <FriendList list={friendPop.list} />
+          </div>
+        </div>
+      )}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
           {reviewCard}
