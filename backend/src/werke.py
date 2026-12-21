@@ -2,7 +2,8 @@
 
 Datenmodell (gleiche Tabelle):
 - PK WORK, SK <Werk-ID>: title, author, isbn, orig_title, year, pages, publisher, hints (DNB-Gattungen),
-  cover, googleId, blurb, pop, first_year, enriched (Google/Open Library abgefragt), analysis oder analysis_failed, keys
+  cover, googleId, blurb, pop, first_year, ol_key, enriched (= ENRICH_V, wenn Google/Open Library abgefragt),
+  analysis oder analysis_failed, keys
 - PK WKEY, SK <Schlüssel>: work. Schlüssel: isbn:<ISBN-13> und t:<Titel>|<Nachname> (deutscher und Originaltitel)
 
 Werk-ID = ISBN-13 der ersten gefundenen deutschen Ausgabe. Weitere Ausgaben und Übersetzungen landen über
@@ -25,6 +26,7 @@ from decimal import Decimal
 import buecher
 from db import query_all, table
 
+ENRICH_V = 2  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key)
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
 # Keine eigenen Werke: Merch, Hefte, Spiele (dazu buecher.JUNK: Sekundärliteratur, Hörbücher, Boxen)
@@ -294,13 +296,14 @@ def google_isbn(volume_id):
 def openlibrary_pop(title, author):
     """Beliebtheit, Cover und Jahr der Erstausgabe laut Open Library (Original- oder deutscher Titel).
 
-    (0, None, None), wenn Open Library das Buch nicht kennt."""
+    Dazu der Werk-Schlüssel (alle Ausgaben und Übersetzungen).
+    (0, None, None, None), wenn Open Library es nicht kennt."""
     query = urllib.parse.urlencode(
         {
             "title": re.split(r"[:(\u2013]", title)[0].strip(),
             "author": author,
             "limit": 5,
-            "fields": "title,author_name,want_to_read_count,ratings_count,cover_i,first_publish_year",
+            "fields": "key,title,author_name,want_to_read_count,ratings_count,cover_i,first_publish_year",
         }
     )
     request = urllib.request.Request(f"{buecher.OPENLIBRARY}?{query}", headers={"User-Agent": "Purl (privat)"})  # noqa: S310
@@ -309,10 +312,10 @@ def openlibrary_pop(title, author):
     hit = lambda d: {"title": d.get("title") or "", "author": ", ".join(d.get("author_name") or [])}  # noqa: E731
     doc = next((d for d in docs if buecher.matches(hit(d), title, author)), None)
     if not doc:
-        return 0, None, None
-    cover = f"https://covers.openlibrary.org/b/id/{int(doc['cover_i'])}-M.jpg" if doc.get("cover_i") else None
+        return 0, None, None, None
+    cover = f"https://covers.openlibrary.org/b/id/{int(doc['cover_i'])}-L.jpg" if doc.get("cover_i") else None
     pop = int(doc.get("want_to_read_count") or 0) + int(doc.get("ratings_count") or 0)
-    return pop, cover, doc.get("first_publish_year")
+    return pop, cover, doc.get("first_publish_year"), doc.get("key")
 
 
 # ---------- Pool ----------
@@ -360,7 +363,7 @@ def from_edition(ed, alias=()):
 def extras(work):
     """Nur Netz (läuft parallel): Cover, Klappentext, Google-ID (Google Books), Beliebtheit und Erstausgabe
     (Open Library). Gibt die neuen Felder zurück, speichern muss der Aufrufer."""
-    out = {"enriched": True}
+    out = {"enriched": ENRICH_V}
     try:
         hits = buecher.google(q=f"isbn:{work['isbn']}", maxResults=1)
     except Exception as e:  # Google-Limit: dann ohne Cover und Klappentext
@@ -368,9 +371,13 @@ def extras(work):
         hits = []
     if hits:
         v = buecher.volume(hits[0])
-        out.update(googleId=v["googleId"], cover=v["cover"], blurb=v["blurb"] or None)
+        # fife=w600: Google liefert das Cover 600 px breit statt 128 (groß in der Empfehlungskarte)
+        cover = f"{v['cover']}&fife=w600" if v["cover"] else None
+        out.update(googleId=v["googleId"], cover=cover, blurb=v["blurb"] or None)
     try:
-        out["pop"], cover, first = openlibrary_pop(work.get("orig_title") or work["title"], work["author"])
+        out["pop"], cover, first, out["ol_key"] = openlibrary_pop(
+            work.get("orig_title") or work["title"], work["author"]
+        )
         out["cover"] = out.get("cover") or cover
         out["first_year"] = first
     except Exception as e:
