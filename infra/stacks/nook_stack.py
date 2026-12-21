@@ -229,11 +229,11 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
-        # Einmal beim Deploy (21.12.): Empfehlungen sofort für alle Konten (neues System, Liste noch leer).
+        # Einmal beim Deploy (21.12., zweiter Lauf: Ausgaben-Abgleich, große Cover): Empfehlungen für alle Konten.
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261221",
+            "RecsNow20261221b",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
@@ -242,7 +242,7 @@ class NookStack(Stack):
                     "InvocationType": "Event",
                     "Payload": '{"sk": "PROFILE"}',
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221b"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]

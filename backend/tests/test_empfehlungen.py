@@ -73,7 +73,8 @@ class Bedrock:
 @pytest.fixture
 def netz(monkeypatch):
     """DNB, Google und Open Library ohne Netz. dnb_hits: CQL-Teil -> Datensätze."""
-    calls = {"dnb": [], "dnb_hits": {}}
+    calls = {"dnb": [], "dnb_hits": {}, "ol": {}}
+    ol = calls["ol"]  # Titel -> Open-Library-Werk
 
     def dnb(cql, n=50):
         calls["dnb"].append(cql)
@@ -82,12 +83,19 @@ def netz(monkeypatch):
 
     def google(q, **kw):
         isbn = q.removeprefix("isbn:")
-        return [{"id": f"g{isbn[-4:]}", "volumeInfo": {"title": "x", "description": "<b>Klappentext</b>"}}]
+        if isbn.endswith("9999"):  # ohne Cover
+            return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
+        info = {
+            "title": "x",
+            "description": "<b>Klappentext</b>",
+            "imageLinks": {"thumbnail": f"http://c/{isbn}?zoom=1"},
+        }
+        return [{"id": f"g{isbn[-4:]}", "volumeInfo": info}]
 
     monkeypatch.setattr(werke, "dnb", dnb)
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(
-        werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None)
+        werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
     )
     bedrock = Bedrock()
     monkeypatch.setattr(buecher, "bedrock", bedrock)
@@ -107,12 +115,16 @@ def welt(db, profile, netz):
     book(db, "u1", "m1", "Gemerkt", "Mia Merk", None, status="merk")
     book(db, "u2", "j1", "Drachen", "Zoe Drache", 3)
     db.put_item(Item={"PK": "USER#u1", "SK": "REC_NO#9783000000201", "title": "Nie wieder", "author": "Nina Nein"})
+    netz["ol"].update({"Gelesen 2": "/works/OL2W", "Original Zwei": "/works/OL2W"})  # Übersetzung von „Gelesen 2“
     netz["dnb_hits"]["tit=Drachen"] = [marc("9783000000100", "Drachen", "Drache, Zoe")]
     netz["dnb_hits"]["fsw="] = [
         marc("9783000000200", "Bestseller", "Neu, Nora"),
         marc("9783000000201", "Nie wieder", "Nein, Nina"),
         marc("9783000000202", "Gemerkt", "Merk, Mia"),
         marc("9783000000203", "Das Malbuch zur Serie", "Neu, Nora"),
+        marc("9783000009999", "Ohne Cover", "Neu, Nora"),
+        marc("9783000000205", "Gelesen 1. Bd. 1 - Neuausgabe", "Autor, Anna"),
+        marc("9783000000206", "Original Zwei", "Autor, Anna"),
     ]
     return netz
 
@@ -126,7 +138,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
         "id": "g0100",
         "title": "Drachen",
         "author": "Zoe Drache",
-        "cover": None,
+        "cover": "https://c/9783000000100?zoom=1&fife=w600",
         "published": None,
         "genre": "Fantasy",
         "blurb": "Klappentext",
@@ -165,7 +177,7 @@ def test_cold_start_unter_zehn_bewertungen(welt, db):
 
 
 def test_budget_stoppt_externe_abfragen(welt, db):
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": 395, "calls_month": "2026-12"})
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": 995, "calls_month": "2026-12"})
     empfehlungen.build("u1", TODAY)
     assert empfehlungen.stats["api"] <= 5
     assert empfehlungen.stats["calls"] <= empfehlungen.API_BUDGET
@@ -397,3 +409,9 @@ def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
     calls = empfehlungen.stats["api"]
     assert empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")["SK"] == "9783423220996"
     assert empfehlungen.stats["api"] == calls
+    assert empfehlungen.main_title("Der Herr der Ringe. Bd. 1 - Die Gefährten") == empfehlungen.main_title(
+        "Der Herr der Ringe"
+    )
+    assert empfehlungen.main_title("Die Tribute von Panem 2. Gefährliche Liebe") != empfehlungen.main_title(
+        "Die Tribute von Panem"
+    )

@@ -38,7 +38,7 @@ MIN_SCORE = 0.3  # Qualität vor Menge: schlechter passende Bücher fallen weg, 
 REFILL_BELOW = 10
 EVERY_DAYS = 30
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
-API_BUDGET = 400  # externe Abfragen (DNB, Google, Open Library) je Person und Monat
+API_BUDGET = 1000  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; erster Lauf ~4 je eigenem Buch
 OWN_MAX = 60  # so viele eigene Bücher (neueste zuerst) gehen ins Profil
 MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
 ATTEMPTS = 2
@@ -227,7 +227,7 @@ def resolve(title, author, book_id=None):
 
 def enrich_all(works):
     """Cover, Klappentext, Beliebtheit für noch nicht angereicherte Werke, so weit das Budget reicht."""
-    todo = [w for w in works if not w.get("enriched")][: max(stats["budget"] - stats["api"], 0) // 2]
+    todo = [w for w in works if w.get("enriched") != werke.ENRICH_V][: max(stats["budget"] - stats["api"], 0) // 2]
     stats["api"] += 2 * len(todo)
     # 3 gleichzeitig: Open Library trennt bei mehr die Verbindung
     for work, extra in zip(todo, parallel(werke.extras, todo, 3), strict=True):
@@ -435,9 +435,22 @@ def friend_books(sub, mine, today):
     return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), points) for points, t in best]
 
 
-def excluded(work, own_keys, nope_ids):
+def main_title(title):
+    """Titel ohne Untertitel, Band und Zusätze: „Der Herr der Ringe. Bd. 1 - Die Gefährten“ = „Der Herr der Ringe“."""
+    return buecher.norm(re.split(r"[:(\u2013]| - |\.\s*(?:Bd|Band)\b", title or "")[0])
+
+
+def excluded(work, own, nope_ids):
+    """Schon bekannt: gleiches Werk im Pool, gleiches Open-Library-Werk oder gleicher Haupttitel derselben Person."""
     keys = {*werke.keys_of(work["title"], work["author"], work.get("orig_title")), *work.get("keys", [])}
-    return bool(keys & own_keys) or work["SK"] in nope_ids or work.get("googleId") in nope_ids
+    titles = {(main_title(t), surname(work["author"])) for t in (work["title"], work.get("orig_title")) if t}
+    return (
+        bool(keys & own["keys"])
+        or bool(titles & own["titles"])
+        or work["SK"] in nope_ids
+        or work.get("googleId") in nope_ids
+        or (bool(work.get("ol_key")) and work["ol_key"] in own["ol"])
+    )
 
 
 def build(sub, today=None, pool=None, likes=None):
@@ -459,20 +472,26 @@ def build(sub, today=None, pool=None, likes=None):
 
     good = rated(mine)
     has_profile = len(good) >= MIN_RATED
+    # Alle eigenen Bücher (auch Merkliste, Lese ich) ihren Werken zuordnen: schließt andere Ausgaben aus.
+    # Ins Profil gehen davon die OWN_MAX neuesten bewerteten.
+    newest = sorted(mine, key=lambda b: (b.get("rating") is not None, weight(b, today), b.get("finished") or ""))
+    profile_sks = {b["SK"] for b in sorted(good, key=lambda b: (weight(b, today), b.get("finished") or ""))[-OWN_MAX:]}
     own_works, same = {}, {}
+    for b in reversed(newest):
+        try:
+            work = resolve(b["title"], b.get("author") or "", b["SK"].removeprefix("BOOK#"))
+        except OutOfBudget:
+            break
+        except Exception as e:
+            print(f"Eigenes Buch {b['SK']}: {e}")
+            continue
+        if work:
+            work = same.setdefault(work["SK"], work)  # zwei Ausgaben, ein Werk, eine Analyse
+            if has_profile and b["SK"] in profile_sks:
+                own_works[b["SK"]] = work
+    enrich_all(list(same.values()))  # Open-Library-Werk zum Abgleich
     if has_profile:
-        newest = sorted(good, key=lambda b: (weight(b, today), b.get("finished") or str(b.get("year") or "")))
-        for b in reversed(newest[-OWN_MAX:]):
-            try:
-                work = resolve(b["title"], b.get("author") or "", b["SK"].removeprefix("BOOK#"))
-            except OutOfBudget:
-                break
-            except Exception as e:
-                print(f"Profil {b['SK']}: {e}")
-                continue
-            if work:
-                own_works[b["SK"]] = same.setdefault(work["SK"], work)  # zwei Ausgaben, ein Werk, eine Analyse
-        analyze_all(list(same.values()), month)
+        analyze_all(list({w["SK"]: w for w in own_works.values()}.values()), month)
     by_sk = {b["SK"]: b for b in mine}
     taste = profile(own_works, by_sk, today) if has_profile else {}
     liked_books = [sk for sk in own_works if int(by_sk[sk]["rating"]) >= 2]
@@ -502,12 +521,28 @@ def build(sub, today=None, pool=None, likes=None):
     # Eigene Bücher auch über ihre Werke ausschließen (Originaltitel, andere Ausgaben)
     own_keys |= {k for w in same.values() for k in w.get("keys", [])}
     nope_ids |= set(same)
-    cands = [w for w in found.values() if not excluded(w, own_keys, nope_ids)]
+    own = {
+        "keys": own_keys,
+        "titles": {
+            (main_title(t), surname(a))
+            for t, a in [
+                *((b["title"], b.get("author")) for b in [*mine, *nope]),
+                *((w["title"], w["author"]) for w in same.values()),
+                *((w["orig_title"], w["author"]) for w in same.values() if w.get("orig_title")),
+            ]
+        },
+        "ol": {w["ol_key"] for w in same.values() if w.get("ol_key")},
+    }
+    cands = [w for w in found.values() if not excluded(w, own, nope_ids)]
     # Vorsortieren ohne Analyse (billig), nur die besten werden angereichert und analysiert
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
     plain = {**ctx, "taste": {}} if not taste else ctx
     cands = sorted(cands, key=lambda w: -score(w, plain)[0])[:CANDIDATES]
     enrich_all(cands)
+    # Ohne Cover keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt, also noch mal ausschließen
+    cands = [
+        w for w in cands if w.get("enriched") == werke.ENRICH_V and w.get("cover") and not excluded(w, own, nope_ids)
+    ]
     if taste:
         analyze_all(cands, month)
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
