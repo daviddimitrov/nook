@@ -291,8 +291,10 @@ def common_books(sub, other):
     """Gemeinsam gelesene Bücher (meine Ausgabe) mit meiner und seiner Bewertung."""
     if not is_friend(sub, other):
         return None
+    mine, theirs = buecher.books_of(sub), buecher.books_of(other)
+    buecher.fill_works(mine + theirs)  # Freunde müssen Purl dafür nicht selbst öffnen
     seen, out = set(), []
-    for m, t in common(buecher.books_of(sub), buecher.books_of(other)):
+    for m, t in common(mine, theirs):
         if m["SK"] not in seen:
             seen.add(m["SK"])
             dto = buecher.to_dto(m)
@@ -344,9 +346,10 @@ def loved_books(sub, other):
     """Bücher mit 3 Herzen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
     if not is_friend(sub, other):
         return None
-    mine = buecher.books_of(sub)
+    mine, theirs = buecher.books_of(sub), buecher.books_of(other)
+    buecher.fill_works(mine + theirs)  # Freunde müssen Purl dafür nicht selbst öffnen
     seen, out = set(), []
-    for t in read(buecher.books_of(other)):
+    for t in read(theirs):
         if int(t["rating"]) == 3 and t["SK"] not in seen and not any(same_book(m, t) for m in mine):
             seen.add(t["SK"])
             dto = buecher.to_dto(t)
