@@ -37,6 +37,9 @@ export function soonText(release: string | null | undefined): string {
   return m[3] ? `erscheint am ${Number(m[3])}. ${month}` : `erscheint im ${month}`;
 }
 
+/** Neuer Name, wenn sich die Form ändert: alte gespeicherte Empfehlungen (ohne bars) brachten die Seite zum Absturz. */
+const RECS = "recs.v2";
+
 const BADGE = { brandneu: "Brandneu", neu: "Neu" } as const;
 
 function Hearts({ n }: { n: number }) {
@@ -46,7 +49,7 @@ function Hearts({ n }: { n: number }) {
 /** Empfehlungen als Story (Entwurf C): ein Buch je Seite. Wischen blättert, hoch = Klappentext,
  *  Knöpfe: Nicht für mich (nie wieder) und Merkliste. */
 export function Empfehlungen({ api }: { api: NookApi }) {
-  const [recs, setRecs] = useState<Rec[] | null>(() => cache.get<Rec[]>("recs"));
+  const [recs, setRecs] = useState<Rec[] | null>(() => cache.get<Rec[]>(RECS));
   const [at, setAt] = useState(0);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -55,7 +58,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   useEffect(() => {
     api.recs().then((r) => {
       setRecs(r);
-      cache.set("recs", r);
+      cache.set(RECS, r);
     }, () => undefined);
   }, [api]);
   useEffect(() => {
@@ -75,7 +78,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   const decide = (kind: "merk" | "nein") => {
     const rest = recs.filter((x) => x.id !== r.id);
     setRecs(rest);
-    cache.set("recs", rest);
+    cache.set(RECS, rest);
     setOpen(false);
     (kind === "merk" ? api.takeRec(r.id) : api.rejectRec(r.id)).then(
       () => notify(kind === "merk" ? "Gemerkt" : "Weg damit", kind === "merk" ? "t" : "p"),
