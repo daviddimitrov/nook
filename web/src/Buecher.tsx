@@ -727,7 +727,7 @@ export function Buecher({ api }: { api: NookApi }) {
 
 
       <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
-      <KiStern api={api} />
+      {year === null && !rate && !story && <KiStern api={api} />}
 
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}
 
