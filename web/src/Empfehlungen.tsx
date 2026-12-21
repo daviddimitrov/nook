@@ -54,6 +54,31 @@ function Hearts({ n }: { n: number }) {
 
 /** Empfehlungen als Karussell (Entwurf C, 21.12.): Nachbar-Cover schauen rein, wischen oder antippen blättert.
  *  Klappentext klappt auf. Alles passt ohne Scrollen auf den Bildschirm. */
+export const EVERY_DAYS = 30;
+
+/** Zeit vom Server (UTC ohne Zone) als Date. */
+export const utc = (at: string) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(at) ? at : `${at}Z`);
+
+/** Hinweis bei leerer Liste: wann neue Empfehlungen kommen. */
+export function nextText(next: Date | null, now = Date.now()): string {
+  if (!next || next.getTime() <= now) return "Neue kommen in der nächsten Nacht.";
+  return `Neue kommen am ${next.toLocaleDateString("de-DE", { day: "numeric", month: "long" })}.`;
+}
+
+/** Kleiner KI-Stern unten links auf dem Startbildschirm (Entwurf A2, 21.12.), nur mit mindestens einer Empfehlung. */
+export function KiStern({ api }: { api: NookApi }) {
+  const [n, setN] = useState(() => cache.get<Rec[]>(RECS)?.length ?? 0);
+  useEffect(() => {
+    api.recs().then((all) => setN(all.filter((x) => x.cover).length), () => undefined);
+  }, [api]);
+  if (!n) return null;
+  return (
+    <a className="ki-stern" href="#empfehlungen" aria-label="Empfehlungen für dich">
+      <i className="bi bi-stars" />
+    </a>
+  );
+}
+
 export function Empfehlungen({ api }: { api: NookApi }) {
   const [recs, setRecs] = useState<Rec[] | null>(() => cache.get<Rec[]>(RECS));
   const [at, setAt] = useState(0);
@@ -63,6 +88,11 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   const box = useRef<HTMLDivElement>(null);
   const start = useRef<number | null>(null);
 
+  // Nächste Liste: 30 Tage nach der letzten Berechnung (Davids Entscheidung 21.12.)
+  const [next, setNext] = useState<Date | null>(null);
+  useEffect(() => {
+    api.recsRun().then((run) => setNext(run.at ? new Date(utc(run.at).getTime() + EVERY_DAYS * 86_400_000) : null), () => undefined);
+  }, [api]);
   useEffect(() => {
     api.recs().then((all) => {
       const r = all.filter((x) => x.cover); // ohne Cover nie zeigen
@@ -88,7 +118,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   }, [loaded]);
 
   if (recs === null) return <div className="empty">Lädt …</div>;
-  if (!recs.length) return <div className="empty">Gerade keine Empfehlungen. Neue kommen in der Nacht.</div>;
+  if (!recs.length) return <div className="empty">Gerade keine Empfehlungen. {nextText(next)}</div>;
 
   const i = Math.min(at, recs.length - 1);
   const r = recs[i];

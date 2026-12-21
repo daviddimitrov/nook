@@ -1,6 +1,6 @@
 import json
 import re
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
 import pytest
@@ -288,34 +288,34 @@ def test_lauf_protokolliert_kosten(welt, db):
     assert lauf["stats"]["model"] == empfehlungen.ADVISORS[0][0] and float(lauf["stats"]["usd"]) > 0 and lauf["at"]
 
 
-def test_nachts_fifo_und_neue_bewertung(welt, db, monkeypatch):
+def test_nachts_nur_faellige_alle_30_tage(welt, db, monkeypatch):
     built = []
     monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": "2026-12-01T00:00:00"})
-    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": "2026-11-01T00:00:00"})
-    assert empfehlungen.nightly({}, None) == {"done": 2}
-    assert built == ["u2", "u1"]  # älteste Liste zuerst
-    # Volle, frische Listen ohne neue Bewertung: nichts zu tun
     now = date.today().isoformat() + "T00:00:00"
+    old = (date.today() - timedelta(days=30)).isoformat() + "T00:00:00"
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": now})  # altes Verfahren: neu
+    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": old, "v": empfehlungen.REC_V})  # 30 Tage
+    assert empfehlungen.nightly({}, None) == {"done": 2}
+    assert sorted(built) == ["u1", "u2"]
+    # Frisch und aktuelles Verfahren: nichts zu tun, auch nach neuer Bewertung oder leer gewischt
     for sub in ("u1", "u2"):
-        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_META", "done_at": now})
-        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_LIST", "items": [{"id": str(n)} for n in range(20)]})
+        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_META", "done_at": now, "v": empfehlungen.REC_V})
+        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_LIST", "items": []})
+    status, _ = call("PUT", "/api/books/j1", {"status": "gelesen", "rating": 2}, sub="u2", name="judith")
+    assert status == 200
     built.clear()
     empfehlungen.nightly({}, None)
     assert built == []
-    # judith bewertet ein Buch: ihre und Davids Liste sind beim nächsten Lauf dran
-    status, _ = call("PUT", "/api/books/j1", {"status": "gelesen", "rating": 2}, sub="u2", name="judith")
-    assert status == 200
-    empfehlungen.nightly({}, None)
-    assert sorted(built) == ["u1", "u2"]
 
 
-def test_nachts_hoechstens_max_users(welt, monkeypatch):
-    monkeypatch.setattr(empfehlungen, "MAX_USERS", 1)
-    built = []
+def test_nachts_je_person_eigener_lauf(welt, monkeypatch):
+    invoked, built = [], []
+    monkeypatch.setattr(empfehlungen.lambda_client, "invoke", lambda **kw: invoked.append(json.loads(kw["Payload"])))
     monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
-    empfehlungen.nightly({}, None)
-    assert len(built) == 1
+    ctx = type("Ctx", (), {"function_name": "RecsFn"})()
+    assert empfehlungen.nightly({}, ctx) == {"done": 2}
+    assert sorted(i["sub"] for i in invoked) == ["u1", "u2"] and built == []
+    assert empfehlungen.nightly({"sub": "u1"}, ctx) == {"done": 1} and built == ["u1"]
 
 
 def test_einmal_ausloeser_eine_person(welt, db, monkeypatch):
@@ -399,10 +399,10 @@ def test_hilfen():
     assert empfehlungen.json_part('{"a": [1]}', int) == [1]
     assert empfehlungen.is_new(2026, TODAY) and not empfehlungen.is_new(2025, TODAY)
     assert empfehlungen.is_new(2025, date(2026, 3, 1)) and not empfehlungen.is_new(None, TODAY)
-    assert empfehlungen.due({}, 0, TODAY)
-    assert empfehlungen.due({"at": "2026-12-19"}, 5, TODAY)  # fast leer
-    assert not empfehlungen.due({"done_at": "2026-12-19T01:00:00"}, 20, TODAY)
-    assert empfehlungen.due({"done_at": "2026-12-19T01:00:00", "dirty_at": "2026-12-19T09:00:00"}, 20, TODAY)
+    v = empfehlungen.REC_V
+    assert empfehlungen.due({}, TODAY) and empfehlungen.due({"done_at": "2026-12-19T01:00:00"}, TODAY)
+    assert not empfehlungen.due({"done_at": "2026-11-20T01:00:00", "v": v}, TODAY)
+    assert empfehlungen.due({"done_at": "2026-11-19T01:00:00", "v": v}, TODAY)
     assert empfehlungen.weeks(date(2026, 1, 5), 2) == "wvn=26,A02 or wvn=26,A01"
     assert empfehlungen.weeks(date(2026, 1, 5), 1, "N") == "wvn=26,N02"
     page = "<div><p><strong>Love your Enemy …</strong></p><p>Seit 150 Jahren &amp; mehr.<br />Iris</p>"
