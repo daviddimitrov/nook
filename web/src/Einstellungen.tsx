@@ -5,6 +5,7 @@ import { cache, errorText } from "./api";
 import { Avatar, AvatarPicker } from "./Avatar";
 import { logout, userName } from "./auth";
 import { booksCsv, recommendPrompt } from "./buecher";
+import { Goodreads } from "./Goodreads";
 import { PasswordInput } from "./Login";
 import { notify } from "./meldungen";
 import { PushToggle } from "./PushToggle";
@@ -65,7 +66,7 @@ function DeleteAccount({ api, onClose }: { api: NookApi; onClose: () => void }) 
   );
 }
 
-/** Einstellungen: Profilbild, Mitteilungen, Prompt für das nächste Buch, CSV, Abmelden, Konto löschen. */
+/** Einstellungen: Profilbild, Mitteilungen, Prompt für das nächste Buch, CSV, Goodreads-Import, Abmelden, Konto löschen. */
 export function Einstellungen({ api }: { api: NookApi }) {
   // Letztes Profilbild aus dem Speicher, damit es nicht nachlädt
   const [avatar, setAvatar] = useState<string | null>(() => cache.get<string>("avatar"));
@@ -73,6 +74,7 @@ export function Einstellungen({ api }: { api: NookApi }) {
   const [copied, setCopied] = useState("");
   const [csv, setCsv] = useState("");
   const [deleting, setDeleting] = useState(false);
+  const [goodreads, setGoodreads] = useState(false);
   useEffect(() => {
     api.me().then((m) => {
       setAvatar(m.avatar);
@@ -127,6 +129,10 @@ export function Einstellungen({ api }: { api: NookApi }) {
       >
         <i className="bi bi-filetype-csv" /> {csv || "Meine Bücher als CSV herunterladen"}
       </button>
+      <button type="button" className="btn settings-btn" onClick={() => setGoodreads(true)}>
+        <i className="bi bi-box-arrow-in-down" /> Bücher von Goodreads importieren
+      </button>
+      {goodreads && <Goodreads api={api} onClose={() => setGoodreads(false)} />}
 
       <div className="section-head static">
         <span>Konto</span>

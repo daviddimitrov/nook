@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from "react";
 
 import { NookApi } from "./api";
 import { AvatarPicker } from "./Avatar";
+import { offerGoodreads } from "./goodreads";
 import { openWelcome } from "./willkommen";
 import { forgotPassword, login, register, resetPassword, type AppConfig } from "./auth";
 
@@ -85,6 +86,7 @@ export function Login({ config, invite, onDone }: { config: AppConfig; invite: s
             if (!step2) return setStep2(true);
             await register(config, invite ?? "", name, email, password);
             openWelcome();
+            offerGoodreads();
             if (avatar) await new NookApi().setAvatar(avatar).catch(() => undefined);
             window.history.replaceState(null, "", "/");
             onDone();
