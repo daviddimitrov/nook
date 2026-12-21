@@ -4,7 +4,7 @@ import { cache, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
-import { Empfehlungen } from "./Empfehlungen";
+import { Empfehlungen, utc } from "./Empfehlungen";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
 import { Willkommen } from "./Willkommen";
@@ -147,7 +147,7 @@ function LetzterLauf({ api }: { api: NookApi }) {
   const s = run.stats;
   return (
     <p className="demo-run">
-      Letzter Lauf {new Date(run.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}:{" "}
+      Letzter Lauf {utc(run.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}:{" "}
       {s.count ?? 0} Empfehlungen aus {s.picks ?? 0} Vorschlägen, {s.model ?? "?"},{" "}
       {(s.usd ?? 0).toLocaleString("de-DE", { style: "currency", currency: "USD", maximumFractionDigits: 3 })} (
       {(s.tokens_in ?? 0).toLocaleString("de-DE")} Tokens rein, {(s.tokens_out ?? 0).toLocaleString("de-DE")} raus)

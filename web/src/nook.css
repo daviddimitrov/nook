@@ -330,6 +330,13 @@
 .avatar.ring-fr { --c: #EC4FA8; }
 .demo-links { display: flex; flex-direction: column; align-items: flex-start; gap: 12px; }
 .demo-links a.btn { text-decoration: none; }
+/* KI-Stern unten links auf dem Startbildschirm (Entwurf A2, 21.12.): klein, dunkles Glas, dünner Verlaufsrand */
+.ki-stern { position: fixed; left: 16px; bottom: calc(env(safe-area-inset-bottom) + 22px); z-index: 40; width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; font-size: 18px; text-decoration: none; border: 1px solid transparent; background: linear-gradient(rgba(27,11,48,.85), rgba(27,11,48,.85)) padding-box, var(--logo-gr) border-box; box-shadow: 0 0 12px -4px #7B6CF6; animation: ki-glow 4s ease-in-out infinite; }
+.ki-stern i { background: linear-gradient(120deg, #6BF5E0, #B37BFF, #EC4FA8); -webkit-background-clip: text; background-clip: text; color: transparent; display: inline-block; animation: ki-breathe 4s ease-in-out infinite; }
+@keyframes ki-glow { 50% { box-shadow: 0 0 16px -2px #EC4FA8; } }
+@keyframes ki-breathe { 50% { transform: rotate(12deg) scale(1.08); opacity: .85; } }
+@media (min-width: 900px) { .ki-stern { left: calc(232px + 16px); } }
+@media (prefers-reduced-motion: reduce) { .ki-stern, .ki-stern i { animation: none; } }
 .demo-run { font-size: 13px; opacity: 0.75; max-width: 520px; }
 .demo-err { color: #ff8a8a; }
 /* Bewerten im Karussell (Willkommen, Goodreads) */

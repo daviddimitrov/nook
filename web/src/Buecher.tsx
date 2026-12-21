@@ -5,6 +5,7 @@ import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { Blasen } from "./Blasen";
+import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
@@ -726,6 +727,7 @@ export function Buecher({ api }: { api: NookApi }) {
 
 
       <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
+      <KiStern api={api} />
 
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}
 

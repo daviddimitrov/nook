@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { countdown, dotRange, gestureOf, SWIPE_PX, soonText } from "./Empfehlungen";
+import { countdown, dotRange, gestureOf, nextText, SWIPE_PX, soonText, utc } from "./Empfehlungen";
 
 describe("Empfehlungen", () => {
   it("erkennt Wische und zeigt höchstens 7 Punkte", () => {
@@ -23,5 +23,13 @@ describe("Empfehlungen", () => {
     expect(soonText("2027-01-02")).toBe("erscheint am 2. Januar");
     expect(soonText("2027-03")).toBe("erscheint im März");
     expect(soonText(null)).toBe("erscheint bald");
+  });
+  it("Server-Zeit ist UTC, leere Liste nennt den nächsten Termin", () => {
+    expect(utc("2026-12-21T15:27:00").toISOString()).toBe("2026-12-21T15:27:00.000Z");
+    expect(utc("2026-12-21T15:27:00+01:00").toISOString()).toBe("2026-12-21T14:27:00.000Z");
+    const now = Date.parse("2026-12-21T12:00:00Z");
+    expect(nextText(new Date("2027-01-20T15:00:00Z"), now)).toBe("Neue kommen am 20. Januar.");
+    expect(nextText(new Date("2026-12-20T15:00:00Z"), now)).toBe("Neue kommen in der nächsten Nacht.");
+    expect(nextText(null, now)).toBe("Neue kommen in der nächsten Nacht.");
   });
 });
