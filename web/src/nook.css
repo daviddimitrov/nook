@@ -144,8 +144,8 @@
 /* Dunkles Glas hinter Kopfzeile und iOS-Statusleiste, deckt die Knöpfe ganz ab und läuft darunter weich aus (nur Handy, am Mac steht die Seitenleiste) */
 @media (max-width: 899px) {
   .nook .main::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: calc(env(safe-area-inset-top) + 92px); z-index: 29; pointer-events: none; background: rgba(20,8,38,.8); backdrop-filter: blur(20px) saturate(140%); -webkit-backdrop-filter: blur(20px) saturate(140%); -webkit-mask-image: linear-gradient(#000 calc(100% - 32px), transparent); mask-image: linear-gradient(#000 calc(100% - 32px), transparent); }
-  /* Safari 26 (Browser): Statusleiste liegt über dem Seiteninhalt, gefärbt wird sie nur aus einer festen, deckenden Fläche an der Oberkante. Das Glas ist halbdurchsichtig und zählt nicht, daher dieser Streifen. */
-  .nook .main::after { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 4px; z-index: 29; pointer-events: none; background-color: #140826; }
+  /* Safari 26 (Browser) färbt die Statusleiste nur nach einem echten festen Element (kein ::before, kein backdrop-filter) über 10 px Höhe mit deckender background-color. Die Maske blendet es sichtbar ins Glas aus. */
+  .statusbar-fill { position: fixed; top: 0; left: 0; right: 0; height: 24px; z-index: 29; pointer-events: none; background-color: #140826; -webkit-mask-image: linear-gradient(#000, transparent); mask-image: linear-gradient(#000, transparent); }
 }
 .nook #topbar-slot { margin-left: auto; }
 @media (min-width: 900px) { .nook .topbar-title { display: none; } }
