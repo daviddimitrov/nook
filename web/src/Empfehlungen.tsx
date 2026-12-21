@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 
 import { cache, errorText, type NookApi } from "./api";
+import { gross } from "./Avatar";
 import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
 import type { Rec } from "./types";
@@ -56,7 +57,8 @@ export function Empfehlungen({ api }: { api: NookApi }) {
   const start = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
-    api.recs().then((r) => {
+    api.recs().then((all) => {
+      const r = all.filter((x) => x.cover); // ohne Cover nie zeigen
       setRecs(r);
       cache.set(RECS, r);
     }, () => undefined);
@@ -88,6 +90,8 @@ export function Empfehlungen({ api }: { api: NookApi }) {
       },
     );
   };
+  // Cover lädt nicht oder ist nur ein Platzhalter: Buch still überspringen (nicht ablehnen)
+  const drop = () => setRecs(recs.filter((x) => x.id !== r.id));
   const cd = r.status === "bald" ? countdown(r.release, now) : null;
   const friends = r.bars.filter((b) => b.friend);
 
@@ -127,7 +131,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
           {friends.map((f) => (
             <div key={f.label} className="rs-friend">
               <span className="rs-av">{f.label.slice(0, 1).toUpperCase()}</span>
-              <div><b>{f.label}</b> <Hearts n={f.hearts} /><div className="muted">hat es gelesen</div></div>
+              <div><b>{gross(f.label)}</b> <Hearts n={f.hearts} /><div className="muted">hat es gelesen</div></div>
             </div>
           ))}
         </div>
@@ -135,7 +139,13 @@ export function Empfehlungen({ api }: { api: NookApi }) {
         <div className="rs-page" key={r.id}>
           <div className="rs-head"><span>{r.head}</span></div>
           <div className="rs-cover-wrap">
-            <Cover src={r.cover} title={r.title} className="rs-cover" eager />
+            <img
+              className="rs-cover"
+              src={r.cover ?? ""}
+              alt=""
+              onError={drop}
+              onLoad={(e) => e.currentTarget.naturalWidth < 60 && drop()}
+            />
             {r.status && r.status !== "bald" && <span className="rs-badge tilt">{BADGE[r.status]}</span>}
           </div>
           <h2 className="rs-title">{r.title}</h2>
@@ -152,7 +162,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
               {r.bars.map((b) => (
                 <div key={b.label} className={b.friend ? "f" : ""}>
                   <span>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= b.level ? "on" : ""} />)}</span>
-                  <small>{b.label}{b.friend && <> <Hearts n={b.hearts} /></>}</small>
+                  <small>{b.friend ? gross(b.label) : b.label}{b.friend && <> <Hearts n={b.hearts} /></>}</small>
                 </div>
               ))}
             </div>
