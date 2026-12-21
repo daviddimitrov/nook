@@ -20,6 +20,11 @@ describe("spectra", () => {
     expect(v["Merkliste voll"]).toBeCloseTo(1 / 40);
     expect(v["viel Leser"]).toBe(0);
   });
+  it("viel Leser je bekanntem Lesejahr, logarithmisch: 12 im Jahr ist schon weit rechts", () => {
+    const books = alsBuecher([...Array.from({ length: 12 }, () => buch({})), buch({ year: null })]);
+    const v = spectra(books).find((s) => s.right === "viel Leser")?.value ?? 0;
+    expect(v).toBeGreaterThan(0.55);
+  });
   it("paare nur mit Daten auf beiden Seiten", () => {
     const a = spectra(alsBuecher([buch({ pages: 150 })]));
     const b = spectra(alsBuecher([buch({ pages: 600 }), buch({ authorGender: "w" })]));

@@ -27,7 +27,9 @@ function parallelShare(books: Book[]): number | null {
 /** Lese-DNA über das Lebenswerk: alle gelesenen Bücher (je Buch die letzte Lesung) plus die Merkliste. Ohne KI, nur aus vorhandenen Daten. */
 export function spectra(all: Book[]): Spectrum[] {
   const done = lifetime(readings(all)).books.filter((b) => (b.rating ?? 0) > 0);
-  const years = new Set(done.map((b) => b.year)).size || 1;
+  // Bücher pro Lesejahr nur aus Büchern mit bekanntem Jahr („Früher“ ist kein Jahr)
+  const withYear = done.filter((b) => b.year);
+  const years = new Set(withYear.map((b) => b.year)).size;
   const genres = new Map<string, number>();
   for (const b of done) if (b.genre) genres.set(b.genre, (genres.get(b.genre) ?? 0) + 1);
   const withGenre = done.filter((b) => b.genre).length;
@@ -40,8 +42,8 @@ export function spectra(all: Book[]): Spectrum[] {
   return [
     s("dünn", "dick", map(mean(pages), (x) => scale(x, 150, 600))),
     s("langsam", "schnell", map(mean(days), (x) => 1 - scale(x, 2, 30))),
-    s("wenig Leser", "viel Leser", done.length ? scale(done.length / years, 5, 50) : null),
-    s("Roman", "Sachbuch", withGenre ? clamp((2 * done.filter((b) => NONFICTION.includes(b.genre ?? "")).length) / withGenre) : null),
+    s("wenig Leser", "viel Leser", years ? scale(Math.log(withYear.length / years), Math.log(2), Math.log(40)) : null),
+    s("Roman", "Sachbuch", withGenre ? done.filter((b) => NONFICTION.includes(b.genre ?? "")).length / withGenre : null),
     s("alt", "neu", map(mean(dated), (x) => scale(x, 1950, 2025))),
     s("Merkliste leer", "Merkliste voll", all.length ? scale(all.filter((b) => b.status === "merk").length, 0, 40) : null),
     s("einzeln", "parallel", map(parallelShare(done), (x) => clamp(x * 2))),
