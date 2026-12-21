@@ -648,11 +648,19 @@ def all_users(sk):
 
 def nightly(event, context):
     """EventBridge, jede Nacht: fällige Personen, älteste Liste zuerst, höchstens MAX_USERS.
-    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
+    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig).
+    {"name": "moonboy"}: nur diese Person (Name im Profil), sofort."""
     today = date.today()
-    only = (event or {}).get("sk")
+    name = (event or {}).get("name")
+    only = (event or {}).get("sk") or ("PROFILE" if name else None)
     queue = []
     for sub in all_users(only or "PROFILE"):
+        if (
+            name
+            and (table.get_item(Key={"PK": f"USER#{sub}", "SK": "PROFILE"}).get("Item") or {}).get("name", "").lower()
+            != name
+        ):
+            continue
         meta = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_META"}).get("Item") or {}
         lst = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_LIST"}).get("Item") or {}
         left = len(lst.get("items", [])) if lst else len(query_all(f"USER#{sub}", "REC#"))

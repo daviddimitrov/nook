@@ -318,6 +318,13 @@ def test_nachts_hoechstens_max_users(welt, monkeypatch):
     assert len(built) == 1
 
 
+def test_einmal_ausloeser_eine_person(welt, db, monkeypatch):
+    built = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    assert empfehlungen.nightly({"name": "judith"}, None) == {"done": 1}
+    assert built == ["u2"]
+
+
 def test_einmal_ausloeser_nur_importierte(welt, db, monkeypatch):
     built = []
     monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
