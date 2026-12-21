@@ -9,6 +9,7 @@ from decimal import Decimal
 import buecher
 import empfehlungen
 import freunde
+import goodreads
 import push
 import regal
 import session
@@ -125,6 +126,10 @@ def regal_update(me, p, q, body):
 def regal_drop(me, p, q, body):
     regal.drop(me["sub"])
     return 204, None
+
+
+def goodreads_import(me, p, q, body):
+    return 200, goodreads.run(me["sub"], body.get("rows"))
 
 
 def regal_finish(me, p, q, body):
@@ -353,6 +358,7 @@ ROUTES = [
     ("GET", r"/api/books/cover", books_cover),
     ("POST", r"/api/regal/foto", regal_foto),
     ("POST", r"/api/regal/fertig", regal_finish),
+    ("POST", r"/api/goodreads", goodreads_import),
     ("GET", r"/api/regal", regal_list),
     ("POST", r"/api/regal", regal_add),
     ("PUT", rf"/api/regal/{ID}", regal_update),

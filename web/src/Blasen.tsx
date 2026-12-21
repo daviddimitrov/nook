@@ -6,6 +6,8 @@ import { Avatar, gross } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover, MonatsRueckblick } from "./BuecherRueckblick";
 import { monthReview } from "./buecher";
+import { dropGoodreads, goodreadsBubble } from "./goodreads";
+import { Goodreads } from "./Goodreads";
 import { FRIENDS_CHANGED, friendsChanged, POLL_MS, REGAL_CHANGED, REGAL_OPEN } from "./poll";
 import { Regal } from "./Regal";
 import { decided } from "./regal";
@@ -28,6 +30,9 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
   const [books, setBooks] = useState<Book[]>([]);
   const [monatSeen, setMonatSeen] = useState(() => localStorage.getItem(MONAT_KEY));
   const [monat, setMonat] = useState(false);
+  const [grOffer, setGrOffer] = useState(goodreadsBubble);
+  const [gr, setGr] = useState(false);
+  const closeGr = () => (dropGoodreads(), setGrOffer(false));
   useEffect(() => {
     api.books().then(setBooks, () => undefined);
   }, [api]);
@@ -77,9 +82,24 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
   return (
     <>
       {wizard && <Regal api={api} onClose={() => setWizard(false)} />}
+      {gr && <Goodreads api={api} onClose={() => setGr(false)} />}
       {monat && m && <MonatsRueckblick api={api} m={m} onClose={() => setMonat(false)} />}
-      {(items.length > 0 || monatNew || (regal.length > 0 && !wizard)) && (
+      {(items.length > 0 || monatNew || grOffer || (regal.length > 0 && !wizard)) && (
         <div className="bubbles">
+          {grOffer && (
+            <div className="bubble gr-bubble">
+              <button type="button" className="gr-bubble-go" onClick={() => { closeGr(); setGr(true); }}>
+                <span className="bubble-icon"><i className="bi bi-box-arrow-in-down" /></span>
+                <span>
+                  <b>Bücher von Goodreads holen?</b>
+                  <small>In 3 Schritten rüber · tippen</small>
+                </span>
+              </button>
+              <button type="button" className="gr-bubble-x" aria-label="Nicht mehr anzeigen" onClick={closeGr}>
+                <i className="bi bi-x" />
+              </button>
+            </div>
+          )}
           {monatNew && (
             <button type="button" className="bubble" onClick={() => { seenMonat(); setMonat(true); }}>
               <span className="bubble-icon"><i className="bi bi-calendar2-heart" /></span>
