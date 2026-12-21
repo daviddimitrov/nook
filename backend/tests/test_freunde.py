@@ -347,5 +347,18 @@ def test_neue_konten_warten_auf_freigabe(people, monkeypatch):
     monkeypatch.setenv("USER_POOL_ID", "pool")
     assert boss("DELETE", "/api/freigaben/n2")[0] == 204
     assert deleted == ["tom"]
-    assert [i for i in freunde.table.scan()["Items"] if "n2" in str(i)] == []
+    assert [i for i in freunde.table.scan()["Items"] if i["PK"] != "GONE" and "n2" in str(i)] == []
     assert boss("GET", "/api/freigaben")[1] == []
+    # Alter Login des Abgelehnten legt kein neues Profil an
+    assert tom("GET", "/api/me")[0] == 401
+    assert freunde.get(freunde.user_key("n2", "PROFILE")) is None
+
+
+def test_purge_raeumt_konto_ohne_login_auf(people):
+    import api
+
+    login("z1", "yes")
+    assert api.handler({"purge": "yes"}, None) == {"ok": True}
+    assert [i for i in freunde.table.scan()["Items"] if i["PK"] != "GONE" and "z1" in str(i)] == []
+    assert call("GET", "/api/me", sub="z1", name="yes")[0] == 401
+    assert call("GET", "/api/users", query={"name": "yes"})[0] == 404

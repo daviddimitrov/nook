@@ -253,6 +253,25 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
+        # Einmal beim Deploy (21.12.): Testkonto „yes“ aufräumen, abgelehnt vor dem GONE-Fix (Davids Test)
+        cr.AwsCustomResource(
+            self,
+            "PurgeYes20261221",
+            on_create=cr.AwsSdkCall(
+                service="Lambda",
+                action="invoke",
+                parameters={
+                    "FunctionName": api_fn.function_name,
+                    "InvocationType": "Event",
+                    "Payload": '{"purge": "yes"}',
+                },
+                physical_resource_id=cr.PhysicalResourceId.of("purge-yes-20261221"),
+            ),
+            policy=cr.AwsCustomResourcePolicy.from_statements(
+                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[api_fn.function_arn])]
+            ),
+            install_latest_aws_sdk=False,
+        )
         # Einmal beim Deploy (21.12., Leseberater mit Lese-DNA): Empfehlungen nur für moonboy.
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
