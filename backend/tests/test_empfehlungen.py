@@ -182,10 +182,27 @@ def test_cold_start_unter_zehn_bewertungen(welt, db):
 
 
 def test_budget_stoppt_externe_abfragen(welt, db):
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": 995, "calls_month": "2026-12"})
+    empfehlungen.build("u1", TODAY)
+    before = call("GET", "/api/recs")[1]
+    assert before
+    # Neue Anreicherung (Version), aber Budget fast aus: alte Anreicherung reicht, Liste bleibt voll
+    for w in empfehlungen.werke.pool():
+        db.update_item(
+            Key={"PK": "WORK", "SK": w["SK"]}, UpdateExpression="SET enriched = :v", ExpressionAttributeValues={":v": 1}
+        )
+    budget = empfehlungen.API_BUDGET - 5
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": budget, "calls_month": "2026-12"})
     empfehlungen.build("u1", TODAY)
     assert empfehlungen.stats["api"] <= 5
     assert empfehlungen.stats["calls"] <= empfehlungen.API_BUDGET
+    kept = call("GET", "/api/recs")[1]
+    assert kept and {r["id"] for r in kept} <= {r["id"] for r in before}
+    # Gar nichts gefunden: leere Liste überschreibt die volle nicht
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": empfehlungen.API_BUDGET, "calls_month": "2026-12"})
+    for w in empfehlungen.werke.pool():
+        db.delete_item(Key={"PK": "WORK", "SK": w["SK"]})
+    empfehlungen.build("u1", TODAY)
+    assert call("GET", "/api/recs")[1] == kept
 
 
 def test_kostendeckel_ohne_claude(welt, db):

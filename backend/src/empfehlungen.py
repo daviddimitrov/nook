@@ -38,7 +38,7 @@ MIN_SCORE = 0.3  # Qualität vor Menge: schlechter passende Bücher fallen weg, 
 REFILL_BELOW = 10
 EVERY_DAYS = 30
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
-API_BUDGET = 1000  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; erster Lauf ~4 je eigenem Buch
+API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
 OWN_MAX = 60  # so viele eigene Bücher (neueste zuerst) gehen ins Profil
 MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
 ATTEMPTS = 2
@@ -656,16 +656,15 @@ def build(sub, today=None, pool=None, likes=None):
     cands = sorted(cands, key=lambda w: -score(w, plain)[0])[:CANDIDATES]
     enrich_all(cands)
     # Ohne Cover keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt, also noch mal ausschließen
-    cands = [
-        w for w in cands if w.get("enriched") == werke.ENRICH_V and w.get("cover") and not excluded(w, own, nope_ids)
-    ]
+    cands = [w for w in cands if w.get("enriched") and w.get("cover") and not excluded(w, own, nope_ids)]
     if taste:
         analyze_all(cands, month)
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
     scored = sorted(((score(w, ctx), w) for w in cands), key=lambda p: (-p[0][0], p[1]["SK"]))
     best = [(r, w) for (s, r), w in scored if s >= MIN_SCORE or not taste][:SIZE]
     # Score-Band 5 (Volltreffer) bis 1 nach Rang in der eigenen Liste
-    publish(sub, [rec(w, r, today, 5 - n * 5 // len(best), why(w, ctx)) for n, (r, w) in enumerate(best)], today)
+    if best or not (current(sub) or {}).get("items"):  # leer (z. B. Budget aus) überschreibt keine volle Liste
+        publish(sub, [rec(w, r, today, 5 - n * 5 // len(best), why(w, ctx)) for n, (r, w) in enumerate(best)], today)
     for w in cands:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
         table.update_item(
             Key={"PK": "WORK", "SK": w["SK"]},
