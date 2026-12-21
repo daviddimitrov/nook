@@ -163,3 +163,10 @@ export interface Rec {
   /** Gründe als Säulen, Stärke 1–5; Freund:innen mit Namen und Herzen */
   bars: { label: string; level: number; hearts: number; friend: boolean }[];
 }
+
+/** Letzter Empfehlungs-Lauf (Demo-Seite). */
+export interface RecsRun {
+  at: string | null;
+  error: string | null;
+  stats: { count?: number; picks?: number; model?: string; usd?: number; tokens_in?: number; tokens_out?: number };
+}

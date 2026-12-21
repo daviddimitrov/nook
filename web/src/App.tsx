@@ -10,7 +10,7 @@ import { Meldungen } from "./Meldungen";
 import { Willkommen } from "./Willkommen";
 import { closeWelcome, DEMO_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
-import type { Book } from "./types";
+import type { Book, RecsRun } from "./types";
 
 type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo";
 const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo" };
@@ -116,6 +116,7 @@ export function App({ api }: { api: NookApi }) {
               <a className="btn" href="#empfehlungen">
                 Empfehlungen ansehen
               </a>
+              <LetzterLauf api={api} />
             </div>
           ) : (
             <Einstellungen api={api} />
@@ -133,5 +134,24 @@ export function App({ api }: { api: NookApi }) {
       <div className="statusbar-fill" aria-hidden="true" />
       <Meldungen />
     </div>
+  );
+}
+
+/** Demo: was der letzte Empfehlungs-Lauf gekostet hat (zum Testen des Leseberaters). */
+function LetzterLauf({ api }: { api: NookApi }) {
+  const [run, setRun] = useState<RecsRun | null>(null);
+  useEffect(() => {
+    api.recsRun().then(setRun, () => undefined);
+  }, [api]);
+  if (!run?.at) return null;
+  const s = run.stats;
+  return (
+    <p className="demo-run">
+      Letzter Lauf {new Date(run.at).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}:{" "}
+      {s.count ?? 0} Empfehlungen aus {s.picks ?? 0} Vorschlägen, {s.model ?? "?"},{" "}
+      {(s.usd ?? 0).toLocaleString("de-DE", { style: "currency", currency: "USD", maximumFractionDigits: 3 })} (
+      {(s.tokens_in ?? 0).toLocaleString("de-DE")} Tokens rein, {(s.tokens_out ?? 0).toLocaleString("de-DE")} raus)
+      {run.error && <span className="demo-err"> Fehler: {run.error}</span>}
+    </p>
   );
 }
