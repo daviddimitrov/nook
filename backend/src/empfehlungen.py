@@ -680,6 +680,11 @@ def nightly(event, context):
         return {"done": 0}
     if event.get("sub"):
         return {"done": int(run(event["sub"], today))}
+    # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
+    for sub in all_users("PROFILE"):
+        buecher.fill_works(buecher.books_of(sub), limit=None)
+    if event.get("werke"):
+        return {"done": 0}
     werke.prune(werke.pool(), set())  # vor den Läufen: die schreiben gleich, was sie benutzen
     name = event.get("name")
     only = event.get("sk") or ("PROFILE" if name else None)
