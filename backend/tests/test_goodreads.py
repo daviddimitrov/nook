@@ -6,7 +6,7 @@ HIT = {"googleId": "g1", "title": "Der Marsianer", "author": "Andy Weir", "cover
 
 
 def test_herzen_und_jahr():
-    assert [goodreads.hearts(s) for s in (5, 4, 3, 1, 0)] == [3, 2, 1, 1, 2]
+    assert [goodreads.hearts(s) for s in (5, 4, 3, 1)] == [3, 2, 1, 1]
     assert goodreads.year_of("2025/03/14") == 2025
     assert goodreads.year_of("") == 0 and goodreads.year_of("1066/01/01") == 0
 
@@ -48,3 +48,15 @@ def test_import_paket(profile, monkeypatch):
     # Selbst gesucht
     pick = {**rows[3], "hit": {**HIT, "googleId": "g9", "title": "Gefunden", "author": "Niemand"}}
     assert call("POST", "/api/goodreads", {"rows": [pick]})[1][0]["result"] == "neu"
+
+
+def test_ohne_sterne_erst_bewerten(profile, monkeypatch):
+    monkeypatch.setattr(goodreads, "find", lambda r: HIT)
+    row = {"title": "The Martian", "author": "Andy Weir", "shelf": "read", "stars": 0}
+    (out,) = call("POST", "/api/goodreads", {"rows": [row]})[1]
+    assert out["result"] == "bewerten" and out["hit"]["googleId"] == "g1"
+    assert call("GET", "/api/books")[1] == []
+    rated = {**row, "hit": out["hit"], "rating": 0, "read": "2023/01/01"}
+    assert call("POST", "/api/goodreads", {"rows": [rated]})[1][0]["result"] == "neu"
+    (book,) = call("GET", "/api/books")[1]
+    assert book["status"] == "gelesen" and book["rating"] == 0

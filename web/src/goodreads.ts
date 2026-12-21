@@ -1,5 +1,8 @@
 /** Goodreads-Import: CSV lesen (goodreads_library_export.csv), ohne React. */
 
+/** neu, schon da, nicht gefunden, oder gelesen ohne Sterne: erst bewerten */
+export type GoodreadsResult = "neu" | "da" | "fehlt" | "bewerten";
+
 export type GoodreadsRow = { title: string; author: string; isbn: string; isbn13: string; shelf: string; stars: number; read: string };
 
 /** CSV mit Anführungszeichen, Kommas und Zeilenumbrüchen in Feldern (Rezensionen). */

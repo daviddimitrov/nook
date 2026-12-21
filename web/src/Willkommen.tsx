@@ -2,15 +2,13 @@ import { useEffect, useRef, useState } from "react";
 
 import { errorText, type NookApi } from "./api";
 import { GENRES } from "./buecher";
+import { Bewerten } from "./Bewerten";
 import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
 import type { BookHit } from "./types";
 import { fresh, STEPS } from "./willkommen";
 
 type Step = "lese" | "genres" | "raster" | "herzen";
-const NOW = new Date().getFullYear();
-/** Jahre fürs Rad: 0 = „Früher“ (unbekannt), dann dieses Jahr rückwärts 30 Jahre */
-const YEARS = [0, ...Array.from({ length: 30 }, (_, i) => NOW - i)];
 const COLORS: Record<Step, string> = { lese: "#5B2C8F", genres: "#2C5B8F", raster: "#1d6b66", herzen: "#8F2C6B" };
 
 /** Willkommens-Interview (Entwurf A): Was liest du gerade, Lieblingsgenres, Schon gelesen?, Wie fandest du sie? */
@@ -24,14 +22,12 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
   const [batch, setBatch] = useState(0); // geladene Pakete (30, 60, 99)
   const [read, setRead] = useState<Record<string, number | null>>({}); // googleId → Herzen (0 = abgebrochen, null = offen)
   const [years, setYears] = useState<Record<string, number>>({}); // googleId → Lesejahr, 0 = unbekannt („Früher“)
-  const [pos, setPos] = useState(0); // Buch auf der Bewertungskarte
   const [saving, setSaving] = useState(false);
 
   const checked = books.filter((b) => b.googleId in read);
   const steps: Step[] = ["lese", "genres", "raster", ...(checked.length ? ["herzen" as const] : [])];
   const step = steps[at];
   const open = checked.filter((b) => read[b.googleId] === null).length;
-  const card = checked[Math.min(pos, checked.length - 1)];
 
   const busy = useRef(false);
   /** Bis zu target Bücher im Raster. shortcut: was über target hinaus geladen wurde, fällt weg (Liste ist lang genug). */
@@ -173,55 +169,26 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
           )}
           <div className="welcome-foot">
             {checked.length > 0 && <span className="welcome-count">{checked.length}</span>}
-            <button type="button" className="btn primary" disabled={saving || loading} onClick={() => (checked.length ? (setPos(0), setAt(3)) : void finish())}>
+            <button type="button" className="btn primary" disabled={saving || loading} onClick={() => (checked.length ? setAt(3) : void finish())}>
               {checked.length ? "Weiter" : "Fertig"}
             </button>
           </div>
         </>
       )}
 
-      {step === "herzen" && card && (
+      {step === "herzen" && checked.length > 0 && (
         <>
           <h1 className="welcome-title">Wie fandest du sie?</h1>
-          <div className="welcome-card">
-            <Cover src={card.cover} title={card.title} className="welcome-card-cover" eager />
-            <b>
-              Buch {pos + 1} von {checked.length}
-            </b>
-            <div className="welcome-hearts">
-              {[1, 2, 3].map((n) => (
-                <button key={n} type="button" aria-label={`${n} Herzen`} onClick={() => setRead({ ...read, [card.googleId]: n })}>
-                  <i className={`bi ${n <= (read[card.googleId] ?? 0) ? "bi-heart-fill on" : "bi-heart"}`} />
-                </button>
-              ))}
-            </div>
-            <button type="button" className={`welcome-abort${read[card.googleId] === 0 ? " on" : ""}`} onClick={() => setRead({ ...read, [card.googleId]: 0 })}>
-              Abgebrochen
-            </button>
-            <span className="muted">Wann gelesen?</span>
-            <div className="welcome-years">
-              {YEARS.map((y) => (
-                <button key={y} type="button" className={(years[card.googleId] ?? 0) === y ? "sel" : ""} onClick={() => setYears({ ...years, [card.googleId]: y })}>
-                  {y || "Früher"}
-                </button>
-              ))}
-            </div>
-          </div>
-          <div className="welcome-mini">
-            {checked.map((b, i) => (
-              <button key={b.googleId} type="button" aria-label={b.title} className={`${i === pos ? "here" : ""}${read[b.googleId] !== null ? " done" : ""}`} onClick={() => setPos(i)}>
-                <Cover src={b.cover} title={b.title} className="welcome-mini-cover" />
-              </button>
-            ))}
-          </div>
+          <Bewerten
+            books={checked.map((h) => ({ id: h.googleId, title: h.title, author: h.author, cover: h.cover }))}
+            ratings={read}
+            years={years}
+            onRate={(id, n) => setRead({ ...read, [id]: n })}
+            onYear={(id, y) => setYears({ ...years, [id]: y })}
+          />
           <div className="welcome-foot">
-            <button
-              type="button"
-              className="btn primary"
-              disabled={saving || read[card.googleId] === null || (pos === checked.length - 1 && open > 0)}
-              onClick={() => (pos < checked.length - 1 ? setPos(pos + 1) : void finish())}
-            >
-              {saving ? "Speichert …" : read[card.googleId] === null ? "Erst Herzen vergeben" : pos < checked.length - 1 ? "Nächstes Buch" : open ? `Noch ${open} bewerten` : "Fertig"}
+            <button type="button" className="btn primary" disabled={saving || open > 0} onClick={() => void finish()}>
+              {saving ? "Speichert …" : open ? `Noch ${open} bewerten` : "Fertig"}
             </button>
           </div>
         </>

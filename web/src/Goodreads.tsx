@@ -1,7 +1,8 @@
 import { useState } from "react";
 
 import { errorText, type NookApi } from "./api";
-import { goodreadsRows, type GoodreadsRow } from "./goodreads";
+import { Bewerten } from "./Bewerten";
+import { goodreadsRows, type GoodreadsResult, type GoodreadsRow } from "./goodreads";
 import { notify } from "./meldungen";
 import { BOOKS_CHANGED, fire } from "./poll";
 import type { BookHit } from "./types";
@@ -10,6 +11,8 @@ const URL_IMPORT = "https://www.goodreads.com/review/import";
 const BATCH = 8; // wie MAX in goodreads.py
 const LABEL = { "read": "Gelesen", "currently-reading": "Lese ich gerade", "to-read": "Merkliste" } as const;
 type Shelf = keyof typeof LABEL;
+type Result = { row: GoodreadsRow; result: GoodreadsResult; hit?: BookHit };
+const toRate = (list: Result[]) => list.flatMap((r) => (r.result === "bewerten" && r.hit ? [{ row: r.row, hit: r.hit }] : []));
 
 /** Nachgezeichneter Ausschnitt der Goodreads-Seite, mark = markierter Knopf. */
 function Shot({ mark }: { mark: "export" | "download" }) {
@@ -31,7 +34,10 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
   const [step, setStep] = useState(0);
   const [rows, setRows] = useState<GoodreadsRow[] | null>(null);
   const [done, setDone] = useState(0);
-  const [results, setResults] = useState<{ row: GoodreadsRow; result: "neu" | "da" | "fehlt" }[]>([]);
+  const [results, setResults] = useState<Result[]>([]);
+  const [ratings, setRatings] = useState<Record<string, number | null>>({});
+  const [years, setYears] = useState<Record<string, number>>({});
+  const [saving, setSaving] = useState(false);
   const [finished, setFinished] = useState(false);
   const [find, setFind] = useState<{ row: GoodreadsRow; q: string; hits: BookHit[] } | null>(null);
 
@@ -49,7 +55,7 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
       const part = order.slice(i, i + BATCH);
       try {
         const res = await api.goodreads(part);
-        part.forEach((row, n) => out.push({ row, result: res[n]?.result ?? "fehlt" }));
+        part.forEach((row, n) => out.push({ row, result: res[n]?.result ?? "fehlt", hit: res[n]?.hit }));
       } catch (e) {
         notify(errorText(e, "Ein Teil hat nicht geklappt, nochmal versuchen hilft"), "e");
         part.forEach((row) => out.push({ row, result: "fehlt" }));
@@ -58,7 +64,22 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
       setResults([...out]);
     }
     fire(BOOKS_CHANGED);
+    setYears(Object.fromEntries(toRate(out).map((r) => [r.hit.googleId, Number(r.row.read.slice(0, 4)) || 0])));
     setFinished(true);
+  };
+  // Gelesen ohne Sterne: erst mit Herzen speichern, in Paketen wie beim Import
+  const saveRated = async () => {
+    setSaving(true);
+    const todo = rate.map(({ row, hit }) => ({ ...row, hit, rating: ratings[hit.googleId] ?? 0, read: years[hit.googleId] ? `${years[hit.googleId]}/01/01` : "" }));
+    try {
+      for (let i = 0; i < todo.length; i += BATCH) await api.goodreads(todo.slice(i, i + BATCH));
+      setResults(results.map((r) => (r.result === "bewerten" ? { ...r, result: "neu" } : r)));
+      fire(BOOKS_CHANGED);
+    } catch (e) {
+      notify(errorText(e, "Speichern hat nicht geklappt, nochmal versuchen"), "e");
+    } finally {
+      setSaving(false);
+    }
   };
   const search = (row: GoodreadsRow, q: string) => {
     setFind({ row, q, hits: find?.row === row ? find.hits : [] });
@@ -78,6 +99,8 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
   const count = (shelf: Shelf, all = false) => (all ? rows ?? [] : results.map((r) => r.row)).filter((r) => r.shelf === shelf).length;
   const added = (shelf: Shelf) => results.filter((r) => r.result === "neu" && r.row.shelf === shelf).length;
   const missing = results.filter((r) => r.result === "fehlt");
+  const rate = toRate(results);
+  const open = rate.filter((r) => ratings[r.hit.googleId] == null).length;
   const skipped = results.filter((r) => r.result === "da").length;
 
   return (
@@ -116,7 +139,7 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
             <small>goodreads_library_export.csv</small>
             <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void start(f); }} />
           </label>
-          <p className="gr-p small">Gelesen, Lese ich gerade und Merkliste kommen mit. 5 Sterne werden 3 Herzen, 4 Sterne 2, 1 bis 3 Sterne 1, ohne Sterne 2. Das Lesedatum wird zum Lesejahr. Was schon in Purl steht, bleibt, wie es ist.</p>
+          <p className="gr-p small">Gelesen, Lese ich gerade und Merkliste kommen mit. 5 Sterne werden 3 Herzen, 4 Sterne 2, 1 bis 3 Sterne 1. Bücher ohne Sterne bewertest du danach. Das Lesedatum wird zum Lesejahr. Was schon in Purl steht, bleibt, wie es ist.</p>
         </>
       )}
       {!rows && (
@@ -141,7 +164,24 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
         </>
       )}
 
-      {rows && finished && (
+      {rows && finished && rate.length > 0 && (
+        <>
+          <h2 className="gr-h">Wie fandest du sie?</h2>
+          <p className="gr-p">{rate.length} gelesene Bücher haben bei Goodreads keine Sterne.</p>
+          <Bewerten
+            books={rate.map(({ hit }) => ({ id: hit.googleId, title: hit.title, author: hit.author, cover: hit.cover }))}
+            ratings={ratings}
+            years={years}
+            onRate={(id, n) => setRatings({ ...ratings, [id]: n })}
+            onYear={(id, y) => setYears({ ...years, [id]: y })}
+          />
+          <button type="button" className="chip-btn big" disabled={saving || open > 0} onClick={() => void saveRated()}>
+            {saving ? "Speichert …" : open ? `Noch ${open} bewerten` : "Fertig"}
+          </button>
+        </>
+      )}
+
+      {rows && finished && !rate.length && (
         <>
           <h2 className="gr-h">{results.filter((r) => r.result === "neu").length} Bücher sind da</h2>
           <div className="gr-sum">

@@ -1,5 +1,5 @@
 import { idToken, logout } from "./auth";
-import type { GoodreadsRow } from "./goodreads";
+import type { GoodreadsResult, GoodreadsRow } from "./goodreads";
 import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
@@ -83,7 +83,7 @@ export class NookApi {
   regalDrop = () => this.request<null>("DELETE", "/regal");
   regalFinish = async () => (await this.request<{ imported: number }>("POST", "/regal/fertig")).imported;
   goodreads = (rows: (GoodreadsRow & { hit?: BookHit })[]) =>
-    this.request<{ title: string; author: string; status: "gelesen" | "lese" | "merk"; result: "neu" | "da" | "fehlt" }[]>("POST", "/goodreads", { rows });
+    this.request<{ title: string; author: string; status: "gelesen" | "lese" | "merk"; result: GoodreadsResult; hit?: BookHit }[]>("POST", "/goodreads", { rows });
   addBook = (hit: BookHit, status: "merk" | "lese") => this.request<Book>("POST", "/books", { ...hit, status });
   welcomeBooks = (genres: string[], start: number, n: number) =>
     this.request<{ books: BookHit[]; next: number | null }>("GET", `/willkommen?genres=${id(genres.join("|"))}&ab=${start}&n=${n}`);

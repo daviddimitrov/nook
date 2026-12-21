@@ -1,7 +1,9 @@
 """Goodreads-Import aus der CSV (goodreads_library_export.csv). Das Handy liest die Datei und schickt Pakete.
 
-Je Buch: deutsche Ausgabe über Open Library (lang=de) und Google per ISBN, sonst die Ausgabe aus der Datei,
-sonst die normale Suche. Was schon in der Liste steht, wird übersprungen und nie überschrieben.
+Gelesene Bücher ohne Sterne kommen als „bewerten“ mit Treffer zurück und werden erst mit Herzen gespeichert
+(in Purl gibt es nichts Gelesenes ohne Bewertung). Je Buch: deutsche Ausgabe über Open Library (lang=de)
+und Google per ISBN, sonst die Ausgabe aus der Datei, sonst die normale Suche.
+Was schon in der Liste steht, wird übersprungen und nie überschrieben.
 """
 
 import json
@@ -17,8 +19,8 @@ SHELF = {"read": "gelesen", "currently-reading": "lese", "to-read": "merk"}
 
 
 def hearts(stars):
-    """5 Sterne = 3 Herzen, 4 = 2, 1 bis 3 = 1, unbewertet (0) = 2."""
-    return {5: 3, 4: 2, 0: 2}.get(stars, 1)
+    """5 Sterne = 3 Herzen, 4 = 2, 1 bis 3 = 1."""
+    return {5: 3, 4: 2}.get(stars, 1)
 
 
 def german(title, author):
@@ -73,7 +75,10 @@ def year_of(date):
 def clean(raw):
     if not isinstance(raw, dict) or str(raw.get("shelf")) not in SHELF or not str(raw.get("title") or "").strip():
         return None
-    stars = raw.get("stars")
+    stars = raw.get("stars") if isinstance(raw.get("stars"), int) and 0 <= raw["stars"] <= 5 else 0
+    rating = raw.get("rating")
+    if not (isinstance(rating, int) and not isinstance(rating, bool) and 0 <= rating <= 3):
+        rating = hearts(stars) if stars else None  # None: erst bewerten lassen
     hit = raw.get("hit") if isinstance(raw.get("hit"), dict) and raw["hit"].get("googleId") else None
     return {
         "title": str(raw["title"]).strip()[:200],
@@ -81,14 +86,14 @@ def clean(raw):
         "isbn": str(raw.get("isbn") or "")[:13],
         "isbn13": str(raw.get("isbn13") or "")[:13],
         "status": SHELF[raw["shelf"]],
-        "rating": hearts(stars if isinstance(stars, int) and 0 <= stars <= 5 else 0),
+        "rating": rating,
         "year": year_of(str(raw.get("read") or "")),
         "hit": regal.hit_of(hit) if hit else None,  # „Suchen“ im Ergebnis: selbst gewählter Treffer
     }
 
 
 def run(user_id, rows):
-    """Ein Paket übernehmen. Je Buch result neu | da | fehlt, in derselben Reihenfolge."""
+    """Ein Paket übernehmen. Je Buch result neu | da | fehlt | bewerten (mit hit), in derselben Reihenfolge."""
     rows = [r for r in map(clean, (rows if isinstance(rows, list) else [])[:MAX]) if r]
     own = buecher.books_of(user_id)
     for r in rows:
@@ -102,6 +107,11 @@ def run(user_id, rows):
             result = "da"
         elif not hit:
             result = "fehlt"
+        elif r["status"] == "gelesen" and r["rating"] is None:
+            out.append(
+                {"title": r["title"], "author": r["author"], "status": r["status"], "result": "bewerten", "hit": hit}
+            )
+            continue
         else:
             book = buecher.add(user_id, {**hit, "status": "lese" if r["status"] == "lese" else "merk"})
             if book and r["status"] == "gelesen":
