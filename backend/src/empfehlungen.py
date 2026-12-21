@@ -44,10 +44,14 @@ MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
 # Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
-# shortcut: Preis von Sonnet 4.5 wie bei Anthropic direkt, Bedrock-EU kann etwas abweichen
+# Sonnet 5.5 war am 21.12. für Davids Konto gesperrt (403), daher Ausweich bis Haiku 5.5.
+# shortcut: Preise außer Sonnet 5.5 = Anthropic-Preis + 10 % (wie dort im Bedrock-Katalog Frankfurt), nachprüfen
 ADVISORS = (
     ("eu.anthropic.claude-sonnet-5-5", 2.2, 11.0),  # Preis laut Bedrock-Katalog Frankfurt, 21.12.
-    ("eu.anthropic.claude-sonnet-4-5-20250929-v1:0", 3.0, 15.0),
+    ("eu.anthropic.claude-sonnet-5", 2.2, 11.0),
+    ("eu.anthropic.claude-sonnet-4-6", 3.3, 16.5),
+    ("eu.anthropic.claude-sonnet-4-5-20250929-v1:0", 3.3, 16.5),
+    ("eu.anthropic.claude-haiku-5-5", 0.11, 0.55),
 )
 REASONS = {
     "reihe": "Die Reihe geht weiter",
@@ -400,7 +404,7 @@ Antworte nur mit JSON, beste zuerst:
             )
         except Exception as e:
             print(f"Bedrock {model}: {e}")
-            errors.append(f"{model.split('.')[-1]}: {str(e)[:140]}")
+            errors.append(f"{model.split('.')[-1]}: {str(e).split(': ', 1)[-1][:80]}")  # ohne botocore-Vorspann
             continue
         usage = out.get("usage") or {}
         book_cost(month, usage.get("inputTokens", 0), usage.get("outputTokens", 0), usd_in / 1e6, usd_out / 1e6)
@@ -626,7 +630,7 @@ def run(sub, today):
             count = build(sub, today)
         except Exception as e:  # eine Person darf die anderen nicht aufhalten
             print(f"Empfehlungen {sub} Versuch {attempt}: {e}")
-            error = str(e)[:300]
+            error = str(e)[:600]
             continue
         log = {**stats, "count": count, "seconds": round(time.monotonic() - start, 1), "retries": attempt - 1}
         print(json.dumps({"empfehlungen": sub, **log}))
