@@ -176,6 +176,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
     (prompt,) = welt["bedrock"].prompts
     assert "- Gelesen 8 – Anna Autor: abgebrochen" in prompt and "- Gelesen 0 – Anna Autor: ♥♥♥" in prompt
+    assert "- Lieblingsgenres: Fantasy (8)\n" in prompt and "- Anteil Reihen: 0 %" in prompt
     assert "- Gemerkt – Mia Merk\n" in prompt and "- Nie wieder – Nina Nein\n" in prompt
     assert "- Drachen – Zoe Drache (♥♥♥ von X)" in prompt and "] Bestseller – Nora Neu (" in prompt
     assert empfehlungen.stats["model"] == empfehlungen.ADVISORS[0][0]

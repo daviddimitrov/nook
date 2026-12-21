@@ -342,6 +342,27 @@ def line(title, author):
     return f"- {title} – {author or '?'}"
 
 
+def dna(mine):
+    """Lese-DNA in Worten (wie im Profil, aus gelesenen Büchern mit Bewertung), Zeilen für den Leseberater."""
+    done = [b for b in rated(mine) if int(b["rating"]) > 0]
+    share = lambda xs: f"{round(100 * sum(xs) / len(xs))} %" if xs else None  # noqa: E731
+    mean = lambda xs: round(sum(xs) / len(xs)) if xs else None  # noqa: E731
+    genres = defaultdict(int)
+    for b in done:
+        if b.get("genre"):
+            genres[b["genre"]] += 1
+    facts = {
+        "Lieblingsgenres": ", ".join(f"{g} ({n})" for g, n in sorted(genres.items(), key=lambda g: -g[1])[:5]),
+        "Seiten im Schnitt": mean([int(b["pages"]) for b in done if b.get("pages")]),
+        "Erstausgabe im Schnitt": mean([int(b["first_year"]) for b in done if b.get("first_year")]),
+        "Anteil Autorinnen": share([b["author_gender"] == "w" for b in done if b.get("author_gender")]),
+        "Anteil nicht aus Deutschland": share([b["author_country"] != "DE" for b in done if b.get("author_country")]),
+        "Anteil Reihen": share([bool(b.get("series")) for b in done]),
+        "Herzen im Schnitt": round(sum(int(b["rating"]) for b in done) / len(done), 1) if done else None,
+    }
+    return [f"- {k}: {v}" for k, v in facts.items() if v]
+
+
 def advise(mine, nope, friends, eds, blurbs, today, tried=()):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
     RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
@@ -370,6 +391,9 @@ Suche Bücher mit der Qualität, dem Ton und der Art ihrer Lieblinge (♥♥♥)
 Achte genauso auf das, was sie abgebrochen \
 oder nur mit ♥ bewertet hat, und meide Ähnliches.
 Bewertungen: ♥ = ging so, ♥♥ = gut, ♥♥♥ = geliebt, abgebrochen = nicht zu Ende gelesen.
+
+Ihre Lese-DNA:
+{chr(10).join(dna(mine)) or "- noch keine Daten"}
 
 Gelesen und bewertet (neueste zuerst):
 {chr(10).join(ratings) or "- noch nichts"}
