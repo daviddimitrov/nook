@@ -170,6 +170,8 @@ def welcome_books(me, p, q, body):
 
 def books_update(me, p, q, body):
     book = buecher.update(me["sub"], p["id"], body)
+    if book and "recIgnore" in body:
+        empfehlungen.changed(me["sub"], me["name"])
     return (200, book) if book else (404, {"message": "Nicht gefunden"})
 
 
@@ -204,11 +206,25 @@ def rec_reject(me, p, q, body):
 
 
 def me_get(me, p, q, body):
-    return 200, {"name": me["name"], "avatar": freunde.avatar_of(me["sub"])}
+    profile = table.get_item(Key={"PK": f"USER#{me['sub']}", "SK": "PROFILE"}).get("Item") or {}
+    return 200, {"name": me["name"], "avatar": freunde.avatar_of(me["sub"]), "recGenres": profile.get("rec_genres", {})}
 
 
 def me_put(me, p, q, body):
-    freunde.set_avatar(me["sub"], body.get("avatar"))
+    if "recGenres" in body:  # Genres für Empfehlungen: love = Lieblingsgenre, no = nie empfehlen
+        genres = body["recGenres"]
+        if not isinstance(genres, dict) or any(
+            g not in buecher.GENRE_LIST or v not in ("love", "no") for g, v in genres.items()
+        ):
+            return 400, {"message": "recGenres: Genre -> love oder no"}
+        table.update_item(
+            Key={"PK": f"USER#{me['sub']}", "SK": "PROFILE"},
+            UpdateExpression="SET rec_genres = :g",
+            ExpressionAttributeValues={":g": genres},
+        )
+        empfehlungen.changed(me["sub"], me["name"])
+    if "avatar" in body:
+        freunde.set_avatar(me["sub"], body.get("avatar"))
     return 204, None
 
 

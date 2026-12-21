@@ -4,12 +4,12 @@ import type { NookApi } from "./api";
 import { cache, errorText } from "./api";
 import { Avatar, AvatarPicker } from "./Avatar";
 import { logout, userName } from "./auth";
-import { booksCsv, recommendPrompt } from "./buecher";
+import { GENRES, booksCsv, recommendPrompt } from "./buecher";
 import { Goodreads } from "./Goodreads";
 import { PasswordInput } from "./Login";
 import { notify } from "./meldungen";
 import { PushToggle } from "./PushToggle";
-import type { Book } from "./types";
+import type { Book, RecGenres } from "./types";
 
 /** Bücher als CSV-Datei herunterladen. */
 async function downloadCsv(api: NookApi): Promise<void> {
@@ -75,12 +75,24 @@ export function Einstellungen({ api }: { api: NookApi }) {
   const [csv, setCsv] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [goodreads, setGoodreads] = useState(false);
+  const [genres, setGenres] = useState<RecGenres | null>(null);
   useEffect(() => {
     api.me().then((m) => {
       setAvatar(m.avatar);
       cache.set("avatar", m.avatar);
+      setGenres(m.recGenres ?? {});
     }, () => undefined);
   }, [api]);
+
+  // Tippen wechselt: mag ich, neutral, nie empfehlen
+  const cycle = (g: string) => {
+    if (!genres) return;
+    const { [g]: now, ...next } = genres;
+    if (!now) next[g] = "love";
+    else if (now === "love") next[g] = "no";
+    setGenres(next);
+    api.setRecGenres(next).catch(() => notify("Konnte nicht gespeichert werden", "e"));
+  };
 
   const pick = (id: string) => {
     setAvatar(id);
@@ -133,6 +145,21 @@ export function Einstellungen({ api }: { api: NookApi }) {
         <i className="bi bi-box-arrow-in-down" /> Bücher von Goodreads importieren
       </button>
       {goodreads && <Goodreads api={api} onClose={() => setGoodreads(false)} />}
+
+      <div className="section-head static">
+        <span>Genres für Empfehlungen</span>
+        <span className="rule" />
+      </div>
+      <div className="small muted">Tippen wechselt: ♥ mag ich · neutral · ✕ nie empfehlen</div>
+      <div className="rec-genres">
+        {GENRES.map((g) => (
+          <button key={g} type="button" className={`rec-genre ${genres?.[g] ?? ""}`} disabled={!genres} onClick={() => cycle(g)}>
+            {genres?.[g] === "love" && <i className="bi bi-heart-fill" />}
+            {genres?.[g] === "no" && <i className="bi bi-x-lg" />}
+            {g}
+          </button>
+        ))}
+      </div>
 
       <div className="section-head static">
         <span>Konto</span>

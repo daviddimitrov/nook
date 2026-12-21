@@ -502,3 +502,39 @@ def test_zweite_runde_bei_zu_wenigen(welt, db, monkeypatch):
     assert "nicht wiederholen" not in first
     assert "nicht wiederholen):\n- Drachen – Zoe Drache\n" in second
     assert empfehlungen.stats["tokens_in"] == 2000
+
+
+def test_ignoriert_und_genres(welt, db, monkeypatch):
+    invoked = []
+    monkeypatch.setattr(empfehlungen.lambda_client, "invoke", lambda **kw: invoked.append(kw))
+    assert call("PUT", "/api/books/g0", {"recIgnore": True})[1]["recIgnore"] is True
+    assert call("PUT", "/api/me", {"recGenres": {"Fantasy": "no", "Horror": "love"}}) == (204, None)
+    assert call("PUT", "/api/me", {"recGenres": {"Quatsch": "love"}})[0] == 400
+    assert call("GET", "/api/me")[1]["recGenres"] == {"Fantasy": "no", "Horror": "love"}
+    assert invoked == []  # david ist kein Testkonto: neue Liste erst nach 30 Tagen
+    empfehlungen.build("u1", TODAY)
+    (prompt,) = welt["bedrock"].prompts
+    assert "Lieblingsgenres (bevorzugen): Horror\nDiese Genres nie empfehlen: Fantasy\n" in prompt
+    assert "- Gelesen 0 – Anna Autor: ♥♥♥" not in prompt and "- Lieblingsgenres: Fantasy (7)\n" in prompt
+    assert "nichts deswegen empfehlen):\n- Gelesen 0 – Anna Autor\n" in prompt
+    assert not any('fsw="Fantasy' in q for q in welt["dnb"])  # keine Fantasy-Neuheiten mehr
+
+
+def test_testkonto_neu_rechnen_hoechstens_alle_10_minuten(db, monkeypatch):
+    invoked = []
+    monkeypatch.setenv("RECS_FN", "recs")
+    monkeypatch.setattr(empfehlungen.lambda_client, "invoke", lambda **kw: invoked.append(json.loads(kw["Payload"])))
+    from datetime import datetime
+
+    t = datetime(2026, 12, 21, 16, 0)
+    assert not empfehlungen.changed("u1", "david", t)
+    assert empfehlungen.changed("u1", "MoonBoy", t)
+    assert not empfehlungen.changed("u1", "moonboy", t + timedelta(seconds=30))  # steht schon an
+    assert invoked == [{"sub": "u1", "wait": empfehlungen.WAIT_MIN}]
+    db.update_item(  # Lauf startet (run): nächste Änderung wartet bis 10 Minuten nach Start
+        Key={"PK": "USER#u1", "SK": "REC_META"},
+        UpdateExpression="SET started_at = :t REMOVE pending_at",
+        ExpressionAttributeValues={":t": "2026-12-21T16:01:00"},
+    )
+    assert empfehlungen.changed("u1", "moonboy", t + timedelta(minutes=3))
+    assert invoked[-1] == {"sub": "u1", "wait": 480}

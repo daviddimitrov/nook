@@ -566,6 +566,7 @@ def to_dto(item):
         "genres": [g for g in item.get("genres", []) if g in GENRE_LIST],  # Top 3 laut KI, für die Genre-Knöpfe
         "firstYear": int(item["first_year"]) if item.get("first_year") else None,
         "crown": bool(item.get("crown")),
+        "recIgnore": bool(item.get("rec_ignore")),
         "pages": int(item["pages"]) if item.get("pages") else None,
         "authorGender": item.get("author_gender"),
         "authorCountry": item.get("author_country"),
@@ -673,6 +674,11 @@ def update(user_id, book_id, body):
             item.pop("days", None)
         else:
             item["days"] = days
+    if "recIgnore" in body:  # zählt nicht zum Geschmack für Empfehlungen
+        if body["recIgnore"]:
+            item["rec_ignore"] = True
+        else:
+            item.pop("rec_ignore", None)
     if "crown" in body:
         crown(user_id, item, bool(body["crown"]), body.get("year"))
     if status == "gelesen":

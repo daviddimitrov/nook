@@ -36,7 +36,7 @@ def test_ohne_login_401_und_unbekannte_route():
 
 
 def test_einladung_oeffentlich_pruefen_immer_neu_14_tage(profile, monkeypatch):
-    assert call("GET", "/api/me")[1] == {"name": "david", "avatar": freunde.avatar_of("u1")}
+    assert call("GET", "/api/me")[1] == {"name": "david", "avatar": freunde.avatar_of("u1"), "recGenres": {}}
     code = call("POST", "/api/invite")[1]["invite"]
     assert call("GET", f"/api/invite/{code}", sub=None) == (200, {"name": "david"})
     new = call("POST", "/api/invite")[1]["invite"]

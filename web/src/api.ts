@@ -1,6 +1,6 @@
 import { idToken, logout } from "./auth";
 import type { GoodreadsResult, GoodreadsRow } from "./goodreads";
-import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecsRun, Share, ShareKind, Reading } from "./types";
+import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecGenres, RecsRun, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -37,7 +37,7 @@ function serverMessage(text: string): string | null {
 
 const id = (s: string) => encodeURIComponent(s);
 
-export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "genre" | "pages" | "year" | "days">> & { again?: boolean };
+export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "genre" | "pages" | "year" | "days" | "recIgnore">> & { again?: boolean };
 
 export class NookApi {
   async request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {
@@ -97,7 +97,8 @@ export class NookApi {
   takeRec = (recId: string) => this.request<Book>("POST", `/recs/${id(recId)}/merk`);
   rejectRec = (recId: string) => this.request<null>("POST", `/recs/${id(recId)}/nein`);
 
-  me = () => this.request<{ name: string; avatar: string }>("GET", "/me");
+  me = () => this.request<{ name: string; avatar: string; recGenres?: RecGenres }>("GET", "/me");
+  setRecGenres = (recGenres: RecGenres) => this.request<null>("PUT", "/me", { recGenres });
   setAvatar = (avatar: string) => this.request<null>("PUT", "/me", { avatar });
   /** Konto und alle Daten unwiderruflich löschen; der Server prüft das Passwort. */
   deleteAccount = (password: string) => this.request<null>("DELETE", "/me", { password });
