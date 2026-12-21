@@ -171,6 +171,16 @@ export function Empfehlungen({ api }: { api: NookApi }) {
         <div className="rc-main" key={r.id}>
           {img(r, "rc-cover")}
           {r.status && r.status !== "bald" && <span className="rc-badge">{BADGE[r.status]}</span>}
+          {friendsOf(r).length > 0 && (
+            <>
+              <div className="rc-fav">
+                {friendsOf(r).map((b) => (
+                  <span key={b.label} className="rc-ring"><img src={`/avatare/${b.avatar}.webp`} alt="" /></span>
+                ))}
+              </div>
+              <span className="rc-favpill">{friendsOf(r).map((b) => gross(b.label)).join(" & ")} ♥♥♥</span>
+            </>
+          )}
         </div>
       </div>
       <div className="rc-dots" aria-label={`${i + 1} von ${recs.length}`}>
@@ -213,3 +223,6 @@ export function Empfehlungen({ api }: { api: NookApi }) {
     </div>
   );
 }
+
+/** Freund:innen mit Profilbild, deren Lieblingsbuch das ist (Avatare auf dem Cover, Entwurf A 21.12.) */
+const friendsOf = (r: Rec) => r.bars.filter((b) => b.friend && b.avatar);

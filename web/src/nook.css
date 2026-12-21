@@ -351,3 +351,10 @@
 .rate-hearts > button { font-size: 36px; }
 .rate-abort { margin-top: 2px; font-size: 13px; padding: 6px 14px; border-radius: 99px; border: 1px solid #ffffff33; background: none; color: #ffffffaa; font-family: inherit; cursor: pointer; }
 .rate-abort.on { border-color: #FFA84D; color: #FFA84D; }
+/* Lieblingsbuch von Freund:innen: Avatare auf der Oberkante des Covers, Pille mit Namen darunter */
+.rc-fav { position: absolute; z-index: 3; left: 50%; top: -22px; transform: translateX(-50%); display: flex; }
+.rc-ring { padding: 2.5px; border-radius: 50%; background: linear-gradient(120deg, #7B6CF6, #EC4FA8, #FFA84D); box-shadow: 0 0 18px -2px #EC4FA8; }
+.rc-ring + .rc-ring { margin-left: -12px; }
+.rc-ring img { display: block; width: 40px; height: 40px; border-radius: 50%; border: 2px solid #140826; background: #1B0B30; }
+.rc-favpill { position: absolute; z-index: 3; left: 50%; top: 26px; transform: translateX(-50%); white-space: nowrap; font-size: 11px; font-weight: 700; color: #FF8CCB; background: rgba(20, 8, 38, .9); border: 1px solid #EC4FA8; border-radius: 12px; padding: 2px 9px; }
+.rc:not(.rate) .rc-car { margin-top: 24px; } /* Platz für Freundes-Avatare über dem Cover (.rc schneidet ab) */

@@ -163,7 +163,7 @@ export interface Rec {
   /** Grund in einer Zeile (Laserschrift) */
   head: string;
   /** Gründe als Säulen, Stärke 1–5; Freund:innen mit Namen und Herzen */
-  bars: { label: string; level: number; hearts: number; friend: boolean }[];
+  bars: { label: string; level: number; hearts: number; friend: boolean; avatar?: string }[];
 }
 
 /** Letzter Empfehlungs-Lauf (Demo-Seite). */
