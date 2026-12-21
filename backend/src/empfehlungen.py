@@ -407,7 +407,10 @@ def why(work, ctx):
     sequel = bool(series) and any(s == series["name"] and b < series["band"] for s, b in ctx["liked_series"])
     if sequel:
         bars.append((1.0, {"label": f"Band {series['band']} deiner Reihe"}))
-    friends = sorted(ctx["friend_who"].get(work["SK"], []), key=lambda f: -f[1])[:2]
+    # Nutzernamen wie überall in Purl mit großem Anfangsbuchstaben
+    friends = [
+        (n[:1].upper() + n[1:], h) for n, h in sorted(ctx["friend_who"].get(work["SK"], []), key=lambda f: -f[1])[:2]
+    ]
     bars += [(h / 3, {"label": name, "hearts": h, "friend": True}) for name, h in friends]
     fav = surname(work["author"]) in ctx["authors"]
     if fav:

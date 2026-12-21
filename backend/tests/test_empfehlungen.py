@@ -137,7 +137,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert {r["title"] for r in recs} == {"Bestseller", "Drachen"}
     drachen = next(r for r in recs if r["title"] == "Drachen")
     why = {k: drachen.pop(k) for k in ("band", "head", "bars", "release", "status")}
-    assert why["head"] == "x liebt es" and why["bars"][0] == {"label": "x", "level": 5, "hearts": 3, "friend": True}
+    assert why["head"] == "X liebt es" and why["bars"][0] == {"label": "X", "level": 5, "hearts": 3, "friend": True}
     assert why["release"] is None and why["status"] is None and why["band"] in (3, 5)
     assert drachen == {
         "id": "g0100",
