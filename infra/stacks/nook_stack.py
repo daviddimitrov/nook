@@ -201,6 +201,14 @@ class NookStack(Stack):
             ],
         )
         api_fn.add_to_role_policy(haiku)
+        # Leseberater für Empfehlungen: Claude Sonnet, ein Aufruf je Person und Lauf
+        sonnet = iam.PolicyStatement(
+            actions=["bedrock:InvokeModel"],
+            resources=[
+                "arn:aws:bedrock:*::foundation-model/anthropic.claude-sonnet-*",
+                f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/eu.anthropic.claude-sonnet-*",
+            ],
+        )
 
         # Empfehlungen: jede Nacht um 3 Uhr (MEZ), älteste Liste zuerst.
         # Fällig: keine Liste, 30 Tage alt, fast leer oder neue eigene/Freundes-Bewertung
@@ -212,6 +220,7 @@ class NookStack(Stack):
         )
         table.grant_read_write_data(recs_fn)
         recs_fn.add_to_role_policy(haiku)
+        recs_fn.add_to_role_policy(sonnet)
         events.Rule(
             self,
             "RecsNightly",
@@ -229,11 +238,11 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
-        # Einmal beim Deploy (21.12., zweiter Lauf: Ausgaben-Abgleich, große Cover): Empfehlungen für alle Konten.
+        # Einmal beim Deploy (21.12., MVP Leseberater): Empfehlungen für alle Konten.
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261221h",
+            "RecsNow20261221i",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
@@ -242,7 +251,7 @@ class NookStack(Stack):
                     "InvocationType": "Event",
                     "Payload": '{"sk": "PROFILE"}',
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221h"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221i"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]

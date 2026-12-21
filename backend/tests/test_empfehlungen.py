@@ -1,4 +1,5 @@
 import json
+import re
 from datetime import date
 from decimal import Decimal
 
@@ -53,21 +54,28 @@ def book(db, sub, gid, title, author, rating, year=2026, genre="Fantasy", status
 
 
 class Bedrock:
-    """Antwortet je nach Prompt: Analyse (JSON-Objekt) oder Ideen (JSON-Liste)."""
+    """Leseberater ohne Netz: schlägt alle Neuheiten und Freundes-Lieblinge aus dem Prompt vor, dazu extra.
+    fail: Modelle, die nicht erreichbar sind."""
 
-    def __init__(self, analyses=None, ideas="[]"):
-        self.analyses, self.ideas, self.prompts = analyses or {}, ideas, []
+    def __init__(self):
+        self.prompts, self.models, self.extra, self.fail = [], [], [], set()
 
     def converse(self, **kw):
+        self.models.append(kw["modelId"])
+        if kw["modelId"] in self.fail:
+            raise RuntimeError("nicht freigeschaltet")
         prompt = kw["messages"][0]["content"][-1]["text"]
         self.prompts.append(prompt)
-        if prompt.startswith("Analysiere"):
-            title = prompt.split("Titel: ")[1].split("\n")[0]
-            text = json.dumps(self.analyses.get(title, ANALYSE))
-        else:
-            text = self.ideas
+        picks = [
+            {"titel": t, "autor": a, "grund": f"Freundin mag {t}", "passt": 5, "neu": None}
+            for t, a in re.findall(r"^- (.+?) – (.+?) \(♥♥♥ von", prompt, re.M)
+        ]
+        picks += [
+            {"titel": t, "autor": a, "grund": f"Grund {t}", "passt": 4, "neu": n}
+            for n, t, a in re.findall(r"^\[(N\d+)\] (.+?) – (.+?) \(", prompt, re.M)
+        ]
         return {
-            "output": {"message": {"content": [{"text": text}]}},
+            "output": {"message": {"content": [{"text": "Hier: " + json.dumps(picks + self.extra)}]}},
             "usage": {"inputTokens": 1000, "outputTokens": 100},
         }
 
@@ -136,30 +144,35 @@ def welt(db, profile, netz):
 def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert empfehlungen.build("u1", TODAY) == 2
     _, recs = call("GET", "/api/recs")
-    assert {r["title"] for r in recs} == {"Bestseller", "Drachen"}
-    drachen = next(r for r in recs if r["title"] == "Drachen")
+    assert [r["title"] for r in recs] == ["Drachen", "Bestseller"]
+    drachen, bestseller = recs
     why = {k: drachen.pop(k) for k in ("band", "head", "bars", "release", "status")}
-    assert why["head"] == "X liebt es" and why["bars"][0] == {"label": "X", "level": 5, "hearts": 3, "friend": True}
-    assert why["release"] is None and why["status"] is None and why["band"] in (3, 5)
+    assert why == {
+        "band": 5,
+        "head": "Freundin mag Drachen",
+        "bars": [{"label": "X", "level": 5, "hearts": 3, "friend": True}],
+        "release": None,
+        "status": None,
+    }
     assert drachen == {
         "id": "g0100",
         "title": "Drachen",
         "author": "Zoe Drache",
         "cover": "https://c/9783000000100?zoom=1&fife=w600",
-        "published": None,
-        "genre": "Fantasy",
+        "published": "2026",
+        "genre": None,
         "blurb": "Klappentext",
         "reason": "Bei deinen Freunden beliebt",
-        "new": False,
-    } | {"published": "2026", "new": True}
-    # Eigene Bücher und Kandidaten je einmal analysiert, Kosten gezählt
-    analysen = [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
-    assert len(analysen) == 12
-    assert db.get_item(Key={"PK": "WORK", "SK": "9783000000100"})["Item"]["analysis"]["tempo"] == "rasant"
-    # Zweiter Lauf: Analysen werden wiederverwendet, nichts Neues bei Claude
-    welt["bedrock"].prompts.clear()
-    empfehlungen.build("u1", TODAY)
-    assert not [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
+        "new": True,
+    }
+    assert bestseller["head"] == "Grund Bestseller" and bestseller["band"] == 4 and bestseller["bars"] == []
+    # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
+    (prompt,) = welt["bedrock"].prompts
+    assert "- Gelesen 8 – Anna Autor: abgebrochen" in prompt and "- Gelesen 0 – Anna Autor: ♥♥♥" in prompt
+    assert "- Gemerkt – Mia Merk\n" in prompt and "- Nie wieder – Nina Nein\n" in prompt
+    assert "- Drachen – Zoe Drache (♥♥♥ von X)" in prompt and "] Bestseller – Nora Neu (" in prompt
+    assert empfehlungen.stats["model"] == empfehlungen.ADVISORS[0][0]
+    assert empfehlungen.stats["usd"] == pytest.approx(1000 * 2 / 1e6 + 100 * 10 / 1e6)
 
 
 def test_freunde_nur_mit_drei_herzen(welt, db):
@@ -181,12 +194,25 @@ def test_wischen_merken_und_nie_wieder(welt, db):
     assert call("GET", "/api/recs")[1] == []
 
 
-def test_cold_start_unter_zehn_bewertungen(welt, db):
-    db.delete_item(Key={"PK": "USER#u1", "SK": "BOOK#g9"})
+def test_unbekannte_und_schon_gelesene_vorschlaege_fallen_weg(welt, db):
+    welt["bedrock"].extra = [
+        {"titel": "Gibt es nicht", "autor": "Nie Mand", "grund": "x", "passt": 5},
+        {"titel": "Gelesen 3", "autor": "Anna Autor", "grund": "x", "passt": 5},
+        {"titel": "Perle", "autor": "Paula Alt", "grund": "Alte Perle", "passt": "viel"},
+    ]
+    welt["dnb_hits"]["tit=Perle"] = [marc("9783000000300", "Perle", "Alt, Paula", 2001)]
     empfehlungen.build("u1", TODAY)
-    # Kein Profil: keine Analysen, Freunde und Beliebtheit entscheiden
-    assert not [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
-    assert [r["reason"] for r in call("GET", "/api/recs")[1]] == ["Neu erschienen", "Bei deinen Freunden beliebt"]
+    perle = next(r for r in call("GET", "/api/recs")[1] if r["title"] == "Perle")
+    assert perle["head"] == "Alte Perle" and perle["band"] == 3 and perle["reason"] == "Passt zu deinem Geschmack"
+    assert {r["title"] for r in call("GET", "/api/recs")[1]} == {"Drachen", "Bestseller", "Perle"}
+
+
+def test_ausweichmodell(welt, db):
+    welt["bedrock"].fail = {empfehlungen.ADVISORS[0][0]}
+    assert empfehlungen.build("u1", TODAY) == 2
+    model, usd_in, usd_out = empfehlungen.ADVISORS[1]
+    assert empfehlungen.stats["model"] == model
+    assert empfehlungen.stats["usd"] == pytest.approx(1000 * usd_in / 1e6 + 100 * usd_out / 1e6)
 
 
 def test_budget_stoppt_externe_abfragen(welt, db):
@@ -219,11 +245,18 @@ def test_testkonto_mehr_budget(welt, db):
     assert empfehlungen.build("u1", TODAY) == 2
 
 
-def test_kostendeckel_ohne_claude(welt, db):
-    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 5})
+def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     empfehlungen.build("u1", TODAY)
-    assert welt["bedrock"].prompts == []
-    assert not db.get_item(Key={"PK": "WORK", "SK": "9783000000100"})["Item"].get("analysis_failed")
+    before = call("GET", "/api/recs")[1]
+    welt["bedrock"].prompts.clear()
+    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 5})
+    assert empfehlungen.run("u1", TODAY) is False
+    assert welt["bedrock"].prompts == [] and call("GET", "/api/recs")[1] == before
+    db.delete_item(Key={"PK": "COST", "SK": "2026-12"})
+    welt["bedrock"].fail = {m for m, _, _ in empfehlungen.ADVISORS}
+    assert empfehlungen.run("u1", TODAY) is False
+    assert call("GET", "/api/recs")[1] == before
+    assert "Leseberater" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
 
 
 def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
@@ -231,17 +264,19 @@ def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
     before = call("GET", "/api/recs")[1]
     tries = []
     monkeypatch.setattr(empfehlungen, "build", lambda *a: tries.append(1) or 1 / 0)
-    assert empfehlungen.run("u1", TODAY, [], {}) is False
+    assert empfehlungen.run("u1", TODAY) is False
     assert len(tries) == empfehlungen.ATTEMPTS
     assert call("GET", "/api/recs")[1] == before
     assert "division" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
 
 
 def test_lauf_protokolliert_kosten(welt, db):
-    assert empfehlungen.run("u1", TODAY, [], {})
+    assert empfehlungen.run("u1", TODAY)
     meta = db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]
     assert meta["calls_month"] == "2026-12" and meta["calls"] > 0
-    assert meta["stats"]["tokens_in"] > 0 and meta["stats"]["retries"] == 0 and meta["stats"]["profile"]
+    assert meta["stats"]["tokens_in"] == 1000 and meta["stats"]["retries"] == 0 and meta["stats"]["count"] == 2
+    _, lauf = call("GET", "/api/recs/lauf")
+    assert lauf["stats"]["model"] == empfehlungen.ADVISORS[0][0] and float(lauf["stats"]["usd"]) > 0 and lauf["at"]
 
 
 def test_nachts_fifo_und_neue_bewertung(welt, db, monkeypatch):
@@ -308,18 +343,6 @@ def test_analyse_ein_korrekturversuch():
     assert werke.analyze(work, lambda prompt: None) is None
 
 
-def test_ungueltig_wird_nicht_wieder_bezahlt(db, monkeypatch):
-    empfehlungen.stats.update(api=0, budget=0, analyses=0)
-    work = {"PK": "WORK", "SK": "1", "title": "T", "author": "A", "keys": [], "enriched": True}
-    asked = []
-    monkeypatch.setattr(empfehlungen, "converse", lambda *a, **k: asked.append(1) or ("{}", 10, 1))
-    empfehlungen.analyze_all([work], "2026-12")
-    assert len(asked) == 2 and work["analysis_failed"] and empfehlungen.stats["errors"] == 1
-    empfehlungen.analyze_all([work], "2026-12")
-    assert len(asked) == 2
-    assert db.get_item(Key={"PK": "WORK", "SK": "1"})["Item"]["analysis_failed"]
-
-
 def test_nachdruck_ist_nicht_neu():
     assert empfehlungen.fresh({"year": 2026, "first_year": 2025}, TODAY)
     assert not empfehlungen.fresh({"year": 2026, "first_year": 2021}, TODAY)
@@ -353,48 +376,6 @@ def test_pool_aufraeumen(db, monkeypatch):
     assert werke.prune(werke.pool(), set()) == 1
     assert {w["SK"] for w in werke.pool()} == {"0", "2"}
     assert "Item" not in db.get_item(Key={"PK": "WKEY", "SK": "k1"})
-
-
-def ctx(**kw):
-    base = {
-        "today": TODAY,
-        "taste": {},
-        "liked": [],
-        "liked_series": [],
-        "series_pref": 0.5,
-        "authors": set(),
-        "has_friends": False,
-        "friends": {},
-        "pop": lambda w: w.get("pop", 0),
-        "max_pop": 100,
-    }
-    return base | kw
-
-
-def work(sk, **kw):
-    return {"SK": sk, "title": sk, "author": "A B"} | kw
-
-
-def test_score_cold_start():
-    # Ohne Freunde zählt Beliebtheit mehr
-    assert empfehlungen.score(work("a", pop=100), ctx())[0] == pytest.approx(0.8)
-    assert empfehlungen.score(work("a", pop=100), ctx(has_friends=True))[0] == pytest.approx(0.35)
-    s, reason = empfehlungen.score(work("a", pop=0), ctx(has_friends=True, friends={"a": 10}))
-    assert reason == "freunde" and s > 0.45
-
-
-def test_score_profil_fortsetzung_konfidenz_und_fehlendes_genre():
-    taste = {("genre", "Fantasy"): 0.8, ("tempo", "rasant"): 0.5, ("ton", "duester"): -0.5}
-    c = ctx(taste=taste, liked=[ANALYSE])
-    sure = empfehlungen.score(work("a", analysis=ANALYSE), c)[0]
-    unsure = empfehlungen.score(work("a", analysis={**ANALYSE, "konfidenz": 0}), c)[0]
-    no_genre = empfehlungen.score(work("a", analysis={**ANALYSE, "genres": []}), c)[0]
-    assert sure > unsure > 0 and no_genre > 0.3
-    band2 = {**ANALYSE, "reihe": {"name": "R", "band": 2}}
-    s, reason = empfehlungen.score(work("a", analysis=band2), {**c, "liked_series": [("R", 1)]})
-    assert reason == "reihe" and s > sure + 0.25
-    # Deterministisch
-    assert empfehlungen.score(work("a", analysis=ANALYSE), c) == empfehlungen.score(work("a", analysis=ANALYSE), c)
 
 
 def test_hilfen():
@@ -463,7 +444,7 @@ def test_wischen_waehrend_liste_sich_aendert(welt, db, monkeypatch):
 
 def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
     """„Flammengeküsst“ heißt bei der DNB „Fourth Wing – Flammengeküsst“: über Googles ISBN trotzdem dasselbe Werk."""
-    empfehlungen.stats.update(api=0, budget=10, analyses=0)
+    empfehlungen.stats.update(api=0, budget=10)
     monkeypatch.setattr(
         werke, "google_isbn", lambda volume_id: "9783423220996" if volume_id == "abcdefghijkl" else None
     )

@@ -1,13 +1,12 @@
 """Empfehlungen: je Person bis zu 50 Bücher (Konzept „Empfehlungssystem“, 21.12.).
 
-Ablauf je Person (nachts, siehe nightly), alles oder nichts:
-1. Geschmacksprofil ab MIN_RATED bewerteten Büchern: eigene Bücher den Werken im Pool zuordnen (werke.py),
-   fehlende Analysen nachholen, Merkmale nach Herzen und Aktualität gewichten.
-2. Kandidaten: Freunde (nur 3 Herzen), Lieblingsautor:innen und Neuheiten bei der DNB, Ideen von Claude
-   (nur wenn die DNB sie findet), beliebte Werke aus dem Pool. Externe Abfragen gegen ein Monatsbudget.
-3. Filter: gelesen, auf einer Liste, abgelehnt, ohne ISBN.
-4. Fehlende Analysen der besten CANDIDATES Kandidaten (eine je Werk, für alle wiederverwendet).
-5. Deterministisches Scoring (score), beste SIZE, Liste in EINEM Eintrag schreiben (atomar).
+Ablauf je Person (nachts, siehe nightly), alles oder nichts („KI als Leseberater“, Davids Entscheidung 21.12.):
+1. Eigene Bücher den Werken im Pool zuordnen (werke.py): schließt andere Ausgaben und Übersetzungen aus.
+2. Freundes-Lieblinge (nur 3 Herzen) und DNB-Neuheiten der Lieblingsgenres (mit Verlags-Klappentext) sammeln.
+3. Ein Aufruf an Sonnet: alle Bewertungen (auch abgebrochen), Merkliste, Abgelehntes, Freundes-Lieblinge,
+   Neuheiten -> PICKS Bücher mit persönlichem Grund und Passung 1–5.
+4. Purl prüft jeden Vorschlag: DNB-Ausgabe mit ISBN, Cover, Klappentext, nicht schon bekannt, nicht später als
+   3 Monate. Beste SIZE in EINEM Eintrag schreiben (atomar). Externe Abfragen gegen ein Monatsbudget.
 
 Datenmodell (PK USER#<sub>):
 - REC_LIST: items (Liste der Empfehlungen, beste zuerst), at
@@ -18,7 +17,6 @@ Datenmodell (PK USER#<sub>):
 """
 
 import json
-import math
 import re
 import time
 from collections import defaultdict
@@ -32,22 +30,25 @@ import werke
 from db import query_all, table
 
 SIZE = 50
-CANDIDATES = 150  # so viele kommen nach den Filtern in Analyse und Scoring
-MIN_RATED = 10  # ab so vielen Bewertungen gibt es ein Geschmacksprofil, vorher Cold Start
-MIN_SCORE = 0.3  # Qualität vor Menge: schlechter passende Bücher fallen weg, auch wenn es dann weniger als 50 sind
+PICKS = 70  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
+NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 REFILL_BELOW = 10
 EVERY_DAYS = 30
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
-OWN_MAX = 60  # so viele eigene Bücher (neueste zuerst) gehen ins Profil
 TESTERS = {"moonboy"}  # Davids Testkonto: höheres Abfrage-Budget zum Ausprobieren (Davids Wunsch 21.12.)
 TEST_BUDGET = 20_000
 MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
 ATTEMPTS = 2
-PURL_LIKE = 50  # ein Herz in Purl zählt so viel wie 50 „will lesen“ bei Open Library
 MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
+# Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
+# shortcut: Preise wie bei Anthropic direkt, Bedrock-EU kann etwas abweichen; nach der ersten Rechnung prüfen
+ADVISORS = (
+    ("eu.anthropic.claude-sonnet-5-5", 2.0, 10.0),
+    ("eu.anthropic.claude-sonnet-4-5-20250929-v1:0", 3.0, 15.0),
+)
 REASONS = {
     "reihe": "Die Reihe geht weiter",
     "freunde": "Bei deinen Freunden beliebt",
@@ -55,7 +56,6 @@ REASONS = {
     "ki": "Passt zu deinem Geschmack",
     "beliebt": "Gerade beliebt",
 }
-HEARTS = {3: 1.0, 2: 0.6, 1: -0.4, 0: -1.0}  # Gewicht einer Bewertung im Profil (0 = abgebrochen)
 # Große Verlage: Neuheiten ohne Selbstverlag-Flut (Übersetzungen kommen über spo immer rein)
 PUBLISHERS = (
     "Heyne", "dtv", "Piper", "Fischer", "Droemer", "Knaur", "Klett-Cotta", "Lyx", "Penhaligon", "Blanvalet",
@@ -181,13 +181,15 @@ def converse(prompt, image=None, max_tokens=150):
     return None, 0, 0
 
 
-def book_cost(month, tokens_in, tokens_out):
+def book_cost(month, tokens_in, tokens_out, usd_in=USD_IN, usd_out=USD_OUT):
+    usd = round(tokens_in * usd_in + tokens_out * usd_out, 6)
     stats["tokens_in"] = stats.get("tokens_in", 0) + tokens_in
     stats["tokens_out"] = stats.get("tokens_out", 0) + tokens_out
+    stats["usd"] = round(stats.get("usd", 0) + usd, 6)
     table.update_item(
         Key={"PK": "COST", "SK": month},
         UpdateExpression="ADD usd :u",
-        ExpressionAttributeValues={":u": Decimal(str(round(tokens_in * USD_IN + tokens_out * USD_OUT, 6)))},
+        ExpressionAttributeValues={":u": Decimal(str(usd))},
     )
 
 
@@ -264,267 +266,7 @@ def enrich_all(works):
         werke.save(work)
 
 
-def analyze_all(works, month):
-    """Fehlende Analysen (eine je Werk, für alle wiederverwendet, nie automatisch neu), parallel."""
-    todo = [w for w in works if not w.get("analysis") and not w.get("analysis_failed")]
-    if not todo or spent(month) >= MAX_USD:  # shortcut: Deckel nur vor dem Stapel geprüft, max. ~0,50 $ drüber
-        return
-    enrich_all(todo)
-    usage = []
-
-    def ask(prompt):
-        text, tokens_in, tokens_out = converse(prompt, max_tokens=400)
-        usage.append((tokens_in, tokens_out))  # list.append ist threadsicher
-        return text
-
-    def one(work):
-        try:
-            return werke.analyze(work, ask)
-        except ValueError as e:
-            print(f"Analyse {work['SK']} endgültig ungültig: {e}")
-            return e
-
-    for work, result in zip(todo, parallel(one, todo), strict=True):
-        if isinstance(result, ValueError):
-            stats["errors"] = stats.get("errors", 0) + 1
-            work["analysis_failed"] = True  # protokolliert, nicht jede Nacht neu bezahlen
-        elif result is None:  # Bedrock nicht erreichbar: nächstes Mal wieder versuchen
-            continue
-        else:
-            stats["analyses"] += 1
-            work["analysis"] = result
-        werke.save(work)
-    book_cost(month, sum(u[0] for u in usage), sum(u[1] for u in usage))
-
-
-# ---------- Profil ----------
-
-
-def profile(own_works, mine_by_sk, today):
-    """Merkmal -> Wert -> Neigung (-1 bis 1), aus analysierten eigenen Büchern."""
-    total, seen = defaultdict(float), defaultdict(float)
-    for sk, work in own_works.items():
-        a = work.get("analysis")
-        if not a:
-            continue
-        book = mine_by_sk[sk]
-        w = HEARTS[int(book["rating"])] * weight(book, today)
-        for feature, value in values(a):
-            total[feature, value] += w
-            seen[feature, value] += abs(w)
-    # +1 im Nenner: ein einziges Buch macht noch keine starke Vorliebe
-    return {k: total[k] / (seen[k] + 1) for k in total}
-
-
-def values(a):
-    """(Merkmal, Wert)-Paare einer Analyse; Genres zählen als Oberbegriff und als Untergenre."""
-    out = [(f, a[f]) for f in werke.FEATURES if a.get(f)]
-    out += [("genre", g.split("/")[0]) for g in a.get("genres", [])]
-    out += [("untergenre", g) for g in a.get("genres", []) if "/" in g]
-    out += [("thema", t) for t in a.get("themen", [])]
-    return out
-
-
-def content(a, taste):
-    """0 bis 1: wie gut die Merkmale zum Profil passen (0,5 = neutral). Fehlende Merkmale zählen nicht."""
-    by_feature = defaultdict(list)
-    for feature, value in values(a):
-        by_feature[feature].append(taste.get((feature, value), 0.0))
-    if not by_feature:
-        return 0.5
-    return (sum(sum(v) / len(v) for v in by_feature.values()) / len(by_feature) + 1) / 2
-
-
-def overlap(a, b):
-    """0 bis 1: Anteil gleicher Merkmale zweier Analysen."""
-    x, y = set(values(a)), set(values(b))
-    return len(x & y) / max(len(x | y), 1)
-
-
-def similarity(a, liked):
-    """0 bis 1: Anteil gleicher Merkmale mit dem ähnlichsten gut bewerteten Buch."""
-    return max((overlap(a, b) for b in liked), default=0.0)
-
-
-def popularity(work, ctx):
-    return math.log1p(ctx["pop"](work)) / math.log1p(ctx["max_pop"]) if ctx["max_pop"] else 0.0
-
-
-def score(work, ctx):
-    """Score eines Werks (deterministisch) und der Hauptgrund. ctx kommt aus build."""
-    a = work.get("analysis") or {}
-    key = work["SK"]
-    friends = 1 - math.exp(-ctx["friends"].get(key, 0) / 2)
-    pop = popularity(work, ctx)
-    new = 1.0 if fresh(work, ctx["today"]) else 0.0
-    series = a.get("reihe")
-    sequel = bool(series) and any(
-        s == series["name"] and b < series["band"] for s, b in ctx["liked_series"]
-    )  # Vorgänger mit 2–3 Herzen
-    if not ctx["taste"]:  # Cold Start: Beliebtheit und Freunde
-        s = 0.5 * friends + 0.35 * pop + 0.15 * new if ctx["has_friends"] else 0.8 * pop + 0.2 * new
-    else:
-        conf = 0.6 + 0.4 * float(a.get("konfidenz", 0)) if a else 0.6
-        fit = (0.35 * content(a, ctx["taste"]) + 0.2 * similarity(a, ctx["liked"])) * conf if a else 0.25
-        author = 1.0 if surname(work["author"]) in ctx["authors"] else 0.0
-        social = 0.15 * friends if ctx["has_friends"] else 0.0
-        s = fit + social + (0.1 if ctx["has_friends"] else 0.25) * pop + 0.1 * new + 0.1 * author
-        if series:  # Reihen-Vorliebe: -0,05 (mag Einzelbände) bis +0,05 (mag Reihen)
-            s += 0.1 * (ctx["series_pref"] - 0.5)
-        s += 0.3 if sequel else 0.0
-    reason = (
-        "reihe" if sequel
-        else "freunde" if friends >= 0.3
-        else "neu" if new
-        else "ki" if ctx["taste"]
-        else "beliebt"
-    )  # fmt: skip
-    return round(s, 4), reason
-
-
-# ---------- Begründung ----------
-
-FEATURE_LABELS = {
-    ("tempo", "rasant"): "Rasant",
-    ("tempo", "langsam"): "Ruhig erzählt",
-    ("ton", "humorvoll"): "Humorvoll",
-    ("ton", "bewegend"): "Bewegend",
-    ("ton", "duester"): "Düster",
-    ("ton", "leicht"): "Leichtfüßig",
-    ("spannung", "hoch"): "Hochspannend",
-    ("welt", "fantastisch"): "Fantastische Welt",
-    ("welt", "futuristisch"): "Zukunftswelt",
-    ("komplexitaet", "verschachtelt"): "Verschachtelt",
-    ("komplexitaet", "mehrere_straenge"): "Viele Erzählstränge",
-}
-
-
-def why(work, ctx):
-    """Gründe für eine Empfehlung: eine Zeile für die Laserschrift und bis zu 4 Balken (Stärke 1–5).
-    Freund:innen mit Namen und Herzen."""
-    a = work.get("analysis") or {}
-    bars = []  # (Stärke 0–1, Eintrag)
-    series = a.get("reihe")
-    sequel = bool(series) and any(s == series["name"] and b < series["band"] for s, b in ctx["liked_series"])
-    if sequel:
-        bars.append((1.0, {"label": f"Band {series['band']} deiner Reihe"}))
-    # Nutzernamen wie überall in Purl mit großem Anfangsbuchstaben
-    friends = [
-        (n[:1].upper() + n[1:], h) for n, h in sorted(ctx["friend_who"].get(work["SK"], []), key=lambda f: -f[1])[:2]
-    ]
-    bars += [(h / 3, {"label": name, "hearts": h, "friend": True}) for name, h in friends]
-    fav = surname(work["author"]) in ctx["authors"]
-    if fav:
-        bars.append((0.9, {"label": f"Von {work['author']}"}))
-    like = None
-    if ctx["taste"] and a:
-        genre = next((g.split("/")[0] for g in a.get("genres", [])), None)
-        fit = (content(a, ctx["taste"]) - 0.5) * 2
-        if genre and fit > 0.1:
-            bars.append((fit, {"label": genre}))
-        lean, feature = max(((ctx["taste"].get(k, 0), k) for k in values(a) if k in FEATURE_LABELS), default=(0, None))
-        if lean > 0.2:
-            bars.append((lean, {"label": FEATURE_LABELS[feature]}))
-        like = max(((overlap(a, b), t, h) for t, h, b in ctx["liked_named"]), default=None)
-        if like and like[0] >= 0.3:
-            bars.append((min(like[0] * 1.6, 1.0), {"label": f"Wie „{like[1]}“"}))
-        else:
-            like = None
-    pop = popularity(work, ctx)
-    if pop >= 0.4:
-        bars.append((pop, {"label": "Beliebt"}))
-    bars.sort(key=lambda b: -b[0])
-    loved = [n for n, h in friends if h == 3]
-    head = (
-        f"Band {series['band']} von {series['name']}" if sequel
-        else f"{' und '.join(loved)} {'liebt' if len(loved) == 1 else 'lieben'} es" if loved
-        else f"Weil du „{like[1]}“ {'geliebt hast' if like[2] == 3 else 'mochtest'}" if like
-        else f"Neues von {work['author']}" if fav
-        else "Passt zu deinem Geschmack" if ctx["taste"]
-        else "Gerade beliebt"
-    )  # fmt: skip
-    return {"head": head, "bars": [{**e, "level": max(1, min(5, round(s * 5)))} for s, e in bars[:4]]}
-
-
 # ---------- Berechnung ----------
-
-
-def candidates(sub, mine, ctx, month, pool):
-    """Werk-ID -> Werk. Reihenfolge: Freunde, Autor:innen, Neuheiten, Claude-Ideen, Pool."""
-    found = {}
-
-    def add(work):
-        if work:
-            found.setdefault(work["SK"], work)
-
-    def guard(label, fn, *args):
-        try:
-            return fn(*args)
-        except OutOfBudget:
-            raise
-        except Exception as e:  # eine Quelle darf die anderen nicht aufhalten
-            print(f"Kandidaten {label}: {e}")
-            stats["errors"] = stats.get("errors", 0) + 1
-            return None
-
-    try:
-        for title, author, book_id, points, who in ctx["friend_books"]:
-            work = guard(f"Freunde {title}", resolve, title, author, book_id)
-            if work:
-                add(work)
-                ctx["friends"][work["SK"]] = ctx["friends"].get(work["SK"], 0) + points
-                ctx["friend_who"].setdefault(work["SK"], []).extend(who)
-        for name in ctx["author_names"]:
-            q = f'per="{name}" and mat=books and spr=ger sortBy jhr/sort.descending'
-            for ed in guard(f"Autor {name}", fetch, werke.dnb, q, 20) or []:
-                add(werke.from_edition(ed))
-        vlg = " or ".join(f'vlg="{p}"' for p in PUBLISHERS)
-        for g in ctx["genres"]:
-            if g in werke.DNB_GENRES:
-                q = (
-                    f'fsw="{werke.DNB_GENRES[g]}" and ({weeks(ctx["today"])}) and mat=books and spr=ger '
-                    f"and (spo=eng or {vlg})"
-                )
-                for ed in guard(f"Neuheiten {g}", fetch, werke.dnb, q, 100) or []:
-                    add(werke.from_edition(ed))
-                q = q.replace(weeks(ctx["today"]), weeks(ctx["today"], 12, "N"))
-                for ed in guard(f"Bald {g}", fetch, werke.dnb, q, 100) or []:
-                    if status(ed["release"], ctx["today"])[0] == "bald":
-                        add(werke.from_edition(ed))
-        if ctx["taste"]:
-            for d in ideas(mine, ctx["today"], month):
-                add(guard(f"Idee {d['title']}", resolve, d["title"], d["author"]))
-    except OutOfBudget:
-        print(f"Empfehlungen {sub}: Abfrage-Budget erreicht")
-    top_genres = set(ctx["genres"])
-    reuse = [
-        w
-        for w in pool
-        if not top_genres or top_genres & {g.split("/")[0] for g in (w.get("analysis") or {}).get("genres", [])}
-    ]
-    for w in sorted(reuse, key=lambda w: -ctx["pop"](w))[:100]:
-        add(w)
-    return found
-
-
-def ideas(mine, today, month):
-    """Bis zu 30 Titel von Claude, auch nächste Bände von Reihen, die gefallen haben."""
-    lines = []
-    for i in sorted(rated(mine), key=lambda i: -weight(i, today))[:80]:
-        hearts = "abgebrochen" if int(i["rating"]) == 0 else "♥" * int(i["rating"])
-        lines.append(f"- {i['title']} – {i.get('author') or '?'} {hearts}")
-    text = claude(
-        "Das hat jemand gelesen und bewertet (♥ bis ♥♥♥):\n" + "\n".join(lines) + "\n\n"
-        "Schlage 30 Bücher vor, die dieser Person gefallen könnten und die sie noch nicht gelesen hat, "
-        "auch den nächsten Band von Reihen mit ♥♥ oder ♥♥♥. Nur echte Titel, die es auf Deutsch gibt. "
-        'Antworte nur mit JSON: [{"title": "deutscher Titel", "author": "Name"}, …]',
-        month,
-    )
-    return [
-        {"title": str(d["title"]), "author": str(d["author"])}
-        for d in json_part(text, dict)
-        if d.get("title") and d.get("author")
-    ][:30]
 
 
 def friend_books(sub, mine, today):
@@ -562,33 +304,132 @@ def excluded(work, own, nope_ids):
     )
 
 
-def build(sub, today=None, pool=None, likes=None):
+def news(genres, today):
+    """DNB-Neuheiten der letzten 3 Monate und bald Erscheinendes (≤ 3 Monate) der Lieblingsgenres, höchstens
+    NEWS_MAX. Gibt (Ausgaben, ISBN -> Verlags-Klappentext) zurück."""
+    vlg = " or ".join(f'vlg="{p}"' for p in PUBLISHERS)
+    found = {}
+    for g in genres:
+        if g not in werke.DNB_GENRES:
+            continue
+        q = f'fsw="{werke.DNB_GENRES[g]}" and ({{}}) and mat=books and spr=ger and (spo=eng or {vlg})'
+        for ed in fetch(werke.dnb, q.format(weeks(today)), 100):
+            found.setdefault(ed["isbn"], ed)
+        for ed in fetch(werke.dnb, q.format(weeks(today, 12, "N")), 100):
+            if status(ed["release"], today)[0] == "bald":
+                found.setdefault(ed["isbn"], ed)
+    eds = list(found.values())[:NEWS_MAX]
+    linked = [e for e in eds if e.get("blurb_url")][: max(stats["budget"] - stats["api"], 0)]
+    stats["api"] += len(linked)
+
+    def blurb(ed):
+        try:
+            return werke.dnb_blurb(ed["blurb_url"])
+        except Exception as e:  # ohne Klappentext entscheidet der Berater nach Titel und Verlag
+            print(f"DNB-Klappentext {ed['isbn']}: {e}")
+            return None
+
+    return eds, dict(zip((e["isbn"] for e in linked), parallel(blurb, linked), strict=True))
+
+
+def line(title, author):
+    return f"- {title} – {author or '?'}"
+
+
+def advise(mine, nope, friends, eds, blurbs, today):
+    """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
+    None, wenn der Kostendeckel erreicht oder kein Modell erreichbar ist."""
+    month = today.isoformat()[:7]
+    if spent(month) >= MAX_USD:
+        return None
+    ratings = [
+        f"{line(b['title'], b.get('author'))}: {'abgebrochen' if int(b['rating']) == 0 else '♥' * int(b['rating'])}"
+        for b in sorted(rated(mine), key=lambda b: b.get("finished") or "", reverse=True)
+    ]
+    shelf = [line(b["title"], b.get("author")) for b in mine if b.get("rating") is None]
+    loved = [f"{line(t, a)} (♥♥♥ von {', '.join(gross(n) for n, _ in who)})" for t, a, _, _, who in friends]
+    fresh_ = [
+        f"[N{n}] {e['title']} – {e['author']} ({e.get('publisher') or '?'}, "
+        f"{'erscheint ' if status(e.get('release'), today)[0] == 'bald' else ''}"
+        f"{e.get('release') or e.get('year') or '?'})"
+        f": {(blurbs.get(e['isbn']) or '').replace(chr(10), ' ')[:300]}"
+        for n, e in enumerate(eds)
+    ]
+    prompt = f"""Du bist eine ehrliche, sehr belesene Buchhändlerin. Empfiehl dieser Person {PICKS} Bücher, \
+die sie mit hoher Wahrscheinlichkeit lieben wird. Qualität vor Genre: \
+Nicht jedes Buch aus einem Genre, das sie mag, passt. \
+Suche Bücher mit der Qualität, dem Ton und der Art ihrer Lieblinge (♥♥♥). \
+Achte genauso auf das, was sie abgebrochen \
+oder nur mit ♥ bewertet hat, und meide Ähnliches.
+Bewertungen: ♥ = ging so, ♥♥ = gut, ♥♥♥ = geliebt, abgebrochen = nicht zu Ende gelesen.
+
+Gelesen und bewertet (neueste zuerst):
+{chr(10).join(ratings) or "- noch nichts"}
+
+Schon auf der Merkliste oder gerade am Lesen (nicht empfehlen):
+{chr(10).join(shelf) or "- nichts"}
+
+Abgelehnte Vorschläge (nicht empfehlen, auch nichts sehr Ähnliches):
+{chr(10).join(line(n["title"], n.get("author")) for n in nope) or "- nichts"}
+
+Lieblingsbücher ihrer Freund:innen (nimm die, die zu ihr passen):
+{chr(10).join(loved) or "- keine"}
+
+Neuerscheinungen und bald erscheinende Bücher auf Deutsch (nimm nur die, die wirklich zu ihr passen):
+{chr(10).join(fresh_) or "- keine"}
+
+Regeln:
+- Nur echte Bücher, die es auf Deutsch gibt. Deutscher Titel und Autor:in wie im deutschen Buchhandel.
+- Nichts, was sie schon gelesen hat, auch keine andere Ausgabe oder Übersetzung davon.
+- Reihen: nur den nächsten Band nach dem zuletzt gelesenen oder Band 1 einer neuen Reihe.
+- Mische Freundes-Lieblinge, Neuerscheinungen und ältere Perlen.
+- grund: ein Satz auf Deutsch in du-Form, höchstens 70 Zeichen, persönlich und konkret, keine Zahlen. \
+Beispiel: „Weil du „Der Name des Windes“ geliebt hast: gleiche poetische Sprache“.
+- passt: 5 = Volltreffer bis 1 = Wagnis.
+- neu: die Kennung aus der Neuheiten-Liste (z. B. "N12"), sonst null.
+
+Antworte nur mit JSON, beste zuerst:
+[{{"titel": "...", "autor": "...", "grund": "...", "passt": 5, "neu": null}}]"""
+    for model, usd_in, usd_out in ADVISORS:
+        try:
+            out = buecher.bedrock.converse(
+                modelId=model,
+                messages=[{"role": "user", "content": [{"text": prompt}]}],
+                inferenceConfig={"maxTokens": 16000},
+            )
+        except Exception as e:
+            print(f"Bedrock {model}: {e}")
+            continue
+        usage = out.get("usage") or {}
+        book_cost(month, usage.get("inputTokens", 0), usage.get("outputTokens", 0), usd_in / 1e6, usd_out / 1e6)
+        stats["model"] = model
+        text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
+        picks = [p for p in json_part(text, dict) if p.get("titel") and p.get("autor")]
+        stats["picks"] = len(picks)
+        return picks
+    return None
+
+
+def build(sub, today=None):
     """Neue Liste für eine Person, erst am Ende geschrieben (ein Eintrag). Gibt die Anzahl zurück."""
     today = today or date.today()
     month = today.isoformat()[:7]
-    pool = [] if pool is None else pool
-    likes = likes or {}
     items = query_all(f"USER#{sub}")
     meta = next((i for i in items if i["SK"] == "REC_META"), {})
     used = int(meta.get("calls", 0)) if meta.get("calls_month") == month else 0
     stats.clear()
     name = next((i.get("name", "") for i in items if i["SK"] == "PROFILE"), "").lower()
     budget = TEST_BUDGET if name in TESTERS else API_BUDGET
-    stats.update(api=0, budget=max(budget - used, 0), analyses=0)
+    stats.update(api=0, budget=max(budget - used, 0))
     mine = [i for i in items if i["SK"].startswith("BOOK#")]
     own_keys = {k for b in mine for k in werke.keys_of(b["title"], b.get("author"))}
     nope = [i for i in items if i["SK"].startswith("REC_NO#")]
     own_keys |= {k for n in nope for k in werke.keys_of(n["title"], n.get("author"))}
     nope_ids = {n["SK"].removeprefix("REC_NO#") for n in nope}
 
-    good = rated(mine)
-    has_profile = len(good) >= MIN_RATED
-    # Alle eigenen Bücher (auch Merkliste, Lese ich) ihren Werken zuordnen: schließt andere Ausgaben aus.
-    # Ins Profil gehen davon die OWN_MAX neuesten bewerteten.
-    newest = sorted(mine, key=lambda b: (b.get("rating") is not None, weight(b, today), b.get("finished") or ""))
-    profile_sks = {b["SK"] for b in sorted(good, key=lambda b: (weight(b, today), b.get("finished") or ""))[-OWN_MAX:]}
-    own_works, same = {}, {}
-    for b in reversed(newest):
+    # Alle eigenen Bücher (auch Merkliste, Lese ich) ihren Werken zuordnen: schließt andere Ausgaben aus
+    same = {}
+    for b in sorted(mine, key=lambda b: b.get("finished") or "", reverse=True):
         try:
             work = resolve(b["title"], b.get("author") or "", b["SK"].removeprefix("BOOK#"))
         except OutOfBudget:
@@ -597,45 +438,8 @@ def build(sub, today=None, pool=None, likes=None):
             print(f"Eigenes Buch {b['SK']}: {e}")
             continue
         if work:
-            work = same.setdefault(work["SK"], work)  # zwei Ausgaben, ein Werk, eine Analyse
-            if has_profile and b["SK"] in profile_sks:
-                own_works[b["SK"]] = work
+            same.setdefault(work["SK"], work)
     enrich_all(list(same.values()))  # Open-Library-Werk zum Abgleich
-    if has_profile:
-        analyze_all(list({w["SK"]: w for w in own_works.values()}.values()), month)
-    by_sk = {b["SK"]: b for b in mine}
-    taste = profile(own_works, by_sk, today) if has_profile else {}
-    liked_books = [sk for sk in own_works if int(by_sk[sk]["rating"]) >= 2]
-    liked = [own_works[sk]["analysis"] for sk in liked_books if own_works[sk].get("analysis")]
-    with_series = [a for a in liked if a.get("reihe")]
-    counts = defaultdict(int)
-    for b in good:
-        if int(b["rating"]) >= 2 and b.get("genre"):
-            counts[b["genre"]] += 1
-    ctx = {
-        "today": today,
-        "taste": taste,
-        "liked": liked,
-        "liked_series": [(a["reihe"]["name"], a["reihe"]["band"]) for a in with_series],
-        "series_pref": len(with_series) / len(liked) if liked else 0.5,
-        "authors": {surname(b.get("author")) for b in good if int(b["rating"]) == 3},
-        "author_names": list(
-            dict.fromkeys(b["author"].split(",")[0].strip() for b in good if int(b["rating"]) == 3 and b.get("author"))
-        )[:5],
-        "genres": sorted(counts, key=lambda g: -counts[g])[:3],
-        "friend_books": friend_books(sub, mine, today),
-        "friends": {},
-        "friend_who": {},
-        "liked_named": [
-            (by_sk[sk]["title"], int(by_sk[sk]["rating"]), own_works[sk]["analysis"])
-            for sk in liked_books
-            if own_works[sk].get("analysis")
-        ],
-        "pop": lambda w: int(w.get("pop") or 0) + PURL_LIKE * likes.get(w["SK"], 0),
-    }
-    ctx["has_friends"] = bool(ctx["friend_books"])
-    found = candidates(sub, mine, ctx, month, pool)
-    # Eigene Bücher auch über ihre Werke ausschließen (Originaltitel, andere Ausgaben)
     own_keys |= {k for w in same.values() for k in w.get("keys", [])}
     nope_ids |= set(same)
     own = {
@@ -650,44 +454,71 @@ def build(sub, today=None, pool=None, likes=None):
         },
         "ol": {w["ol_key"] for w in same.values() if w.get("ol_key")},
     }
-    # Erst in mehr als 3 Monaten (Vorbestellungen, z. B. aus der Autor-Suche): noch nicht empfehlen
-    soon = ctx["today"] + timedelta(days=SOON_DAYS)
-    cands = [
-        w for w in found.values() if not excluded(w, own, nope_ids) and (release_day(w.get("release")) or soon) <= soon
-    ]
-    # Vorsortieren ohne Analyse (billig), nur die besten werden angereichert und analysiert
-    ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
-    plain = {**ctx, "taste": {}} if not taste else ctx
-    cands = sorted(cands, key=lambda w: -score(w, plain)[0])[:CANDIDATES]
-    enrich_all(cands)
+
+    counts = defaultdict(int)
+    for b in rated(mine):
+        if int(b["rating"]) >= 2 and b.get("genre"):
+            counts[b["genre"]] += 1
+    friends = friend_books(sub, mine, today)
+    try:
+        eds, blurbs = news(sorted(counts, key=lambda g: -counts[g])[:3], today)
+    except OutOfBudget:
+        eds, blurbs = [], {}
+    picks = advise(mine, nope, friends, eds, blurbs, today)
+    if picks is None:
+        raise RuntimeError("Leseberater nicht erreichbar oder Kostendeckel erreicht")
+
+    by_id = {f"N{n}": e for n, e in enumerate(eds)}
+    friend_of = {k: (gid, who) for t, a, gid, _, who in friends for k in werke.keys_of(t, a)}
+    soon = today + timedelta(days=SOON_DAYS)
+    chosen = {}  # Werk-ID -> (Werk, Vorschlag, Freund:innen)
+    for p in picks:
+        title, author = str(p["titel"]), str(p["autor"])
+        friend = next((friend_of[k] for k in werke.keys_of(title, author) if k in friend_of), None)
+        try:
+            ed = by_id.get(str(p.get("neu")))
+            work = werke.from_edition(ed) if ed else resolve(title, author, friend and friend[0])
+        except OutOfBudget:
+            break
+        except Exception as e:  # ein Vorschlag darf die anderen nicht aufhalten
+            print(f"Vorschlag {title}: {e}")
+            continue
+        # Vorbestellungen in mehr als 3 Monaten noch nicht empfehlen
+        if not work or excluded(work, own, nope_ids) or (release_day(work.get("release")) or soon) > soon:
+            continue
+        friend = friend or next((friend_of[k] for k in work.get("keys", []) if k in friend_of), None)
+        chosen.setdefault(work["SK"], (work, p, friend[1] if friend else []))
+    works = [w for w, _, _ in chosen.values()]
+    enrich_all(works)
     # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal ausschließen
-    cands = [
-        w for w in cands if w.get("enriched") and w.get("cover") and w.get("blurb") and not excluded(w, own, nope_ids)
-    ]
-    if taste:
-        analyze_all(cands, month)
-    ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
-    scored = sorted(((score(w, ctx), w) for w in cands), key=lambda p: (-p[0][0], p[1]["SK"]))
-    best = [(r, w) for (s, r), w in scored if s >= MIN_SCORE or not taste][:SIZE]
-    # Score-Band 5 (Volltreffer) bis 1 nach Rang in der eigenen Liste
+    best = [
+        c
+        for c in chosen.values()
+        if c[0].get("enriched") and c[0].get("cover") and c[0].get("blurb") and not excluded(c[0], own, nope_ids)
+    ][:SIZE]
     if best or not (current(sub) or {}).get("items"):  # leer (z. B. Budget aus) überschreibt keine volle Liste
-        publish(sub, [rec(w, r, today, 5 - n * 5 // len(best), why(w, ctx)) for n, (r, w) in enumerate(best)], today)
-    for w in cands:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
+        publish(sub, [rec(w, p, who, today) for w, p, who in best], today)
+    for w in works:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
         table.update_item(
             Key={"PK": "WORK", "SK": w["SK"]},
             UpdateExpression="SET used = :d",
             ExpressionAttributeValues={":d": today.isoformat()},
         )
-    stats["profile"] = bool(taste)
-    stats["candidates"] = len(found)
+    stats["news"] = len(eds)
     stats["calls_month"], stats["calls"] = month, used + stats["api"]
     return len(best)
 
 
-def rec(work, reason, today, band=3, why_=None):
+def rec(work, pick, who, today):
     # Neuauflage alter Bücher ist nicht neu: Erstausgabe (Open Library) höchstens ein Jahr vor dieser
-    first, day = work.get("first_year"), release_day(work.get("release"))
-    release = work.get("release") if day and (not first or int(first) >= day.year - 1) else None
+    first, day_ = work.get("first_year"), release_day(work.get("release"))
+    release = work.get("release") if day_ and (not first or int(first) >= day_.year - 1) else None
+    try:
+        band = max(1, min(5, int(pick.get("passt") or 3)))
+    except (TypeError, ValueError):
+        band = 3
+    # Nutzernamen wie überall in Purl mit großem Anfangsbuchstaben
+    chips = [{"label": gross(n), "hearts": h, "friend": True, "level": 5} for n, h in who[:2]]
     return {
         "id": work.get("googleId") or work["SK"],
         "work": work["SK"],
@@ -695,14 +526,17 @@ def rec(work, reason, today, band=3, why_=None):
         "author": work["author"],
         "cover": work.get("cover"),
         "published": str(work["year"]) if work.get("year") else None,
-        "genre": next((g.split("/")[0] for g in (work.get("analysis") or {}).get("genres", [])), None),
         "blurb": work.get("blurb") or "",
-        "source": reason,
+        "source": "freunde" if who else "neu" if fresh(work, today) else "ki",
         "new": fresh(work, today),
         "release": release,
         "band": band,
-        "why": why_,
+        "why": {"head": str(pick.get("grund") or "")[:120], "bars": chips},
     }
+
+
+def gross(name):
+    return name[:1].upper() + name[1:]
 
 
 def publish(sub, recs_, today):
@@ -756,27 +590,6 @@ def all_users(sk):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
-def purl_likes(pool):
-    """Werk-ID -> Zahl der Personen in Purl mit 2–3 Herzen (Titel-Schlüssel wie im Pool)."""
-    # shortcut: Scan über alle Bücher je Nacht, reicht für wenige hundert Personen; danach Zähler beim Bewerten
-    by_key = {k: w["SK"] for w in pool for k in w.get("keys", [])}
-    kwargs = {
-        "FilterExpression": "begins_with(SK, :b) AND rating >= :r",
-        "ExpressionAttributeValues": {":b": "BOOK#", ":r": 2},
-        "ProjectionExpression": "title, author",
-    }
-    likes = defaultdict(int)
-    while True:
-        resp = table.scan(**kwargs)
-        for b in resp["Items"]:
-            work = next((by_key[k] for k in werke.keys_of(b["title"], b.get("author")) if k in by_key), None)
-            if work:
-                likes[work] += 1
-        if "LastEvaluatedKey" not in resp:
-            return likes
-        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
-
-
 def nightly(event, context):
     """EventBridge, jede Nacht: fällige Personen, älteste Liste zuerst, höchstens MAX_USERS.
     Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
@@ -790,27 +603,27 @@ def nightly(event, context):
         if only or due(meta, left, today):
             queue.append((meta.get("done_at") or meta.get("at") or "", sub))
     queue = [sub for _, sub in sorted(queue)][:MAX_USERS]  # FIFO: am längsten nicht aktualisiert zuerst
-    pool = werke.pool()
-    likes = purl_likes(pool)
     done = 0
     for sub in queue:
-        if context and context.get_remaining_time_in_millis() < 180_000:
+        # shortcut: ein Lauf mit Leseberater dauert einige Minuten, also nur ~3 Personen je Nacht; bei mehr Personen
+        # je Person eine eigene Lambda starten
+        if context and context.get_remaining_time_in_millis() < 400_000:
             print("Empfehlungen: Zeit knapp, Rest in der nächsten Nacht")
             break
-        if run(sub, today, pool, likes):
+        if run(sub, today):
             done += 1
     werke.prune(werke.pool(), set())
     print(f"Empfehlungen: {done} von {len(queue)} fälligen neu berechnet")
     return {"done": done}
 
 
-def run(sub, today, pool, likes):
+def run(sub, today):
     """Eine Person mit bis zu ATTEMPTS Versuchen; bei Fehler bleibt die alte Liste."""
     key = {"PK": f"USER#{sub}", "SK": "REC_META"}
     for attempt in range(1, ATTEMPTS + 1):
         start = time.monotonic()
         try:
-            count = build(sub, today, pool, likes)
+            count = build(sub, today)
         except Exception as e:  # eine Person darf die anderen nicht aufhalten
             print(f"Empfehlungen {sub} Versuch {attempt}: {e}")
             error = str(e)[:300]

@@ -1,6 +1,6 @@
 import { idToken, logout } from "./auth";
 import type { GoodreadsResult, GoodreadsRow } from "./goodreads";
-import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, Share, ShareKind, Reading } from "./types";
+import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecsRun, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -93,6 +93,7 @@ export class NookApi {
   bookCover = async (url: string) => (await this.request<{ data: string }>("GET", `/books/cover?url=${id(url)}`)).data;
 
   recs = () => this.request<Rec[]>("GET", "/recs");
+  recsRun = () => this.request<RecsRun>("GET", "/recs/lauf");
   takeRec = (recId: string) => this.request<Book>("POST", `/recs/${id(recId)}/merk`);
   rejectRec = (recId: string) => this.request<null>("POST", `/recs/${id(recId)}/nein`);
 

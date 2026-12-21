@@ -185,6 +185,12 @@ def recs_list(me, p, q, body):
     return 200, empfehlungen.recs(me["sub"])
 
 
+def recs_run(me, p, q, body):
+    """Letzter Lauf (Kosten, Modell, Anzahl) für die Demo-Seite."""
+    meta = table.get_item(Key={"PK": f"USER#{me['sub']}", "SK": "REC_META"}).get("Item") or {}
+    return 200, {"at": meta.get("done_at"), "error": meta.get("error"), "stats": meta.get("stats") or {}}
+
+
 def rec_take(me, p, q, body):
     book = empfehlungen.take(me["sub"], p["id"])
     return (200, book) if book else (404, {"message": "Nicht gefunden"})
@@ -370,6 +376,7 @@ ROUTES = [
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/recs", recs_list),
+    ("GET", r"/api/recs/lauf", recs_run),
     ("POST", rf"/api/recs/{ID}/merk", rec_take),
     ("POST", rf"/api/recs/{ID}/nein", rec_reject),
     ("GET", r"/api/me", me_get),

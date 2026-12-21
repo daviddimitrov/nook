@@ -18,6 +18,7 @@ from datetime import datetime
 from zoneinfo import ZoneInfo
 
 import boto3
+from botocore.config import Config
 
 from db import query_all, table
 
@@ -54,7 +55,12 @@ GENRE_MIDDLE = ("Klassiker", "Kinderbuch")
 GENRE_FALLBACK = ("Gegenwartsroman", "Jugendbuch")
 # Claude Haiku über Bedrock (EU), ältere Version als Ausweichmodell
 MODELS = ("eu.anthropic.claude-haiku-5-5", "eu.anthropic.claude-haiku-4-5-20251001-v1:0")
-bedrock = boto3.client("bedrock-runtime", region_name=os.environ.get("AWS_REGION", "eu-central-1"))
+# Leseberater (Sonnet, ~70 Bücher) braucht länger als die 60 s Standard; nur ein Wiederholversuch, sonst Kosten doppelt
+bedrock = boto3.client(
+    "bedrock-runtime",
+    region_name=os.environ.get("AWS_REGION", "eu-central-1"),
+    config=Config(read_timeout=300, retries={"mode": "standard", "max_attempts": 2}),
+)
 
 
 def today():
