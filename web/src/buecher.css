@@ -122,14 +122,6 @@
 .br-tl-title { position: absolute; top: 3px; padding: 0 6px; font-size: 11px; font-weight: 600; white-space: nowrap; max-width: 60%; overflow: hidden; text-overflow: ellipsis; }
 .br-tl-title.left { text-align: right; }
 /* Rückblick: Du & Partner */
-.br-duel { display: flex; gap: 10px; width: 100%; }
-.br-duel-card { flex: 1; display: flex; flex-direction: column; padding: 10px; border-radius: 16px; border: 1.5px solid color-mix(in srgb, var(--glow) 45%, transparent); font-size: 13px; opacity: .9; }
-.br-duel-card b { font-size: 48px; line-height: 1.1; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.br-duel-card.win { border-color: var(--glow); box-shadow: 0 0 18px -4px var(--glow); }
-.br-duel-card i { color: var(--glow); }
-.br-both { display: flex; gap: 10px; justify-content: center; font-size: 11px; }
-.br-both .book-cover { width: 74px; aspect-ratio: 2/3; border-radius: 10px; margin-bottom: 4px; }
-.br-both .br-s-icon { font-size: 10px; gap: 1px; }
 .br-apart { font-size: 13px; opacity: .9; }
 /* Rückblick: Teilen-Bild */
 .br-share { width: 100%; padding: 14px 6px; border-radius: 20px; display: flex; flex-direction: column; align-items: center; gap: 6px; background: radial-gradient(circle at 50% 35%, color-mix(in srgb, var(--glow) 28%, transparent), transparent 70%), linear-gradient(160deg, #2A0B3A, #140826); }
@@ -221,7 +213,7 @@
 .br-stack.win .br-stack-bar { opacity: 1; filter: drop-shadow(0 0 14px var(--glow)); }
 .br-stack.win b { background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 /* Rückblick-Animationen: Ziffern ohne Springen, Herzen schlagen nacheinander, Stapel wachsen von unten */
-.br-s-num, .br-duel-card b { font-variant-numeric: tabular-nums; }
+.br-s-num { font-variant-numeric: tabular-nums; }
 .br-s-icon.beat > * { display: inline-block; }
 .br-s-icon.beat > .bi-heart-fill { animation: br-beat .5s ease-in-out both; animation-delay: .4s; }
 .br-s-icon.beat > :nth-child(2) { animation-delay: .9s; }
@@ -254,13 +246,9 @@
 /* Stapel-Duell: der größere leuchtet erst nach dem Wachsen auf */
 .br-stack.win .br-stack-bar { animation: br-shine .9s ease-out; }
 @keyframes br-shine { 0% { opacity: .55; filter: none; } 40% { opacity: 1; filter: brightness(1.8) drop-shadow(0 0 26px var(--glow)); } }
-/* Duell: Pokal und Leuchten erst am Ende, Satz unter den Stapeln blendet danach weich ein */
-.br-duel-card { transition: border-color .6s, box-shadow .6s; }
-.br-duel-card.win { animation: br-shine .9s ease-out; }
-.br-duel-card.win i { animation: br-fan .5s ease-out both; }
+/* Satz unter den Stapeln blendet danach weich ein */
 .br-later { opacity: 0; translate: 0 8px; transition: opacity .7s ease, translate .7s ease; }
 .br-later.on { opacity: 1; translate: 0 0; }
-@media (prefers-reduced-motion: reduce) { .br-duel-card.win, .br-duel-card.win i { animation: none !important; } }
 /* Satz erscheint nach einer Animation weich (Verzögerung inline) */
 .br-after { animation: br-rise .7s ease both; }
 @keyframes br-rise { from { opacity: 0; translate: 0 8px; } }

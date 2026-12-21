@@ -4,23 +4,11 @@ import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { monthReview, authorOfYear, bestMonth, bothRead, crownChoices, friendsRound, MANY_FRIENDS, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { monthReview, authorOfYear, bestMonth, crownChoices, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
 const FAN_MAX = 6;
-
-/** Zählt alle ms Millisekunden um eins hoch bis end (bei „Bewegung reduzieren“ sofort end). */
-function useCount(end: number, ms: number) {
-  const [n, setN] = useState(() => (reducedMotion() ? end : 0));
-  useEffect(() => {
-    if (n >= end) return;
-    // kurze Pause vor dem ersten Schritt, damit man das Hochzählen sieht, sobald die Seite da ist
-    const t = setTimeout(() => setN(n + 1), n === 0 ? ms + 400 : ms);
-    return () => clearTimeout(t);
-  }, [n, end, ms]);
-  return Math.min(n, end);
-}
 
 /** Dauer des Hochzählens in ms: kleine Zahlen gemächlich (10 ≈ 1 s), große kaum länger (4.000 ≈ 2,2 s). */
 export function countMs(end: number): number {
@@ -405,55 +393,6 @@ function Stacks({ stacks }: { stacks: [string, number][] }) {
   );
 }
 
-/** Ihr zwei: wer wie viel gelesen hat, was ihr beide gelesen habt, wo ihr euch am wenigsten einig seid. */
-function Together({ mine, p }: { mine: Book[]; p: Partner }) {
-  const count = (books: { rating?: number | null }[]) => books.filter((b) => (b.rating ?? 0) > 0).length;
-  const me = count(mine);
-  const them = count(p.books);
-  const { both, apart } = bothRead(mine, p.books);
-  // gleich schnell zählen: die kleinere Zahl ist eher fertig; Pokal und Leuchten erst, wenn beide fertig sind
-  const shown = [useCount(me, 70), useCount(them, 70)];
-  const done = shown[0] === me && shown[1] === them;
-  return (
-    <>
-      <div className="br-s-eyebrow">Du &amp; {gross(p.name)}</div>
-      <div className="br-duel" data-end={reducedMotion() ? 0 : 400 + 70 * Math.max(me, them)}>
-        {[
-          ["Du", me, me > them, shown[0]],
-          [gross(p.name), them, them > me, shown[1]],
-        ].map(([name, n, win, now]) => (
-          <div key={String(name)} className={`br-duel-card${done && win ? " win" : ""}`}>
-            <span>
-              {name} {done && win && <i className="bi bi-trophy-fill" />}
-            </span>
-            <b>{now}</b>
-            <span>{n === 1 ? "Buch" : "Bücher"}</span>
-          </div>
-        ))}
-      </div>
-      {both.length > 0 && (
-        <>
-          <div className="br-s-eyebrow">Beide gelesen</div>
-          <div className="br-both">
-            {both.slice(0, 3).map((b) => (
-              <div key={b.title}>
-                <Cover src={b.cover} title={b.title} />
-                <div>Du <Icon rating={b.mine} /></div>
-                <div>{gross(p.name).slice(0, 1)} <Icon rating={b.theirs} /></div>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
-      {apart && (
-        <div className="br-apart">
-          Am meisten uneinig: <b>{apart.title}</b>
-        </div>
-      )}
-    </>
-  );
-}
-
 type Round = ReturnType<typeof friendsRound>;
 const RANK_ROWS = 8;
 
@@ -619,12 +558,11 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const [partners, setPartners] = useState<Partner[]>([]);
   const [me, setMe] = useState<string | null>(null);
   useEffect(() => {
-    api.booksTogether(life ? "alle" : y.year).then(setPartners, () => undefined);
+    api.booksTogether(life ? "alle" : y.year).then((ps) => setPartners(ps.map((p) => ({ ...p, name: gross(p.name) }))), () => undefined);
     api.me().then((m) => setMe(m.avatar), () => undefined);
   }, [api, y.year, life]);
-  // Freunde ohne gelesenes Buch im Zeitraum: keine eigene Seite, aber in der Rangliste
-  const active = partners.filter((p) => p.books.some((b) => (b.rating ?? 0) > 0));
-  const round = active.length >= MANY_FRIENDS ? friendsRound(y.books, partners) : null;
+  // Freunde ohne gelesenes Buch im Zeitraum stehen trotzdem in der Rangliste
+  const round = partners.some((p) => p.books.some((b) => (b.rating ?? 0) > 0)) ? friendsRound(y.books, partners) : null;
   const stacks = partners.filter((p) => stackOf(p.books) > 0).sort((a, b) => stackOf(b.books) - stackOf(a.books));
   return (
     <Rueckblick
@@ -664,7 +602,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
               ...(round.together.length ? [<ReadWithFriends key="with" r={round} />] : []),
               ...(round.podium.length ? [<Podium key="podium" r={round} />] : []),
             ]
-          : active.map((p) => <Together key={`p-${p.name}`} mine={y.books} p={p} />)),
+          : []),
         // Stapel: du und die 5 höchsten, mehr passen nicht nebeneinander
         ...(pages && stacks.length ? [<Stacks key="stacks" stacks={[["Du", cm], ...stacks.slice(0, 5).map((p): [string, number] => [p.name, stackOf(p.books)])]} />] : []),
         ...(choices.length > 1
