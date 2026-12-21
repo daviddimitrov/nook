@@ -26,8 +26,9 @@ from decimal import Decimal
 import buecher
 from db import query_all, table
 
-ENRICH_V = 4  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
-# 4: Klappentext vom Verlag (DNB)
+ENRICH_V = 5  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
+# 4: Klappentext vom Verlag (DNB); 5: Cover geprüft (lädt, kein Platzhalter)
+MIN_COVER_PX = 150  # schmaler ist ein Platzhalter (Google „kein Bild“: 128 px) oder unbrauchbar
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
 # Keine eigenen Werke: Merch, Hefte, Spiele (dazu buecher.JUNK: Sekundärliteratur, Hörbücher, Boxen)
@@ -424,7 +425,7 @@ def extras(work):
         out["pop"], cover, first, out["ol_key"] = openlibrary_pop(
             work.get("orig_title") or work["title"], work["author"]
         )
-        out["cover"] = out.get("cover") or cover
+        out["ol_cover"] = cover
         out["first_year"] = first
     except Exception as e:
         print(f"Open Library {work['SK']}: {e}")
@@ -433,12 +434,40 @@ def extras(work):
             out["blurb"] = dnb_blurb(work["blurb_url"]) or out.get("blurb")
         except Exception as e:
             print(f"DNB-Klappentext {work['SK']}: {e}")
-    if not out.get("cover"):  # Verlagscover bei der DNB, oft schon vor dem Erscheinen
+    # Erstes Cover, das wirklich lädt: Google, Open Library, Verlagscover bei der DNB (oft schon vor dem Erscheinen)
+    tries = [out.get("cover"), out.pop("ol_cover", None), lambda: buecher.dnb_cover(work["isbn"])]
+    out["cover"] = None
+    for source in tries:
         try:
-            out["cover"] = buecher.dnb_cover(work["isbn"])
-        except Exception as e:  # 404: kein Cover
-            print(f"DNB-Cover {work['SK']}: {e}")
+            url = source() if callable(source) else source
+            if url and cover_width(url) >= MIN_COVER_PX:
+                out["cover"] = url
+                break
+        except Exception as e:  # 404, Zeitüberschreitung: nächste Quelle
+            print(f"Cover {work['SK']}: {e}")
     return out
+
+
+def cover_width(url):
+    """Breite eines Bildes in Pixeln aus den ersten Bytes (JPEG, PNG, GIF), 0 wenn unbekannt."""
+    with urllib.request.urlopen(url, timeout=6) as response:  # noqa: S310 - Adresse von Google, Open Library, DNB
+        return image_width(response.read(65536))
+
+
+def image_width(data):
+    if data[:8] == b"\x89PNG\r\n\x1a\n":
+        return int.from_bytes(data[16:20], "big")
+    if data[:4] == b"GIF8":
+        return int.from_bytes(data[6:8], "little")
+    i = 2  # JPEG: Segmente bis zum Bildkopf (SOF0–SOF15 außer DHT/JPG/DAC)
+    while data[:2] == b"\xff\xd8" and i + 9 < len(data):
+        if data[i] != 0xFF:
+            return 0
+        marker, size = data[i + 1], int.from_bytes(data[i + 2 : i + 4], "big")
+        if 0xC0 <= marker <= 0xCF and marker not in (0xC4, 0xC8, 0xCC):
+            return int.from_bytes(data[i + 7 : i + 9], "big")
+        i += 2 + size
+    return 0
 
 
 def dnb_blurb(url):

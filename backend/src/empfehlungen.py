@@ -30,7 +30,7 @@ import werke
 from db import query_all, table
 
 SIZE = 50
-PICKS = 70  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
+PICKS = 100  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
 NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 REFILL_BELOW = 10
 EVERY_DAYS = 30
@@ -488,13 +488,29 @@ def build(sub, today=None):
             print(f"Vorschlag {title}: {e}")
             continue
         # Vorbestellungen in mehr als 3 Monaten noch nicht empfehlen
-        if not work or excluded(work, own, nope_ids) or (release_day(work.get("release")) or soon) > soon:
+        why_not = (
+            "not_found" if not work
+            else "known" if excluded(work, own, nope_ids)
+            else "later" if (release_day(work.get("release")) or soon) > soon
+            else None
+        )  # fmt: skip
+        if why_not:
+            stats[why_not] = stats.get(why_not, 0) + 1
             continue
         friend = friend or next((friend_of[k] for k in work.get("keys", []) if k in friend_of), None)
         chosen.setdefault(work["SK"], (work, p, friend[1] if friend else []))
     works = [w for w, _, _ in chosen.values()]
     enrich_all(works)
     # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal ausschließen
+    for w in works:  # wo die Vorschläge verloren gehen (Demo-Seite)
+        lost = (
+            "known" if excluded(w, own, nope_ids)
+            else "no_cover" if not w.get("cover")
+            else "no_blurb" if not w.get("blurb")
+            else None
+        )  # fmt: skip
+        if lost:
+            stats[lost] = stats.get(lost, 0) + 1
     best = [
         c
         for c in chosen.values()
