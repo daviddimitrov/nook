@@ -442,9 +442,10 @@ Regeln:
 Beispiel: „Weil du „Der Name des Windes“ geliebt hast: gleiche poetische Sprache“.
 - passt: 5 = Volltreffer bis 1 = Wagnis.
 - neu: die Kennung aus der Neuheiten-Liste (z. B. "N12"), sonst null.
+- genre: genau eins aus dieser Liste: {", ".join(buecher.GENRE_LIST)}.
 
 Antworte nur mit JSON, beste zuerst:
-[{{"titel": "...", "autor": "...", "grund": "...", "passt": 5, "neu": null}}]"""
+[{{"titel": "...", "autor": "...", "grund": "...", "passt": 5, "neu": null, "genre": "..."}}]"""
     errors = []
     for model, usd_in, usd_out in ADVISORS:
         try:
@@ -617,7 +618,9 @@ def rec(work, pick, who, today):
         "title": work["title"],
         "author": work["author"],
         "cover": work.get("cover"),
-        "published": str(work["year"]) if work.get("year") else None,
+        # Erstausgabe (Open Library) vor dem Jahr der deutschen Ausgabe (Davids Wahl 21.12.)
+        "published": str(work.get("first_year") or work.get("year") or "") or None,
+        "genre": pick.get("genre") if pick.get("genre") in buecher.GENRE_LIST else None,
         "blurb": work.get("blurb") or "",
         "source": "freunde" if who else "neu" if fresh(work, today) else "ki",
         "new": fresh(work, today),

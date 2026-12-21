@@ -544,3 +544,11 @@ def test_testkonto_neu_rechnen_hoechstens_alle_10_minuten(db, monkeypatch):
 def test_freunde_gemischt():
     chosen = [(n, None, ["f"] if n.startswith("f") else []) for n in ["f1", "f2", "f3", "o1", "o2", "o3", "o4"]]
     assert [c[0] for c in empfehlungen.mix(chosen)] == ["o1", "f1", "o2", "o3", "f2", "o4", "f3"]
+
+
+def test_rec_zeigt_erstausgabe_und_genre_nur_aus_der_liste():
+    work = {"SK": "978", "title": "Dark Matter", "author": "Blake Crouch", "year": 2017, "first_year": 2016}
+    r = empfehlungen.rec(work, {"genre": "Science-Fiction"}, [], date(2026, 12, 21))
+    assert (r["published"], r["genre"]) == ("2016", "Science-Fiction")
+    r = empfehlungen.rec({**work, "first_year": None}, {"genre": "Weltraumoper"}, [], date(2026, 12, 21))
+    assert (r["published"], r["genre"]) == ("2017", None)
