@@ -10,7 +10,7 @@ Ablauf je Person (nachts, siehe nightly), alles oder nichts („KI als Leseberat
 
 Datenmodell (PK USER#<sub>):
 - REC_LIST: items (Liste der Empfehlungen, beste zuerst), at
-- REC_META: done_at (letzte erfolgreiche Berechnung), dirty_at (neue eigene oder Freundes-Bewertung),
+- REC_META: done_at (letzte erfolgreiche Berechnung), v (Verfahren, REC_V),
   calls/calls_month (externe Abfragen im Monat), stats (letzter Lauf), error
 - REC_NO#<id>: title, author (nach links gewischt, kommt nie wieder)
 - PK COST / SK <JJJJ-MM>: usd (Bedrock-Kosten im Monat, Deckel MAX_USD)
@@ -24,6 +24,8 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 
+import boto3
+
 import buecher
 import freunde
 import werke
@@ -34,13 +36,12 @@ MIN_RESULTS = 30  # Davids Wunsch: mindestens 30 auswählbare Bücher, sonst zwe
 ROUNDS = 2
 PICKS = 100  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
 NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
-REFILL_BELOW = 10
 EVERY_DAYS = 30
+REC_V = 2  # Verfahren der Liste: 2 = Leseberater; ältere werden beim nächsten Nachtlauf neu gerechnet
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
 TESTERS = {"moonboy"}  # Davids Testkonto: höheres Abfrage-Budget zum Ausprobieren (Davids Wunsch 21.12.)
 TEST_BUDGET = 20_000
-MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
 ATTEMPTS = 2
 MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
@@ -71,6 +72,7 @@ PUBLISHERS = (
 )  # fmt: skip
 
 stats = {}
+lambda_client = boto3.client("lambda")
 
 
 class OutOfBudget(Exception):
@@ -611,27 +613,11 @@ def publish(sub, recs_, today):
             batch.delete_item(Key={"PK": old["PK"], "SK": old["SK"]})
 
 
-def mark(sub):
-    """Neue Bewertung: Liste der Person und ihrer Freunde im nächsten Nachtlauf neu rechnen."""
-    when = datetime.now().isoformat(timespec="seconds")
-    for who in [sub, *(o for o, _ in freunde.friend_ids(sub))]:
-        table.update_item(
-            Key={"PK": f"USER#{who}", "SK": "REC_META"},
-            UpdateExpression="SET dirty_at = :t",
-            ExpressionAttributeValues={":t": when},
-        )
-
-
-def due(meta, left, today):
-    """Neu rechnen: keine Liste, neue Bewertung seit der letzten Liste, 30 Tage alt oder fast leer gewischt."""
+def due(meta, today):
+    """Neu rechnen (Davids Entscheidung 21.12.: nur alle 30 Tage, sonst zu teuer): noch keine Liste, Liste vom
+    alten Verfahren (vor REC_V) oder 30 Tage alt. Leer gewischt wartet bis dahin."""
     done = meta.get("done_at") or meta.get("at")  # at: Version vor dem 21.12.
-    if not done:
-        return True
-    return (
-        (meta.get("dirty_at") or "") > done
-        or (today - date.fromisoformat(done[:10])).days >= EVERY_DAYS
-        or left < REFILL_BELOW
-    )
+    return not done or meta.get("v") != REC_V or (today - date.fromisoformat(done[:10])).days >= EVERY_DAYS
 
 
 def all_users(sk):
@@ -647,38 +633,31 @@ def all_users(sk):
 
 
 def nightly(event, context):
-    """EventBridge, jede Nacht: fällige Personen, älteste Liste zuerst, höchstens MAX_USERS.
-    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig).
+    """EventBridge, jede Nacht: jede fällige Person bekommt einen eigenen Lauf (dieselbe Lambda mit {"sub": …}),
+    weil einer einige Minuten dauert. Einmal-Auslöser {"sk": "PROFILE"}: alle mit diesem Eintrag, auch nicht fällige.
     {"name": "moonboy"}: nur diese Person (Name im Profil), sofort."""
+    event = event or {}
     today = date.today()
-    name = (event or {}).get("name")
-    only = (event or {}).get("sk") or ("PROFILE" if name else None)
-    queue = []
-    for sub in all_users(only or "PROFILE"):
-        if (
-            name
-            and (table.get_item(Key={"PK": f"USER#{sub}", "SK": "PROFILE"}).get("Item") or {}).get("name", "").lower()
-            != name
-        ):
-            continue
-        meta = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_META"}).get("Item") or {}
-        lst = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_LIST"}).get("Item") or {}
-        left = len(lst.get("items", [])) if lst else len(query_all(f"USER#{sub}", "REC#"))
-        if only or due(meta, left, today):
-            queue.append((meta.get("done_at") or meta.get("at") or "", sub))
-    queue = [sub for _, sub in sorted(queue)][:MAX_USERS]  # FIFO: am längsten nicht aktualisiert zuerst
-    done = 0
+    if event.get("sub"):
+        return {"done": int(run(event["sub"], today))}
+    werke.prune(werke.pool(), set())  # vor den Läufen: die schreiben gleich, was sie benutzen
+    name = event.get("name")
+    only = event.get("sk") or ("PROFILE" if name else None)
+    item = lambda sub, sk: table.get_item(Key={"PK": f"USER#{sub}", "SK": sk}).get("Item") or {}  # noqa: E731
+    queue = [
+        sub
+        for sub in all_users(only or "PROFILE")
+        if (item(sub, "PROFILE").get("name", "").lower() == name if name else only or due(item(sub, "REC_META"), today))
+    ]
     for sub in queue:
-        # shortcut: ein Lauf mit Leseberater dauert einige Minuten, also nur ~3 Personen je Nacht; bei mehr Personen
-        # je Person eine eigene Lambda starten
-        if context and context.get_remaining_time_in_millis() < 400_000:
-            print("Empfehlungen: Zeit knapp, Rest in der nächsten Nacht")
-            break
-        if run(sub, today):
-            done += 1
-    werke.prune(werke.pool(), set())
-    print(f"Empfehlungen: {done} von {len(queue)} fälligen neu berechnet")
-    return {"done": done}
+        if context:
+            lambda_client.invoke(
+                FunctionName=context.function_name, InvocationType="Event", Payload=json.dumps({"sub": sub})
+            )
+        else:  # lokal und in Tests: direkt
+            run(sub, today)
+    print(f"Empfehlungen: {len(queue)} Läufe gestartet")
+    return {"done": len(queue)}
 
 
 def run(sub, today):
@@ -696,10 +675,11 @@ def run(sub, today):
         print(json.dumps({"empfehlungen": sub, **log}))
         table.update_item(
             Key=key,
-            UpdateExpression="SET done_at = :t, calls = :c, calls_month = :m, stats = :s REMOVE #e",
+            UpdateExpression="SET done_at = :t, v = :v, calls = :c, calls_month = :m, stats = :s REMOVE #e",
             ExpressionAttributeNames={"#e": "error"},
             ExpressionAttributeValues={
                 ":t": datetime.now().isoformat(timespec="seconds"),
+                ":v": REC_V,
                 ":c": log.pop("calls"),
                 ":m": log.pop("calls_month"),
                 ":s": json.loads(json.dumps(log), parse_float=Decimal),

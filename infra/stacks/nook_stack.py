@@ -211,7 +211,7 @@ class NookStack(Stack):
         )
 
         # Empfehlungen: jede Nacht um 3 Uhr (MEZ), älteste Liste zuerst.
-        # Fällig: keine Liste, 30 Tage alt, fast leer oder neue eigene/Freundes-Bewertung
+        # Fällig: keine Liste, altes Verfahren oder 30 Tage alt (Davids Entscheidung 21.12.)
         recs_fn = function(
             "RecsFn",
             "empfehlungen.nightly",
@@ -221,6 +221,13 @@ class NookStack(Stack):
         table.grant_read_write_data(recs_fn)
         recs_fn.add_to_role_policy(haiku)
         recs_fn.add_to_role_policy(sonnet)
+        # Nachtlauf startet je Person einen eigenen Lauf derselben Lambda (Name erst beim Deploy bekannt: Muster)
+        recs_fn.add_to_role_policy(
+            iam.PolicyStatement(
+                actions=["lambda:InvokeFunction"],
+                resources=[f"arn:aws:lambda:{self.region}:{self.account}:function:*RecsFn*"],
+            )
+        )
         events.Rule(
             self,
             "RecsNightly",

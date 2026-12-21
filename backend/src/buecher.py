@@ -680,9 +680,6 @@ def update(user_id, book_id, body):
         # Neu bewertet (auch Abbruch oder geändert): die anderen sehen es am Chip
         if was != ("gelesen", rating):
             item["rated_at"] = now()
-            import empfehlungen  # hier statt oben: empfehlungen importiert buecher
-
-            empfehlungen.mark(user_id)  # eigene und Freundes-Listen im nächsten Nachtlauf neu
         if not item.get("finished") and item.get("started"):
             item["finished"] = now()
         # Lesejahr selbst gewählt (Nachtrag oder nachträglich geändert), 0 = unbekannt („früher“).
