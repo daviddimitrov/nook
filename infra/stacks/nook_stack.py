@@ -229,21 +229,20 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
-        # Einmal beim Deploy (19.12., zweiter Lauf nach Fix): Empfehlungen sofort
-        # für die aus Quarto umgezogenen Konten (David, Judith).
+        # Einmal beim Deploy (21.12.): Empfehlungen sofort für das Testkonto moonboy (Demo-Seite).
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261219b",
+            "RecsNow20261221",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
                 parameters={
                     "FunctionName": recs_fn.function_name,
                     "InvocationType": "Event",
-                    "Payload": '{"sk": "IMPORT#quarto"}',
+                    "Payload": '{"name": "moonboy"}',
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261219b"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]

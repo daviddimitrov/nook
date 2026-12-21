@@ -397,3 +397,13 @@ def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
     calls = empfehlungen.stats["api"]
     assert empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")["SK"] == "9783423220996"
     assert empfehlungen.stats["api"] == calls
+
+
+def test_einmal_ausloeser_nach_benutzername(welt, db, monkeypatch):
+    built = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": date.today().isoformat() + "T00:00:00"})
+    db.put_item(Item={"PK": "USER#u2", "SK": "REC_LIST", "items": [{"id": str(n)} for n in range(20)]})
+    assert empfehlungen.nightly({"name": "Judith"}, None) == {"done": 1}
+    assert built == ["u2"]
+    assert empfehlungen.nightly({"name": "niemand"}, None) == {"done": 0}

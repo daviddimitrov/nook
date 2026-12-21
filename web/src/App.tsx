@@ -109,9 +109,14 @@ export function App({ api }: { api: NookApi }) {
           {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
             <Freunde api={api} />
           ) : page === "demo" ? (
-            <button type="button" className="btn primary" onClick={() => setWelcome(true)}>
-              Willkommens-Interview starten
-            </button>
+            <div className="demo-links">
+              <button type="button" className="btn primary" onClick={() => setWelcome(true)}>
+                Willkommens-Interview starten
+              </button>
+              <a className="btn" href="#empfehlungen">
+                Empfehlungen ansehen
+              </a>
+            </div>
           ) : (
             <Einstellungen api={api} />
           )}
