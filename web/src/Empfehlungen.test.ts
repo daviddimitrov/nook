@@ -1,14 +1,16 @@
 import { describe, expect, it } from "vitest";
 
-import { countdown, gestureOf, SWIPE_PX, soonText } from "./Empfehlungen";
+import { countdown, dotRange, gestureOf, SWIPE_PX, soonText } from "./Empfehlungen";
 
 describe("Empfehlungen", () => {
-  it("erkennt Wische", () => {
-    expect(gestureOf(-SWIPE_PX, 0)).toBe("next");
-    expect(gestureOf(SWIPE_PX, 10)).toBe("prev");
-    expect(gestureOf(10, -SWIPE_PX)).toBe("up");
-    expect(gestureOf(0, SWIPE_PX)).toBe("down");
-    expect(gestureOf(SWIPE_PX - 1, 0)).toBeNull();
+  it("erkennt Wische und zeigt höchstens 7 Punkte", () => {
+    expect(gestureOf(-SWIPE_PX)).toBe("next");
+    expect(gestureOf(SWIPE_PX)).toBe("prev");
+    expect(gestureOf(SWIPE_PX - 1)).toBeNull();
+    expect(dotRange(0, 50)).toEqual([0, 7]);
+    expect(dotRange(10, 50)).toEqual([7, 14]);
+    expect(dotRange(49, 50)).toEqual([43, 50]);
+    expect(dotRange(1, 3)).toEqual([0, 3]);
   });
   it("zählt bis zum Erscheinungstag", () => {
     const now = new Date(2026, 11, 21, 20, 0).getTime();
