@@ -618,33 +618,43 @@ def pick(genres):
 
 def books(genres, start=0, n=30):
     """Bis zu n Treffer mit Cover ab Listenplatz start. Ein paar Reserven, weil Google nicht jedes Buch findet.
-    next: Listenplatz für den nächsten Abruf (None = Liste zu Ende)."""
+    next: Listenplatz für den nächsten Abruf (None = Liste zu Ende). Bei Google-Fehler endet der Abruf dort,
+    next zeigt auf das Buch, damit es nicht übersprungen wird. None, wenn schon das erste Buch nicht ging."""
     full = pick(genres)
     wanted = full[start : start + n + 8]
     found = cached(wanted)
     hits, used = [], 0
     for e in wanted:
-        if len(hits) == n:
+        h = found[id(e)]
+        if len(hits) == n or h is buecher.ERROR:
             break
         used += 1
-        h = found.get(id(e))
         if h and h.get("cover"):
             hits.append({**h, "genre": e["genre"]})
+    if wanted and not used:
+        return None
     nxt = start + used
     return {"books": hits, "next": nxt if nxt < len(full) else None}
 
 
 def cached(wanted):
-    """Treffer je Eintrag (None = bei Google nicht gefunden). Fehlende einmal nachschlagen und merken,
-    Google-Fehler werden nicht gemerkt."""
+    """Treffer je Eintrag (None = bei Google nicht gefunden, buecher.ERROR = Fehler oder noch nicht dran).
+    Nur echte Treffer werden gemerkt, leere nie: die fragen wir beim nächsten Mal neu."""
     sk = lambda e: f"{e['title']}|{e['author']}"  # noqa: E731
     known = {
-        i["SK"]: json.loads(i["hit"])
+        i["SK"]: hit
         for i in buecher.table.query(KeyConditionExpression="PK = :p", ExpressionAttributeValues={":p": CACHE})["Items"]
+        if (hit := json.loads(i["hit"]))  # alte leere Einträge zählen nicht
     }
-    new = buecher.look([e for e in wanted if sk(e) not in known], regal.first_hit, "Willkommen", whole=True)
+    # shortcut: höchstens LOOKUPS neue je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Abruf
+    todo = [e for e in wanted if sk(e) not in known][:LOOKUPS]
+    new = buecher.look(todo, regal.first_hit, "Willkommen", whole=True)
     with buecher.table.batch_writer() as w:
         for e, h in new:
             known[sk(e)] = h
-            w.put_item(Item={"PK": CACHE, "SK": sk(e), "hit": json.dumps(h)})
-    return {id(e): known.get(sk(e)) for e in wanted}
+            if h:
+                w.put_item(Item={"PK": CACHE, "SK": sk(e), "hit": json.dumps(h)})
+    return {id(e): known.get(sk(e), buecher.ERROR) for e in wanted}
+
+
+LOOKUPS = 16
