@@ -40,6 +40,8 @@ EVERY_DAYS = 30
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
 OWN_MAX = 60  # so viele eigene Bücher (neueste zuerst) gehen ins Profil
+TESTERS = {"moonboy"}  # Davids Testkonto: höheres Abfrage-Budget zum Ausprobieren (Davids Wunsch 21.12.)
+TEST_BUDGET = 20_000
 MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
 ATTEMPTS = 2
 PURL_LIKE = 50  # ein Herz in Purl zählt so viel wie 50 „will lesen“ bei Open Library
@@ -570,7 +572,9 @@ def build(sub, today=None, pool=None, likes=None):
     meta = next((i for i in items if i["SK"] == "REC_META"), {})
     used = int(meta.get("calls", 0)) if meta.get("calls_month") == month else 0
     stats.clear()
-    stats.update(api=0, budget=max(API_BUDGET - used, 0), analyses=0)
+    name = next((i.get("name", "") for i in items if i["SK"] == "PROFILE"), "").lower()
+    budget = TEST_BUDGET if name in TESTERS else API_BUDGET
+    stats.update(api=0, budget=max(budget - used, 0), analyses=0)
     mine = [i for i in items if i["SK"].startswith("BOOK#")]
     own_keys = {k for b in mine for k in werke.keys_of(b["title"], b.get("author"))}
     nope = [i for i in items if i["SK"].startswith("REC_NO#")]
