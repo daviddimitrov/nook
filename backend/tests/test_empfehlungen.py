@@ -172,7 +172,8 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert "- Gemerkt – Mia Merk\n" in prompt and "- Nie wieder – Nina Nein\n" in prompt
     assert "- Drachen – Zoe Drache (♥♥♥ von X)" in prompt and "] Bestseller – Nora Neu (" in prompt
     assert empfehlungen.stats["model"] == empfehlungen.ADVISORS[0][0]
-    assert empfehlungen.stats["usd"] == pytest.approx(1000 * 2 / 1e6 + 100 * 10 / 1e6)
+    _, usd_in, usd_out = empfehlungen.ADVISORS[0]
+    assert empfehlungen.stats["usd"] == pytest.approx(1000 * usd_in / 1e6 + 100 * usd_out / 1e6)
 
 
 def test_freunde_nur_mit_drei_herzen(welt, db):
@@ -256,7 +257,7 @@ def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     welt["bedrock"].fail = {m for m, _, _ in empfehlungen.ADVISORS}
     assert empfehlungen.run("u1", TODAY) is False
     assert call("GET", "/api/recs")[1] == before
-    assert "Leseberater" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
+    assert "nicht freigeschaltet" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
 
 
 def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
