@@ -256,8 +256,8 @@ def resolve(title, author, book_id=None):
 
 def enrich_all(works):
     """Cover, Klappentext, Beliebtheit für noch nicht angereicherte Werke, so weit das Budget reicht."""
-    todo = [w for w in works if w.get("enriched") != werke.ENRICH_V][: max(stats["budget"] - stats["api"], 0) // 2]
-    stats["api"] += 2 * len(todo)
+    todo = [w for w in works if w.get("enriched") != werke.ENRICH_V][: max(stats["budget"] - stats["api"], 0) // 3]
+    stats["api"] += 3 * len(todo)  # Google, Open Library, DNB
     # 3 gleichzeitig: Open Library trennt bei mehr die Verbindung
     for work, extra in zip(todo, parallel(werke.extras, todo, 3), strict=True):
         work.update(extra)
@@ -660,8 +660,10 @@ def build(sub, today=None, pool=None, likes=None):
     plain = {**ctx, "taste": {}} if not taste else ctx
     cands = sorted(cands, key=lambda w: -score(w, plain)[0])[:CANDIDATES]
     enrich_all(cands)
-    # Ohne Cover keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt, also noch mal ausschließen
-    cands = [w for w in cands if w.get("enriched") and w.get("cover") and not excluded(w, own, nope_ids)]
+    # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal ausschließen
+    cands = [
+        w for w in cands if w.get("enriched") and w.get("cover") and w.get("blurb") and not excluded(w, own, nope_ids)
+    ]
     if taste:
         analyze_all(cands, month)
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)

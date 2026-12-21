@@ -25,7 +25,7 @@ ANALYSE = {
 }
 
 
-def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy", planned=None):
+def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy", planned=None, blurb=False):
     """Ein DNB-Datensatz (MARC21-xml) wie von der SRU-Schnittstelle."""
     field = lambda tag, code, value: (  # noqa: E731
         f'<datafield tag="{tag}" ind1=" " ind2=" "><subfield code="{code}">{value}</subfield></datafield>'
@@ -38,6 +38,7 @@ def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy",
         + (field("240", "a", orig) if orig else "")
         + field("264", "c", str(year))
         + (field("263", "a", planned) if planned else "")
+        + (field("856", "u", f"https://services.dnb.de/plus/idn/{isbn}/blurb/") if blurb else "")
         + (field("300", "a", f"{pages} Seiten") if pages else "")
         + field("655", "a", genre)
         + "</record>"
@@ -88,7 +89,7 @@ def netz(monkeypatch):
             return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
         info = {
             "title": "x",
-            "description": "<b>Klappentext</b>",
+            "description": "" if isbn.endswith("6666") else "<b>Klappentext</b>",
             "imageLinks": {"thumbnail": f"http://c/{isbn}?zoom=1"},
         }
         return [{"id": f"g{isbn[-4:]}", "volumeInfo": info}]
@@ -96,6 +97,7 @@ def netz(monkeypatch):
     monkeypatch.setattr(werke, "dnb", dnb)
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(werke, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
+    monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlagstext")
     monkeypatch.setattr(
         werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
     )
@@ -406,6 +408,10 @@ def test_hilfen():
     assert empfehlungen.due({"done_at": "2026-12-19T01:00:00", "dirty_at": "2026-12-19T09:00:00"}, 20, TODAY)
     assert empfehlungen.weeks(date(2026, 1, 5), 2) == "wvn=26,A02 or wvn=26,A01"
     assert empfehlungen.weeks(date(2026, 1, 5), 1, "N") == "wvn=26,N02"
+    page = "<div><p><strong>Love your Enemy …</strong></p><p>Seit 150 Jahren &amp; mehr.<br />Iris</p>"
+    page += "<br/>Quelle/Source: <a>x</a></div>"
+    assert werke.blurb_text(page) == "Love your Enemy …\nSeit 150 Jahren & mehr.\nIris"
+    assert werke.blurb_text("<p></p>") is None
     assert werke.surname("Verena Keßler") == werke.surname("Kessler, Verena") == "kessler"
     assert empfehlungen.main_title("Straße: Roman") == empfehlungen.main_title("Strasse")
     assert empfehlungen.status("2027-01-02", TODAY) == ("bald", 14)
@@ -419,12 +425,15 @@ def test_hilfen():
 
 def test_bald_erscheinend_mit_verlagscover(welt, db):
     welt["dnb_hits"]["fsw="] += [
-        marc("9783000008888", "Bald da", "Neu, Nora", 2027, planned="202702"),
+        marc("9783000008888", "Bald da", "Neu, Nora", 2027, planned="202702", blurb=True),
+        marc("9783000006666", "Ohne Klappentext", "Neu, Nora", 2026),
         marc("9783000007777", "Viel später", "Neu, Nora", 2027, planned="202706"),
     ]
     empfehlungen.build("u1", TODAY)
     items = {i["title"]: i for i in empfehlungen.current("u1")["items"]}
     assert "Viel später" not in items  # erst in über 3 Monaten
+    assert "Ohne Klappentext" not in items
+    assert items["Bald da"]["blurb"] == "Verlagstext"  # Klappentext vom Verlag (DNB)
     bald = empfehlungen.to_dto(items["Bald da"], TODAY)
     assert bald["status"] == "bald" and bald["release"] == "2027-02" and bald["cover"] == "https://dnb/9783000008888"
     assert bald["head"] and 1 <= bald["band"] <= 5
