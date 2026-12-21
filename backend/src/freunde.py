@@ -233,16 +233,28 @@ def surnames(author):
     return {buecher.norm((n.strip().split() or [""])[-1]) for n in (author or "").split(",")} - {""}
 
 
+def title_parts(title):
+    """Titelteile ohne Bandnummern: „Die Gefährten (Der Herr der Ringe 1)“ = {diegefährten, derherrderringe}."""
+    parts = re.split(r"[:()\u2013.\-]|\b(?:band|bd|teil)\b|\d+", (title or "").lower())
+    return {buecher.norm(p) for p in parts} - {""}
+
+
 def same_book(a, b):
-    """Gleiches Werk: gleiche ID, sonst ein gemeinsamer Autoren-Nachname und dazu gleicher Titel ohne Untertitel
-    oder gleiches Erstausgabe-Jahr (Übersetzung: „Der Report der Magd“ = „The Handmaid's Tale“)."""
-    if a["SK"] == b["SK"]:
+    """Gleiches Werk: gleiche ID oder gleiches Open-Library-Werk (Übersetzung: „Der Report der Magd“ = „The Handmaid's
+    Tale“), sonst ein gemeinsamer Autoren-Nachname und dazu gleicher Titel ohne Untertitel, alle Titelteile des einen
+    im anderen (Band einer Reihe anders geschrieben, Gesamtausgabe = jeder Band) oder gleiches Erstausgabe-Jahr."""
+    if a["SK"] == b["SK"] or (a.get("ol_key") and a.get("ol_key") == b.get("ol_key")):
         return True
     sa, sb = surnames(a.get("author")), surnames(b.get("author"))
     if buecher.norm(a["title"]) == buecher.norm(b["title"]):
         return not sa or not sb or bool(sa & sb)
+    if not sa & sb:
+        return False
+    pa, pb = title_parts(a["title"]), title_parts(b["title"])
+    if pa and pb and (pa.issubset(pb) or pb.issubset(pa)):
+        return True
     # shortcut: zwei Werke derselben Person aus demselben Jahr gelten als eins, selten; sonst Werk-ID nötig
-    return bool(sa & sb) and bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
+    return bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
 
 
 def read(items):
@@ -279,8 +291,10 @@ def common_books(sub, other):
     """Gemeinsam gelesene Bücher (meine Ausgabe) mit meiner und seiner Bewertung."""
     if not is_friend(sub, other):
         return None
+    mine, theirs = buecher.books_of(sub), buecher.books_of(other)
+    buecher.fill_works(mine + theirs)  # Freunde müssen Purl dafür nicht selbst öffnen
     seen, out = set(), []
-    for m, t in common(buecher.books_of(sub), buecher.books_of(other)):
+    for m, t in common(mine, theirs):
         if m["SK"] not in seen:
             seen.add(m["SK"])
             dto = buecher.to_dto(m)
@@ -332,9 +346,10 @@ def loved_books(sub, other):
     """Bücher mit 3 Herzen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
     if not is_friend(sub, other):
         return None
-    mine = buecher.books_of(sub)
+    mine, theirs = buecher.books_of(sub), buecher.books_of(other)
+    buecher.fill_works(mine + theirs)  # Freunde müssen Purl dafür nicht selbst öffnen
     seen, out = set(), []
-    for t in read(buecher.books_of(other)):
+    for t in read(theirs):
         if int(t["rating"]) == 3 and t["SK"] not in seen and not any(same_book(m, t) for m in mine):
             seen.add(t["SK"])
             dto = buecher.to_dto(t)

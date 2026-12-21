@@ -30,6 +30,7 @@ COVER_V = 3  # Version der Cover-Suche, ältere importierte Cover werden neu gep
 GENRE_V = 4  # Version der Genre-Einordnung, ältere automatische laufen neu
 PAGES_V = 2  # Version der Seiten-Suche, ältere automatische Seitenzahlen laufen neu
 AUTHOR_V = 1  # Version der Autor:innen-Daten (Geschlecht, Land, Reihe) für die Lesetypen
+WORK_V = 1  # Version der Werk-Suche bei Open Library (ol_key), gleiche Werke über Sprachen hinweg
 GND = "https://services.dnb.de/sru/authorities"
 # Feste Genre-Liste: jedes Buch hat genau eins (Dropdown im Buch-Menü, Lesetypen im Rückblick)
 GENRE_LIST = (
@@ -541,6 +542,20 @@ def first_year(title, author):
     return min(years) if years else None
 
 
+def work_key(title, author):
+    """Open-Library-Werk (bündelt alle Ausgaben und Übersetzungen). Freie Suche, weil nur sie übersetzte Titel kennt:
+    „Der Report der Magd Atwood“ findet „The Handmaid's Tale“."""
+    main = re.split(r"[:(\u2013]", title)[0].strip()
+    query = urllib.parse.urlencode({"q": f"{main} {author}", "limit": 5, "fields": "key,author_name"})
+    request = urllib.request.Request(f"{OPENLIBRARY}?{query}", headers={"User-Agent": "Purl (privat)"})  # noqa: S310
+    with urllib.request.urlopen(request, timeout=6) as response:  # noqa: S310 - feste https-URL
+        docs = json.loads(response.read()).get("docs") or []
+    surname = norm(fold((author or "").split(",")[0].split()[-1] if (author or "").strip() else ""))
+    return next(
+        (d["key"] for d in docs if surname and surname in norm(fold(", ".join(d.get("author_name") or [])))), None
+    )
+
+
 # ---------- Speichern ----------
 
 
@@ -797,6 +812,17 @@ def fill_first_years(items):
         save(i)
 
 
+def fill_works(items):
+    """Open-Library-Werk einmal je Buch (neu mit WORK_V), damit Übersetzungen als gleiches Buch zählen."""
+    todo = [i for i in items if i.get("work_v") != WORK_V]
+    # shortcut: höchstens 24 je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Öffnen dran
+    for i, work in look(todo[:24], work_key, "Werk"):
+        i["work_v"] = WORK_V
+        if work:
+            i["ol_key"] = work
+        save(i)
+
+
 def fill_pages(items):
     """Seitenzahl für den Rückblick je gelesenem Buch nachschlagen (neu mit PAGES_V); selbst eingetragene bleiben."""
     for i, pages in look(
@@ -851,6 +877,7 @@ def list_books(user_id):
     fill_covers(user_id, books)
     fill_genres(books)
     fill_first_years(books)
+    fill_works(books)
     fill_pages(books)
     fill_authors(books)
     return [to_dto(i) for i in books]
