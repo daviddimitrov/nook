@@ -5,6 +5,7 @@ Anfragen aus der Cloud meist ab, deshalb setzt der Deploy GOOGLE_BOOKS_KEY aus d
 """
 
 import base64
+import contextlib
 import html
 import json
 import os
@@ -74,10 +75,68 @@ def moment(value):
 
 
 def google(**params):
+    """Google-Books-Treffer. Fällt Google aus (Tageslimit, Störung), springt Open Library ein, gleiche Form."""
     key = os.environ.get("GOOGLE_BOOKS_KEY", "").strip()
     query = urllib.parse.urlencode({"printType": "books", **params, **({"key": key} if key else {})})
-    with urllib.request.urlopen(f"{API}?{query}", timeout=6) as response:  # noqa: S310 - feste https-URL
-        return json.loads(response.read()).get("items") or []
+    try:
+        with urllib.request.urlopen(f"{API}?{query}", timeout=6) as response:  # noqa: S310 - feste https-URL
+            return json.loads(response.read()).get("items") or []
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Google {params.get('q')}: {e}, nehme Open Library")
+        return openlibrary_volumes(**params)
+
+
+OL_FIELDS = "key,title,author_name,cover_i,first_publish_year,number_of_pages_median,language,ratings_count"
+OL_LANG = {"ger": "de", "eng": "en"}
+
+
+def openlibrary_volumes(q, maxResults=10, startIndex=0, langRestrict=None, **_):
+    """Open-Library-Suche in Google-Form. Titel und Cover der deutschen Ausgabe, wenn es eine gibt,
+    sonst Verlagscover der DNB über die ISBN. id = Open-Library-Werk (OL…W)."""
+    m = re.fullmatch(r'intitle:"(.+)" inauthor:"(.+)"', q)
+    isbn = re.fullmatch(r"isbn:(\S+)", q)
+    search = {"title": m[1], "author": m[2]} if m else {"isbn": isbn[1]} if isbn else {"q": q}
+    params = {
+        **search,
+        "lang": "de",
+        **({"language": "ger"} if langRestrict == "de" else {}),
+        "limit": maxResults,
+        "offset": startIndex,
+        "fields": f"{OL_FIELDS},editions,editions.title,editions.cover_i,editions.language,editions.isbn",
+    }
+    url = f"{OPENLIBRARY}?{urllib.parse.urlencode(params)}"
+    request = urllib.request.Request(url, headers={"User-Agent": "Purl (privat)"})  # noqa: S310
+    with urllib.request.urlopen(request, timeout=8) as response:  # noqa: S310 - feste https-URL
+        docs = json.loads(response.read()).get("docs") or []
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        return list(pool.map(ol_volume, docs))
+
+
+def ol_volume(d):
+    ed = ((d.get("editions") or {}).get("docs") or [{}])[0]
+    langs = ed.get("language") or d.get("language") or []
+    cover_i = ed.get("cover_i") or d.get("cover_i")
+    cover = f"https://covers.openlibrary.org/b/id/{int(cover_i)}-M.jpg" if cover_i else None
+    if not cover and ed.get("isbn"):
+        with contextlib.suppress(Exception):  # 404: kein Cover, dann eben Platzhalter
+            cover = dnb_cover(ed["isbn"][0])
+    info = {
+        "title": re.sub(r"(\.\s*Roman)?\.?\s*$", "", ed.get("title") or d.get("title") or ""),  # „Shining. Roman.“
+        "authors": d.get("author_name") or [],
+        "publishedDate": str(d["first_publish_year"]) if d.get("first_publish_year") else None,
+        "imageLinks": {"thumbnail": cover} if cover else {},
+        "pageCount": d.get("number_of_pages_median"),
+        "language": next((OL_LANG[x] for x in langs if x in OL_LANG), "en" if not langs else None),
+        "ratingsCount": d.get("ratings_count") or 0,
+    }
+    return {"id": d["key"].rsplit("/", 1)[-1], "volumeInfo": info}
+
+
+def dnb_cover(isbn):
+    """Adresse des Verlagscovers bei der DNB (410 × 600 px), None wenn es keins gibt."""
+    url = f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
+    with urllib.request.urlopen(url, timeout=6) as response:
+        return url if response.headers.get_content_type() == "image/jpeg" else None
 
 
 def norm(title):
@@ -790,7 +849,7 @@ def list_books(user_id):
 
 # ---------- Jahresrückblick und Erscheinungstag ----------
 
-COVER_HOSTS = ("https://books.google.com/", "https://covers.openlibrary.org/")
+COVER_HOSTS = ("https://books.google.com/", "https://covers.openlibrary.org/", "https://portal.dnb.de/")
 
 
 def cover_data(url):

@@ -435,7 +435,7 @@ def extras(work):
             print(f"DNB-Klappentext {work['SK']}: {e}")
     if not out.get("cover"):  # Verlagscover bei der DNB, oft schon vor dem Erscheinen
         try:
-            out["cover"] = dnb_cover(work["isbn"])
+            out["cover"] = buecher.dnb_cover(work["isbn"])
         except Exception as e:  # 404: kein Cover
             print(f"DNB-Cover {work['SK']}: {e}")
     return out
@@ -453,13 +453,6 @@ def blurb_text(page):
     body = re.sub(r"<br\s*/?>|</p>", "\n", body)
     lines = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", line))).strip() for line in body.split("\n")]
     return "\n".join(line for line in lines if line)[:2000] or None
-
-
-def dnb_cover(isbn):
-    """Adresse des Verlagscovers bei der DNB (410 × 600 px), None wenn es keins gibt."""
-    url = f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
-    with urllib.request.urlopen(url, timeout=6) as response:
-        return url if response.headers.get_content_type() == "image/jpeg" else None
 
 
 def pool():

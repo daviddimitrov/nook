@@ -96,7 +96,7 @@ def netz(monkeypatch):
 
     monkeypatch.setattr(werke, "dnb", dnb)
     monkeypatch.setattr(buecher, "google", google)
-    monkeypatch.setattr(werke, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
+    monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
     monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlagstext")
     monkeypatch.setattr(
         werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
