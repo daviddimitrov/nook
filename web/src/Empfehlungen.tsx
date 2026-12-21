@@ -189,7 +189,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
       <div className="rc-info">
         {!open && <div className="rc-head">{r.head}</div>}
         <h2 className="rc-title">{r.title}</h2>
-        <div className="muted">{r.author}{r.status === "bald" ? ` · ${soonText(r.release)}` : r.genre ? ` · ${r.genre}` : ""}</div>
+        <div className="muted">{r.author}{r.status === "bald" ? ` · ${soonText(r.release)}` : ""}</div>
         {!open && (
           <>
             {cd && <div className="rc-cd"><b>{cd.days}</b> Tage <b>{String(cd.hours).padStart(2, "0")}</b> Std</div>}
@@ -211,7 +211,14 @@ export function Empfehlungen({ api }: { api: NookApi }) {
       </div>
       {r.blurb && (
         <button type="button" className="rc-acc" onClick={() => setOpen(!open)}>
-          <b>Klappentext</b>
+          <div className="rc-top">
+            <b>Klappentext</b>
+            {/* Genre + Jahr der Erstausgabe (Entwurf C 21.12.), Jahr nicht bei „erscheint bald“ */}
+            <span>
+              {r.genre && <i>{r.genre}</i>}
+              {r.published && r.status !== "bald" && <i>{r.published.slice(0, 4)}</i>}
+            </span>
+          </div>
           <p>{r.blurb}</p>
           <span>{open ? "Zuklappen ▴" : "Weiterlesen ▾"}</span>
         </button>
