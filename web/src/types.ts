@@ -168,5 +168,17 @@ export interface Rec {
 export interface RecsRun {
   at: string | null;
   error: string | null;
-  stats: { count?: number; picks?: number; model?: string; usd?: number; tokens_in?: number; tokens_out?: number };
+  stats: {
+    count?: number;
+    picks?: number;
+    model?: string;
+    usd?: number;
+    tokens_in?: number;
+    tokens_out?: number;
+    not_found?: number;
+    known?: number;
+    no_cover?: number;
+    no_blurb?: number;
+    later?: number;
+  };
 }

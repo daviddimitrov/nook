@@ -97,7 +97,9 @@ def netz(monkeypatch):
             return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
         info = {
             "title": "x",
-            "description": "" if isbn.endswith("6666") else "<b>Klappentext</b>",
+            "description": ""
+            if isbn.endswith("6666")
+            else "<b>Klappentext</b>" + (" lang" * 100 if "0200" in isbn else ""),
             "imageLinks": {"thumbnail": f"http://c/{isbn}?zoom=1"},
         }
         return [{"id": f"g{isbn[-4:]}", "volumeInfo": info}]
@@ -106,6 +108,7 @@ def netz(monkeypatch):
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
     monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlagstext")
+    monkeypatch.setattr(werke, "cover_width", lambda url: 128 if "5555" in url else 600)  # 5555: Google-Platzhalter
     monkeypatch.setattr(
         werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
     )
@@ -116,8 +119,11 @@ def netz(monkeypatch):
 
 
 @pytest.fixture
-def welt(db, profile, netz):
+def welt(db, profile, netz, monkeypatch):
     """david hat 10 Fantasy-Bücher bewertet, Freundin judith mag „Drachen“; Neuheiten bei der DNB."""
+    monkeypatch.setattr(
+        empfehlungen, "MIN_RESULTS", 1
+    )  # eine Runde reicht in der kleinen Testwelt (zweite Runde: eigener Test)
     call("GET", "/api/me", sub="u2", name="judith")
     for a, b in (("u1", "u2"), ("u2", "u1")):
         db.put_item(Item={"PK": f"USER#{a}", "SK": f"FRIEND#{b}", "name": "x"})
@@ -165,6 +171,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
         "reason": "Bei deinen Freunden beliebt",
         "new": True,
     }
+    assert bestseller["blurb"].endswith("lang lang")  # ganzer Klappentext, nicht nach 400 Zeichen gekürzt
     assert bestseller["head"] == "Grund Bestseller" and bestseller["band"] == 4 and bestseller["bars"] == []
     # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
     (prompt,) = welt["bedrock"].prompts
@@ -410,11 +417,16 @@ def test_bald_erscheinend_mit_verlagscover(welt, db):
         marc("9783000008888", "Bald da", "Neu, Nora", 2027, planned="202702", blurb=True),
         marc("9783000006666", "Ohne Klappentext", "Neu, Nora", 2026),
         marc("9783000007777", "Viel später", "Neu, Nora", 2027, planned="202706"),
+        marc("9783000005555", "Platzhalter", "Neu, Nora", 2026),
     ]
     empfehlungen.build("u1", TODAY)
     items = {i["title"]: i for i in empfehlungen.current("u1")["items"]}
     assert "Viel später" not in items  # erst in über 3 Monaten
     assert "Ohne Klappentext" not in items
+    assert "Platzhalter" not in items  # Google-Cover nur ein Platzhalter, sonst keins
+    assert (
+        empfehlungen.stats["no_cover"] >= 1 and empfehlungen.stats["no_blurb"] == 1 and empfehlungen.stats["later"] == 1
+    )
     assert items["Bald da"]["blurb"] == "Verlagstext"  # Klappentext vom Verlag (DNB)
     bald = empfehlungen.to_dto(items["Bald da"], TODAY)
     assert bald["status"] == "bald" and bald["release"] == "2027-02" and bald["cover"] == "https://dnb/9783000008888"
@@ -463,3 +475,22 @@ def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
     assert empfehlungen.main_title("Die Tribute von Panem 2. Gefährliche Liebe") != empfehlungen.main_title(
         "Die Tribute von Panem"
     )
+
+
+def test_bildbreite():
+    png = b"\x89PNG\r\n\x1a\n" + b"\0\0\0\rIHDR" + (128).to_bytes(4, "big") + (170).to_bytes(4, "big")
+    assert werke.image_width(png) == 128
+    assert werke.image_width(b"GIF89a" + (300).to_bytes(2, "little")) == 300
+    jpeg = b"\xff\xd8" + b"\xff\xe0\x00\x04xx" + b"\xff\xc0\x00\x11\x08" + (929).to_bytes(2, "big")
+    jpeg += (600).to_bytes(2, "big") + b"\0" * 12
+    assert werke.image_width(jpeg) == 600
+    assert werke.image_width(b"<html>") == 0
+
+
+def test_zweite_runde_bei_zu_wenigen(welt, db, monkeypatch):
+    monkeypatch.setattr(empfehlungen, "MIN_RESULTS", 30)
+    assert empfehlungen.build("u1", TODAY) == 2
+    first, second = welt["bedrock"].prompts
+    assert "nicht wiederholen" not in first
+    assert "nicht wiederholen):\n- Drachen – Zoe Drache\n" in second
+    assert empfehlungen.stats["tokens_in"] == 2000

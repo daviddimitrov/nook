@@ -192,12 +192,12 @@ def genre_of(categories):
     return None
 
 
-def blurb_of(text):
-    """Klappentext ohne HTML, auf Satzende oder 400 Zeichen gekürzt."""
+def blurb_of(text, limit=400):
+    """Klappentext ohne HTML, auf Satzende oder limit Zeichen gekürzt."""
     plain = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", text or "")).strip()
-    if len(plain) <= 400:
+    if len(plain) <= limit:
         return plain or None
-    return plain[:400].rsplit(" ", 1)[0] + " …"
+    return plain[:limit].rsplit(" ", 1)[0] + " …"
 
 
 def volume(v):

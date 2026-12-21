@@ -30,7 +30,9 @@ import werke
 from db import query_all, table
 
 SIZE = 50
-PICKS = 70  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
+MIN_RESULTS = 30  # Davids Wunsch: mindestens 30 auswählbare Bücher, sonst zweite Runde beim Leseberater
+ROUNDS = 2
+PICKS = 100  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
 NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 REFILL_BELOW = 10
 EVERY_DAYS = 30
@@ -340,7 +342,7 @@ def line(title, author):
     return f"- {title} – {author or '?'}"
 
 
-def advise(mine, nope, friends, eds, blurbs, today):
+def advise(mine, nope, friends, eds, blurbs, today, tried=()):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
     RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
     month = today.isoformat()[:7]
@@ -359,6 +361,8 @@ def advise(mine, nope, friends, eds, blurbs, today):
         f": {(blurbs.get(e['isbn']) or '').replace(chr(10), ' ')[:300]}"
         for n, e in enumerate(eds)
     ]
+    again = "\nSchon vorgeschlagen, aber nicht lieferbar oder schon bekannt (nicht wiederholen):\n" if tried else ""
+    again += "".join(f"{t}\n" for t in tried)
     prompt = f"""Du bist eine ehrliche, sehr belesene Buchhändlerin. Empfiehl dieser Person {PICKS} Bücher, \
 die sie mit hoher Wahrscheinlichkeit lieben wird. Qualität vor Genre: \
 Nicht jedes Buch aus einem Genre, das sie mag, passt. \
@@ -381,7 +385,7 @@ Lieblingsbücher ihrer Freund:innen (nimm die, die zu ihr passen):
 
 Neuerscheinungen und bald erscheinende Bücher auf Deutsch (nimm nur die, die wirklich zu ihr passen):
 {chr(10).join(fresh_) or "- keine"}
-
+{again}
 Regeln:
 - Nur echte Bücher, die es auf Deutsch gibt. Deutscher Titel und Autor:in wie im deutschen Buchhandel.
 - Nichts, was sie schon gelesen hat, auch keine andere Ausgabe oder Übersetzung davon.
@@ -411,7 +415,7 @@ Antworte nur mit JSON, beste zuerst:
         stats["model"] = model
         text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
         picks = [p for p in json_part(text, dict) if p.get("titel") and p.get("autor")]
-        stats["picks"] = len(picks)
+        stats["picks"] = stats.get("picks", 0) + len(picks)
         return picks
     raise RuntimeError(" | ".join(errors))
 
@@ -470,36 +474,60 @@ def build(sub, today=None):
         eds, blurbs = news(sorted(counts, key=lambda g: -counts[g])[:3], today)
     except OutOfBudget:
         eds, blurbs = [], {}
-    picks = advise(mine, nope, friends, eds, blurbs, today)
-
     by_id = {f"N{n}": e for n, e in enumerate(eds)}
     friend_of = {k: (gid, who) for t, a, gid, _, who in friends for k in werke.keys_of(t, a)}
     soon = today + timedelta(days=SOON_DAYS)
     chosen = {}  # Werk-ID -> (Werk, Vorschlag, Freund:innen)
-    for p in picks:
-        title, author = str(p["titel"]), str(p["autor"])
-        friend = next((friend_of[k] for k in werke.keys_of(title, author) if k in friend_of), None)
+    tried = []  # schon vorgeschlagen: in der nächsten Runde nicht wiederholen
+    usable = lambda w: w.get("cover") and w.get("blurb") and not excluded(w, own, nope_ids)  # noqa: E731
+    for round_ in range(ROUNDS):
         try:
-            ed = by_id.get(str(p.get("neu")))
-            work = werke.from_edition(ed) if ed else resolve(title, author, friend and friend[0])
-        except OutOfBudget:
+            picks = advise(mine, nope, friends, eds, blurbs, today, tried)
+        except RuntimeError:
+            if not round_:
+                raise
+            break  # zweite Runde gescheitert: mit der ersten weiter
+        new = []
+        for p in picks:
+            title, author = str(p["titel"]), str(p["autor"])
+            tried.append(line(title, author))
+            friend = next((friend_of[k] for k in werke.keys_of(title, author) if k in friend_of), None)
+            try:
+                ed = by_id.get(str(p.get("neu")))
+                work = werke.from_edition(ed) if ed else resolve(title, author, friend and friend[0])
+            except OutOfBudget:
+                break
+            except Exception as e:  # ein Vorschlag darf die anderen nicht aufhalten
+                print(f"Vorschlag {title}: {e}")
+                continue
+            # Vorbestellungen in mehr als 3 Monaten noch nicht empfehlen
+            why_not = (
+                "not_found" if not work
+                else "known" if excluded(work, own, nope_ids) or work["SK"] in chosen
+                else "later" if (release_day(work.get("release")) or soon) > soon
+                else None
+            )  # fmt: skip
+            if why_not:
+                stats[why_not] = stats.get(why_not, 0) + 1
+                continue
+            friend = friend or next((friend_of[k] for k in work.get("keys", []) if k in friend_of), None)
+            chosen[work["SK"]] = (work, p, friend[1] if friend else [])
+            new.append(work)
+        enrich_all(new)
+        # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal prüfen
+        for w in new:  # wo die Vorschläge verloren gehen (Demo-Seite)
+            lost = (
+                "known" if excluded(w, own, nope_ids)
+                else "no_cover" if not w.get("cover")
+                else "no_blurb" if not w.get("blurb")
+                else None
+            )  # fmt: skip
+            if lost:
+                stats[lost] = stats.get(lost, 0) + 1
+        if sum(1 for w, _, _ in chosen.values() if usable(w)) >= MIN_RESULTS:
             break
-        except Exception as e:  # ein Vorschlag darf die anderen nicht aufhalten
-            print(f"Vorschlag {title}: {e}")
-            continue
-        # Vorbestellungen in mehr als 3 Monaten noch nicht empfehlen
-        if not work or excluded(work, own, nope_ids) or (release_day(work.get("release")) or soon) > soon:
-            continue
-        friend = friend or next((friend_of[k] for k in work.get("keys", []) if k in friend_of), None)
-        chosen.setdefault(work["SK"], (work, p, friend[1] if friend else []))
     works = [w for w, _, _ in chosen.values()]
-    enrich_all(works)
-    # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal ausschließen
-    best = [
-        c
-        for c in chosen.values()
-        if c[0].get("enriched") and c[0].get("cover") and c[0].get("blurb") and not excluded(c[0], own, nope_ids)
-    ][:SIZE]
+    best = [c for c in chosen.values() if c[0].get("enriched") and usable(c[0])][:SIZE]
     if best or not (current(sub) or {}).get("items"):  # leer (z. B. Budget aus) überschreibt keine volle Liste
         publish(sub, [rec(w, p, who, today) for w, p, who in best], today)
     for w in works:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools

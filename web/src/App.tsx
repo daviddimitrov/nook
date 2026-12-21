@@ -151,6 +151,8 @@ function LetzterLauf({ api }: { api: NookApi }) {
       {s.count ?? 0} Empfehlungen aus {s.picks ?? 0} Vorschlägen, {s.model ?? "?"},{" "}
       {(s.usd ?? 0).toLocaleString("de-DE", { style: "currency", currency: "USD", maximumFractionDigits: 3 })} (
       {(s.tokens_in ?? 0).toLocaleString("de-DE")} Tokens rein, {(s.tokens_out ?? 0).toLocaleString("de-DE")} raus)
+      . Raus: {s.not_found ?? 0} nicht bei der DNB, {s.known ?? 0} schon bekannt, {s.no_cover ?? 0} ohne Cover,{" "}
+      {s.no_blurb ?? 0} ohne Klappentext, {s.later ?? 0} erscheint später.
       {run.error && <span className="demo-err"> Fehler: {run.error}</span>}
     </p>
   );
