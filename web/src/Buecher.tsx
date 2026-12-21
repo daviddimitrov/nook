@@ -295,19 +295,13 @@ export function Buecher({ api }: { api: NookApi }) {
   };
 
   // stay: Dialog bleibt offen (Start/Ende bearbeiten)
-  // Gleich nach dem Bewerten: wie die Freunde das Buch fanden (nur wenn mindestens einer bewertet hat)
-  const [friendPop, setFriendPop] = useState<{ title: string; list: FriendRating[] } | null>(null);
   const change = (b: Book, patch: BookPatch, stay = false) => {
     if (stay) setRateBook({ ...b, ...patch });
     else setRate(null);
     keep((items ?? []).map((x) => (x.id === b.id ? { ...x, ...patch } : x)));
     api
       .updateBook(b.id, patch)
-      .then((saved) => {
-        keep((cache.get<Book[]>(BOOKS) ?? []).map((x) => (x.id === saved.id ? saved : x)));
-        if (patch.rating === undefined) return;
-        api.bookFriends(b.id).then((list) => list.length && setFriendPop({ title: b.title, list })).catch(() => {});
-      })
+      .then((saved) => keep((cache.get<Book[]>(BOOKS) ?? []).map((x) => (x.id === saved.id ? saved : x))))
       .catch(() => {
         notify("Konnte nicht gespeichert werden", "e");
         load();
@@ -629,14 +623,6 @@ export function Buecher({ api }: { api: NookApi }) {
       {rate ? null : searched !== null ? resultsPage : slot ? createPortal(yearSwitch, slot) : null}
       {scan && createPortal(<Scanner api={api} paused={!!detail || !!rate} onHit={setDetail} onClose={() => setScan(false)} onTitle={() => { setScan(false); document.querySelector<HTMLInputElement>(".media-search input")?.focus(); }} />, document.body)}
       {rate ? null : detailSheet}
-      {friendPop && (
-        <div className="rate-backdrop" onClick={() => setFriendPop(null)}>
-          <div className="rate-sheet" role="dialog" aria-label={friendPop.title} onClick={(e) => e.stopPropagation()}>
-            <div className="rate-title">{friendPop.title}</div>
-            <FriendList list={friendPop.list} />
-          </div>
-        </div>
-      )}
       {rate || searched !== null ? null : shown || alle || frueher ? (
         <>
           {reviewCard}
@@ -818,7 +804,7 @@ export function Buecher({ api }: { api: NookApi }) {
                       setEdit(null);
                       const days = Number(late?.days);
                       const extra = late ? { year: late.year, ...(Number.isInteger(days) && days > 0 && days < 3650 ? { days } : {}) } : {};
-                      change(rate, { status: "gelesen", rating: r, ...extra }, rate.status === "gelesen");
+                      change(rate, { status: "gelesen", rating: r, ...extra }, true); // Buchseite bleibt offen: dort steht, wie die Freunde es fanden
                     }}>
                     <Hearts rating={r} big />
                     <span>{RATING_NAMES[r]}</span>
