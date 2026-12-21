@@ -21,7 +21,6 @@ export function inviteLink(code: string): string {
 /** Freundesprofil (Entwurf B „Bühne“): Profilbilder, Lesetypen als Kartenpaar, Karussells für gemeinsam gelesen und Tipps, darunter die ganze Lese-DNA. */
 function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common: CommonBook[] | null }) {
   const [books, setBooks] = useState<{ mine: Book[]; theirs: Book[] } | null>(null);
-  const [allCommon, setAllCommon] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     Promise.all([api.books(), api.friendDna(friend.id)]).then(([mine, theirs]) => setBooks({ mine, theirs: alsBuecher(theirs) }), () => undefined);
@@ -49,40 +48,20 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
           <div className="section-head static">
             <span>Gemeinsam gelesen</span>
             <span className="rule" />
-            <button type="button" className="link-btn" onClick={() => setAllCommon(!allCommon)}>
-              {allCommon ? "Weniger" : `Alle ${common.length}`} <i className={`bi bi-chevron-${allCommon ? "up" : "right"}`} />
-            </button>
           </div>
-          {allCommon ? (
-            <div className="common-list">
-              <div className="common-head">
-                <span>Du</span>
-                <span>{gross(friend.name)}</span>
-              </div>
-              {common.map((b) => (
-                <div key={b.id} className="row common-row">
-                  <Cover src={b.cover} title={b.title} className="common-cover" />
-                  <b>{b.title}</b>
+          <div className="carousel">
+            {common.map((b) => (
+              <div key={b.id} className="car-item">
+                <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
+                <span className="car-hearts me">
                   <Hearts rating={b.mine} />
+                </span>
+                <span className="car-hearts fr">
                   <Hearts rating={b.theirs} />
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="carousel">
-              {common.map((b) => (
-                <div key={b.id} className="car-item">
-                  <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
-                  <span className="car-hearts me">
-                    <Hearts rating={b.mine} />
-                  </span>
-                  <span className="car-hearts fr">
-                    <Hearts rating={b.theirs} />
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+                </span>
+              </div>
+            ))}
+          </div>
         </>
       )}
 
