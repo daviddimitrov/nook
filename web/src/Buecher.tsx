@@ -29,17 +29,8 @@ const SEEN_KEY = "nook.rueckblick-gesehen";
 const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
 
 /** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
-/** Wie die Freunde das Buch fanden; nichts, solange kein Freund bewertet hat. Lädt neu, wenn sich meine Bewertung ändert. */
-function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; rating: number | null | undefined }) {
-  const [list, setList] = useState<FriendRating[]>([]);
-  useEffect(() => {
-    let live = true;
-    api.bookFriends(bookId).then((l) => live && setList(l)).catch(() => live && setList([]));
-    return () => {
-      live = false;
-    };
-  }, [api, bookId, rating]);
-  if (!list.length) return null;
+/** Karte „So fanden es deine Freunde“ */
+function FriendList({ list }: { list: FriendRating[] }) {
   return (
     <div className="friend-ratings" aria-label="So fanden es deine Freunde">
       <div className="their-label">So fanden es deine Freunde</div>
@@ -52,6 +43,19 @@ function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; 
       ))}
     </div>
   );
+}
+
+/** Auf der Buchseite; nichts, solange kein Freund bewertet hat. Lädt neu, wenn sich meine Bewertung ändert. */
+function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; rating: number | null | undefined }) {
+  const [list, setList] = useState<FriendRating[]>([]);
+  useEffect(() => {
+    let live = true;
+    api.bookFriends(bookId).then((l) => live && setList(l)).catch(() => live && setList([]));
+    return () => {
+      live = false;
+    };
+  }, [api, bookId, rating]);
+  return list.length ? <FriendList list={list} /> : null;
 }
 
 export function Hearts({ rating, big = false }: { rating: number; big?: boolean }) {
@@ -800,7 +804,7 @@ export function Buecher({ api }: { api: NookApi }) {
                       setEdit(null);
                       const days = Number(late?.days);
                       const extra = late ? { year: late.year, ...(Number.isInteger(days) && days > 0 && days < 3650 ? { days } : {}) } : {};
-                      change(rate, { status: "gelesen", rating: r, ...extra }, rate.status === "gelesen");
+                      change(rate, { status: "gelesen", rating: r, ...extra }, true); // Buchseite bleibt offen: dort steht, wie die Freunde es fanden
                     }}>
                     <Hearts rating={r} big />
                     <span>{RATING_NAMES[r]}</span>
