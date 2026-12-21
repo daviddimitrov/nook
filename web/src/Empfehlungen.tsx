@@ -44,6 +44,8 @@ export function soonText(release: string | null | undefined): string {
 /** Neuer Name, wenn sich die Form ändert: alte gespeicherte Empfehlungen (ohne bars) brachten die Seite zum Absturz. */
 const RECS = "recs.v2";
 
+const PRELOAD = 8;
+
 const BADGE = { brandneu: "Brandneu", neu: "Neu" } as const;
 
 function Hearts({ n }: { n: number }) {
@@ -72,6 +74,10 @@ export function Empfehlungen({ api }: { api: NookApi }) {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
+  // Cover der nächsten Bücher schon laden, damit beim Blättern keins leer bleibt
+  useEffect(() => {
+    for (const x of recs?.slice(Math.max(at - 1, 0), at + PRELOAD) ?? []) if (x.cover) new Image().src = x.cover;
+  }, [recs, at]);
   const loaded = recs !== null;
   // Bis zum unteren Bildschirmrand, nicht weiter: kein Scrollen
   useLayoutEffect(() => {

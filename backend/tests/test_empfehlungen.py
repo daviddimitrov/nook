@@ -160,6 +160,12 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert not [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
 
 
+def test_freunde_nur_mit_drei_herzen(welt, db):
+    book(db, "u2", "j1", "Drachen", "Zoe Drache", 2)
+    empfehlungen.build("u1", TODAY)
+    assert "Drachen" not in {r["title"] for r in call("GET", "/api/recs")[1]}
+
+
 def test_wischen_merken_und_nie_wieder(welt, db):
     empfehlungen.build("u1", TODAY)
     status, b = call("POST", "/api/recs/g0100/merk")
@@ -394,6 +400,8 @@ def test_hilfen():
     assert empfehlungen.due({"done_at": "2026-12-19T01:00:00", "dirty_at": "2026-12-19T09:00:00"}, 20, TODAY)
     assert empfehlungen.weeks(date(2026, 1, 5), 2) == "wvn=26,A02 or wvn=26,A01"
     assert empfehlungen.weeks(date(2026, 1, 5), 1, "N") == "wvn=26,N02"
+    assert werke.surname("Verena Keßler") == werke.surname("Kessler, Verena") == "kessler"
+    assert empfehlungen.main_title("Straße: Roman") == empfehlungen.main_title("Strasse")
     assert empfehlungen.status("2027-01-02", TODAY) == ("bald", 14)
     assert empfehlungen.status("2026-12", TODAY) == ("brandneu", -18)
     assert empfehlungen.status("2026-10-01", TODAY) == ("neu", -79)
@@ -447,7 +455,7 @@ def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
     netz["dnb_hits"]["num=9783423220996"] = [marc("9783423220996", "Fourth Wing – Flammengeküsst", "Yarros, Rebecca")]
     work = empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")
     assert work["SK"] == "9783423220996"
-    assert "t:flammengeküsst|yarros" in work["keys"]
+    assert "t:flammengekusst|yarros" in work["keys"]
     # Nächstes Mal reicht der Pool, keine externe Abfrage
     calls = empfehlungen.stats["api"]
     assert empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")["SK"] == "9783423220996"
