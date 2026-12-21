@@ -329,6 +329,35 @@ export function bothRead(mine: Book[], theirs: { title: string; rating?: number 
   return { both, apart: apart && Math.abs(apart.mine - apart.theirs) >= 2 ? apart : null };
 }
 
+/** Ab so vielen Freunden mit gelesenen Büchern gibt es statt „Du & X“ je Freund drei Sammelseiten. */
+export const MANY_FRIENDS = 4;
+
+type Friend = { name: string; avatar?: string; books: { title: string; rating?: number | null }[] };
+
+/** Sammelseiten bei vielen Freunden: Rangliste (gelesen, ohne Abbrüche), mit Freunden gelesene Bücher (meiste Freunde zuerst), Podest (meiste gemeinsame) und der größte Streit. */
+export function friendsRound(mine: Book[], friends: Friend[]) {
+  const count = (books: { rating?: number | null }[]) => books.filter((b) => (b.rating ?? 0) > 0).length;
+  const ranking = [{ name: "Du", avatar: undefined as string | undefined, me: true, n: count(mine) }, ...friends.map((f) => ({ name: f.name, avatar: f.avatar, me: false, n: count(f.books) }))].sort((a, b) => b.n - a.n);
+  const shared = new Map<string, { title: string; cover?: string | null; friends: Friend[] }>();
+  let apart: { name: string; title: string; diff: number } | null = null;
+  const podium = friends
+    .map((f) => {
+      const r = bothRead(mine, f.books);
+      for (const b of r.both) {
+        const key = same(b.title);
+        shared.set(key, { title: b.title, cover: b.cover, friends: [...(shared.get(key)?.friends ?? []), f] });
+      }
+      const diff = r.apart ? Math.abs(r.apart.mine - r.apart.theirs) : 0;
+      if (r.apart && diff > (apart?.diff ?? 0)) apart = { name: f.name, title: r.apart.title, diff };
+      return { name: f.name, avatar: f.avatar, n: r.both.length };
+    })
+    .filter((f) => f.n > 0)
+    .sort((a, b) => b.n - a.n)
+    .slice(0, 3);
+  const together = [...shared.values()].sort((a, b) => b.friends.length - a.friends.length);
+  return { ranking, together, podium, apart: apart as { name: string; title: string } | null };
+}
+
 /** Cover fürs Teilen-Bild: Highlights zuerst, dann nach Herzen, höchstens 5. */
 export function shareFan(books: Book[]): Book[] {
   return books

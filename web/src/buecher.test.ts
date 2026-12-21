@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthReview, authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { monthReview, authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -110,6 +110,19 @@ describe("Bücher", () => {
     expect(r.both.map((b) => [b.title, b.mine, b.theirs])).toEqual([["Momo", 3, 0], ["Gym", 1, 2]]);
     expect(r.apart?.title).toBe("Momo");
     expect(bothRead(mine, [{ title: "Gym", rating: 2 }]).apart).toBeNull();
+  });
+
+  it("viele Freunde: Rangliste mit dir, gemeinsame Bücher nach Anzahl Freunde, Podest, größter Streit", () => {
+    const mine = [book("Momo", 3), book("Gym", 1), book("Eva", 2)];
+    const r = friendsRound(mine, [
+      { name: "A", books: [{ title: "Momo", rating: 0 }, { title: "Gym", rating: 1 }, { title: "", rating: 2 }, { title: "", rating: 2 }] },
+      { name: "B", books: [{ title: "Gym", rating: 2 }] },
+      { name: "C", books: [] },
+    ]);
+    expect(r.ranking.map((x) => [x.name, x.n])).toEqual([["Du", 3], ["A", 3], ["B", 1], ["C", 0]]);
+    expect(r.together.map((b) => [b.title, b.friends.map((f) => f.name)])).toEqual([["Gym", ["A", "B"]], ["Momo", ["A"]]]);
+    expect(r.podium.map((p) => [p.name, p.n])).toEqual([["A", 2], ["B", 1]]);
+    expect(r.apart).toEqual({ name: "A", title: "Momo", diff: 3 });
   });
 
   it("Teilen-Fächer: Lieblinge zuerst, ohne Abgebrochene, höchstens 5", () => {

@@ -1,10 +1,10 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
-import { gross } from "./Avatar";
+import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { monthReview, authorOfYear, bestMonth, bothRead, crownChoices, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { monthReview, authorOfYear, bestMonth, bothRead, crownChoices, friendsRound, MANY_FRIENDS, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
@@ -386,7 +386,7 @@ function Stacks({ stacks }: { stacks: [string, number][] }) {
   return (
     <>
       <div className="br-s-eyebrow">Übereinander gestapelt</div>
-      <div className="br-stacks">
+      <div className={`br-stacks${stacks.length > 3 ? " many" : ""}`}>
         {[...stacks]
           .sort((a, b) => b[1] - a[1])
           .map(([who, cm]) => {
@@ -448,6 +448,84 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
       {apart && (
         <div className="br-apart">
           Am meisten uneinig: <b>{apart.title}</b>
+        </div>
+      )}
+    </>
+  );
+}
+
+type Round = ReturnType<typeof friendsRound>;
+const RANK_ROWS = 8;
+
+/** Viele Freunde 1: Rangliste nach gelesenen Büchern, du hervorgehoben (auch wenn du nicht unter den ersten bist). */
+function Ranking({ r, year, me }: { r: Round; year: number; me: string | null }) {
+  const top = r.ranking.slice(0, RANK_ROWS);
+  const mine = r.ranking.findIndex((x) => x.me);
+  const rows = mine < RANK_ROWS ? top.map((x, i) => [x, i] as const) : [...top.slice(0, -1).map((x, i) => [x, i] as const), [r.ranking[mine], mine] as const];
+  const max = Math.max(1, r.ranking[0].n);
+  return (
+    <>
+      <div className="br-s-eyebrow">{year ? `Dein Freundeskreis ${year}` : "Dein Freundeskreis"}</div>
+      <div className="br-rank">
+        {rows.map(([x, i]) => (
+          <div key={x.name} className={`br-rank-row${x.me ? " me" : ""}`}>
+            <em>{i + 1}</em>
+            <Avatar id={x.me ? me : x.avatar} size="xs" />
+            <b>{x.name}</b>
+            <span className="br-rank-bar"><i style={{ width: `${(100 * x.n) / max}%` }} /></span>
+            <strong>{x.n}</strong>
+          </div>
+        ))}
+        {r.ranking.length > RANK_ROWS && <div className="br-rank-more">+ {r.ranking.length - RANK_ROWS} weitere</div>}
+      </div>
+    </>
+  );
+}
+
+/** Viele Freunde 2: deine Bücher, die auch Freunde gelesen haben, mit deren Profilbildern. */
+function ReadWithFriends({ r }: { r: Round }) {
+  return (
+    <>
+      <div className="br-s-eyebrow">Mit Freunden gelesen</div>
+      <div className="br-s-num">
+        <Count to={r.together.length} />
+      </div>
+      <div className="br-s-label">{r.together.length === 1 ? "Buch hattet ihr gemeinsam" : "Bücher hattet ihr gemeinsam"}</div>
+      <div className="br-with">
+        {r.together.slice(0, 6).map((b) => (
+          <div key={b.title}>
+            <Cover src={b.cover} title={b.title} />
+            <span className="br-with-who">
+              {b.friends.slice(0, 4).map((f) => (
+                <Avatar key={f.name} id={f.avatar} size="xs" />
+              ))}
+            </span>
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
+/** Viele Freunde 3: Podest mit den meisten gemeinsamen Büchern (Platz 1 in der Mitte), darunter der größte Streit. */
+function Podium({ r }: { r: Round }) {
+  const order = [r.podium[1], r.podium[0], r.podium[2]].filter(Boolean);
+  return (
+    <>
+      <div className="br-s-eyebrow">Am meisten gemeinsam</div>
+      <div className="br-podium">
+        {order.map((p) => (
+          <div key={p.name} className={p === r.podium[0] ? "first" : ""}>
+            <Avatar id={p.avatar} size="l" />
+            <b>{p.name}</b>
+            <span>{p.n}</span>
+            <small>{p.n === 1 ? "Buch" : "Bücher"}</small>
+          </div>
+        ))}
+      </div>
+      {r.apart && (
+        <div className="br-apart">
+          Am meisten uneinig mit <b>{r.apart.name}</b>: <b>{r.apart.title}</b>
         </div>
       )}
     </>
@@ -539,9 +617,15 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const choices = life ? [] : crownChoices(y.books);
   const [crowned, setCrowned] = useState<string | null>(y.books.find((b) => b.crown)?.id ?? null);
   const [partners, setPartners] = useState<Partner[]>([]);
+  const [me, setMe] = useState<string | null>(null);
   useEffect(() => {
     api.booksTogether(life ? "alle" : y.year).then(setPartners, () => undefined);
+    api.me().then((m) => setMe(m.avatar), () => undefined);
   }, [api, y.year, life]);
+  // Freunde ohne gelesenes Buch im Zeitraum: keine eigene Seite, aber in der Rangliste
+  const active = partners.filter((p) => p.books.some((b) => (b.rating ?? 0) > 0));
+  const round = active.length >= MANY_FRIENDS ? friendsRound(y.books, partners) : null;
+  const stacks = partners.filter((p) => stackOf(p.books) > 0).sort((a, b) => stackOf(b.books) - stackOf(a.books));
   return (
     <Rueckblick
       label={life ? "Lebenswerk" : `Jahresrückblick ${y.year}`}
@@ -574,11 +658,15 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
       entries={y.books}
       steps={STEPS}
       extra={[
-        // Freunde ohne gelesenes Buch im Zeitraum überspringen
-        ...partners.filter((p) => p.books.some((b) => (b.rating ?? 0) > 0)).map((p) => <Together key={`p-${p.name}`} mine={y.books} p={p} />),
-        ...(pages && partners.some((p) => stackOf(p.books) > 0)
-          ? [<Stacks key="stacks" stacks={[["Du", cm], ...partners.filter((p) => stackOf(p.books) > 0).map((p): [string, number] => [p.name, stackOf(p.books)])]} />]
-          : []),
+        ...(round
+          ? [
+              <Ranking key="rank" r={round} year={y.year} me={me} />,
+              ...(round.together.length ? [<ReadWithFriends key="with" r={round} />] : []),
+              ...(round.podium.length ? [<Podium key="podium" r={round} />] : []),
+            ]
+          : active.map((p) => <Together key={`p-${p.name}`} mine={y.books} p={p} />)),
+        // Stapel: du und die 5 höchsten, mehr passen nicht nebeneinander
+        ...(pages && stacks.length ? [<Stacks key="stacks" stacks={[["Du", cm], ...stacks.slice(0, 5).map((p): [string, number] => [p.name, stackOf(p.books)])]} />] : []),
         ...(choices.length > 1
           ? [
               <Crown
