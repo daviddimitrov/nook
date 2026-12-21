@@ -9,7 +9,7 @@ import type { Book, BookHit, LovedBook } from "./types";
 const hitOf = (b: LovedBook, blurb?: string | null): BookHit => ({ googleId: b.id, title: b.title, author: b.author, cover: b.cover, published: b.published, genre: b.genre, pages: b.pages, blurb });
 
 /** Freundesprofil: Bücher, die der Freund mit 3 Herzen bewertet hat und die du nicht kennst. */
-export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: string; name: string }) {
+export function FreundeGeliebt({ api, friend, name, onCount }: { api: NookApi; friend: string; name: string; onCount: (n: number) => void }) {
   const [books, setBooks] = useState<LovedBook[]>([]);
   const [open, setOpen] = useState<LovedBook | null>(null);
   const [blurb, setBlurb] = useState<string | null>(null);
@@ -17,6 +17,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
   useEffect(() => {
     api.loved(friend).then(setBooks, () => undefined);
   }, [api, friend]);
+  useEffect(() => onCount(books.length), [books.length, onCount]);
 
   // Klappentext steht nicht im Regal des Freundes, also beim Öffnen bei Google Books holen
   useEffect(() => {
@@ -47,25 +48,21 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
   return (
     <>
       <div className="section-head static">
-        <span>Von {name} geliebt, neu für dich</span>
-        <span className="mono muted">{books.length}</span>
+        <span>{name} liebt es, du kennst es nicht</span>
         <span className="rule" />
       </div>
-      {books.map((b) => (
-        <div key={b.id} className="loved-card">
-          <button type="button" className="loved-open" onClick={() => setOpen(b)}>
-            <Cover src={b.cover} title={b.title} className="book-cover loved-cover" />
-            <span className="loved-tx">
-              <b>{b.title}</b>
-              <span className="muted small">{b.author}</span>
-              <Hearts rating={3} />
-            </span>
-          </button>
-          <button type="button" className="loved-mk" aria-label={`${b.title} auf die Merkliste`} onClick={() => void keep(b)}>
-            <i className="bi bi-bookmark-plus" />
-          </button>
-        </div>
-      ))}
+      <div className="carousel">
+        {books.map((b) => (
+          <div key={b.id} className="car-item">
+            <button type="button" className="car-open" aria-label={b.title} onClick={() => setOpen(b)}>
+              <Cover src={b.cover} title={b.title} className="car-cover" />
+            </button>
+            <button type="button" className="car-mk" aria-label={`${b.title} auf die Merkliste`} onClick={() => void keep(b)}>
+              <i className="bi bi-bookmark-plus" />
+            </button>
+          </div>
+        ))}
+      </div>
       {open && (
         <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && setOpen(null)}>
           <div className="rate-sheet bubble-sheet" role="dialog" aria-label={open.title}>
