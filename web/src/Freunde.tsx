@@ -5,7 +5,7 @@ import { cache, errorText, type NookApi } from "./api";
 import { Avatar } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
+import { alsBuecher, NAH, neuesterTyp, paare, spectra } from "./dna";
 import { lesetypBild } from "./lesetypen";
 import type { Book, CommonBook, Friend, Friends } from "./types";
 import { ShareImageButton } from "./ui";
@@ -18,38 +18,102 @@ export function inviteLink(code: string): string {
   return `${window.location.origin}/?einladung=${encodeURIComponent(code)}`;
 }
 
-/** Gemeinsames Profil: beide Lesetypen und die Lese-DNA als Linien, nur das Stück zwischen den Punkten gefärbt. */
-function Dna({ api, friend }: { api: NookApi; friend: Friend }) {
+/** Freundesprofil (Entwurf B „Bühne“): Lesetypen als Kartenpaar, Zahlen, Karussells für gemeinsam gelesen und Tipps, darunter die Lese-DNA. */
+function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common: CommonBook[] | null }) {
   const [books, setBooks] = useState<{ mine: Book[]; theirs: Book[] } | null>(null);
+  const [tipps, setTipps] = useState<number | null>(null);
+  const [allDna, setAllDna] = useState(false);
+  const [allCommon, setAllCommon] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     Promise.all([api.books(), api.friendDna(friend.id)]).then(([mine, theirs]) => setBooks({ mine, theirs: alsBuecher(theirs) }), () => undefined);
   }, [api, friend.id]);
-  if (!books) return null;
-  const typ = { me: neuesterTyp(books.mine), fr: neuesterTyp(books.theirs) };
-  const lines = paare(spectra(books.mine), spectra(books.theirs));
-  if (!typ.me && !typ.fr && !lines.length) return null;
+  const typ = books && { me: neuesterTyp(books.mine), fr: neuesterTyp(books.theirs) };
+  const lines = books ? paare(spectra(books.mine), spectra(books.theirs)) : [];
+  const shown = allDna ? lines : lines.slice(0, 5);
   return (
     <>
-      <div ref={ref} className="dna">
-        {typ.me && typ.fr && (
-          <div className="dna-types">
-            {([["me", "Du", typ.me], ["fr", friend.name, typ.fr]] as const).map(([k, who, t]) => (
-              <div key={k} className={`dna-type ${k}`}>
-                <img src={lesetypBild(t.typ.nr)} alt="" />
-                <b>{t.typ.name}</b>
-                <small>{who} · {t.year}</small>
-              </div>
-            ))}
+      {typ?.me && typ.fr && (
+        <div className="stage">
+          {([["me", "Du", typ.me], ["fr", friend.name, typ.fr]] as const).map(([k, who, t]) => (
+            <div key={k} className={`stage-card ${k}`}>
+              <img src={lesetypBild(t.typ.nr)} alt="" />
+              <b>{t.typ.name}</b>
+              <small>
+                {who} · {t.year}
+              </small>
+            </div>
+          ))}
+          <span className="stage-x">×</span>
+        </div>
+      )}
+      <div className="stage-stats">
+        <div>
+          <b>{friend.common}</b>
+          <small>gemeinsam</small>
+        </div>
+        <div>
+          <b>{tipps ?? "–"}</b>
+          <small>Tipps</small>
+        </div>
+        <div>
+          <b>{books ? lines.filter((l) => Math.abs(l.a - l.b) < NAH).length : "–"}</b>
+          <small>ganz gleich</small>
+        </div>
+      </div>
+
+      {common && common.length > 0 && (
+        <>
+          <div className="section-head static">
+            <span>Gemeinsam gelesen</span>
+            <span className="rule" />
+            <button type="button" className="link-btn" onClick={() => setAllCommon(!allCommon)}>
+              {allCommon ? "Weniger" : `Alle ${common.length}`} <i className={`bi bi-chevron-${allCommon ? "up" : "right"}`} />
+            </button>
           </div>
-        )}
-        {lines.length > 0 && (
-          <>
+          {allCommon ? (
+            <div className="common-list">
+              <div className="common-head">
+                <span>Du</span>
+                <span>{friend.name}</span>
+              </div>
+              {common.map((b) => (
+                <div key={b.id} className="row common-row">
+                  <Cover src={b.cover} title={b.title} className="common-cover" />
+                  <b>{b.title}</b>
+                  <Hearts rating={b.mine} />
+                  <Hearts rating={b.theirs} />
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="carousel">
+              {common.map((b) => (
+                <div key={b.id} className="car-item">
+                  <Cover src={b.cover} title={b.title} className="car-cover" />
+                  <span className="car-hearts me">
+                    <Hearts rating={b.mine} />
+                  </span>
+                  <span className="car-hearts fr">
+                    <Hearts rating={b.theirs} />
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+
+      <FreundeGeliebt api={api} friend={friend.id} name={friend.name} onCount={setTipps} />
+
+      {lines.length > 0 && (
+        <>
+          <div ref={ref} className="dna">
             <div className="section-head static">
               <span>Lese-DNA</span>
               <span className="rule" />
             </div>
-            {lines.map((l) => (
+            {shown.map((l) => (
               <div key={l.left} className="dna-sp">
                 <div className="dna-lab">
                   <span>{l.left}</span>
@@ -62,10 +126,15 @@ function Dna({ api, friend }: { api: NookApi; friend: Friend }) {
                 </div>
               </div>
             ))}
-          </>
-        )}
-      </div>
-      <ShareImageButton target={ref} filename={`lese-dna-${friend.name}.png`} version={`${friend.id}${lines.length}`} />
+          </div>
+          {lines.length > shown.length && (
+            <button type="button" className="link-btn dna-more" onClick={() => setAllDna(true)}>
+              Alle {lines.length} zeigen <i className="bi bi-chevron-down" />
+            </button>
+          )}
+          <ShareImageButton target={ref} filename={`lese-dna-${friend.name}.png`} version={`${friend.id}${shown.length}`} />
+        </>
+      )}
     </>
   );
 }
@@ -126,48 +195,27 @@ export function Freunde({ api }: { api: NookApi }) {
   if (open)
     return (
       <section className="friend-page">
-        <button type="button" className="chip-btn" onClick={() => setOpen(null)}>
-          <i className="bi bi-chevron-left" /> Freunde
-        </button>
-        <div className="friend-head">
-          <Avatar id={open.avatar} size="l" />
-          <div>
-            <div className="friend-name">{open.name}</div>
-            <div className="friend-big">{open.common}</div>
-            <div className="muted friend-cap">gemeinsam gelesen</div>
-          </div>
+        <div className="friend-top">
+          <button type="button" className="chip-btn" onClick={() => setOpen(null)}>
+            <i className="bi bi-chevron-left" /> Freunde
+          </button>
+          <button
+            type="button"
+            className="icon-btn"
+            aria-label={`${open.name} entfernen`}
+            onClick={() => {
+              void ask({ title: `${open.name} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
+                if (!yes) return;
+                setOpen(null);
+                void act(api.removeFriend(open.id), "Getrennte Wege");
+              });
+            }}
+          >
+            <i className="bi bi-three-dots" />
+          </button>
         </div>
-        <Dna api={api} friend={open} />
-        {common && common.length > 0 && (
-          <div className="common-list">
-            <div className="common-head">
-              <span>Du</span>
-              <span>{open.name}</span>
-            </div>
-            {common.map((b) => (
-              <div key={b.id} className="row common-row">
-                <Cover src={b.cover} title={b.title} className="common-cover" />
-                <b>{b.title}</b>
-                <Hearts rating={b.mine} />
-                <Hearts rating={b.theirs} />
-              </div>
-            ))}
-          </div>
-        )}
-        <FreundeGeliebt api={api} friend={open.id} name={open.name} />
-        <button
-          type="button"
-          className="link-danger"
-          onClick={() => {
-            void ask({ title: `${open.name} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
-              if (!yes) return;
-              setOpen(null);
-              void act(api.removeFriend(open.id), "Getrennte Wege");
-            });
-          }}
-        >
-          Freund entfernen
-        </button>
+        <div className="friend-name">Du &amp; {open.name}</div>
+        <Profil api={api} friend={open} common={common} />
       </section>
     );
 
