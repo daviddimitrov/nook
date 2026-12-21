@@ -3,7 +3,7 @@
 Ablauf je Person (nachts, siehe nightly), alles oder nichts:
 1. Geschmacksprofil ab MIN_RATED bewerteten Büchern: eigene Bücher den Werken im Pool zuordnen (werke.py),
    fehlende Analysen nachholen, Merkmale nach Herzen und Aktualität gewichten.
-2. Kandidaten: Freunde (2–3 Herzen), Lieblingsautor:innen und Neuheiten bei der DNB, Ideen von Claude
+2. Kandidaten: Freunde (nur 3 Herzen), Lieblingsautor:innen und Neuheiten bei der DNB, Ideen von Claude
    (nur wenn die DNB sie findet), beliebte Werke aus dem Pool. Externe Abfragen gegen ein Monatsbudget.
 3. Filter: gelesen, auf einer Liste, abgelehnt, ohne ISBN.
 4. Fehlende Analysen der besten CANDIDATES Kandidaten (eine je Werk, für alle wiederverwendet).
@@ -94,8 +94,7 @@ def agreement(mine, theirs):
     return sum(1 - abs(int(m["rating"]) - int(t["rating"])) / 3 for m, t in pairs) / len(pairs)
 
 
-def surname(author):
-    return buecher.norm((author or "").split(",")[0].split()[-1]) if (author or "").strip() else ""
+surname = werke.surname
 
 
 def is_new(year, today):
@@ -246,7 +245,7 @@ def resolve(title, author, book_id=None):
     want, words = buecher.norm(title), re.findall(r"\w+", title)[:4]
     if not want or not words or not surname(author):
         return None
-    eds = fetch(werke.dnb, f"tit={' and tit='.join(words)} and per={surname(author)}", 20)
+    eds = fetch(werke.dnb, f"tit={' and tit='.join(words)} and per={author.split(',')[0].split()[-1]}", 20)
     ed = next(
         (e for e in eds if buecher.norm(e["title"]).startswith(want) and surname(e["author"]) == surname(author)), None
     )
@@ -437,7 +436,6 @@ def why(work, ctx):
     head = (
         f"Band {series['band']} von {series['name']}" if sequel
         else f"{' und '.join(loved)} {'liebt' if len(loved) == 1 else 'lieben'} es" if loved
-        else f"{' und '.join(n for n, _ in friends)} {'mag' if len(friends) == 1 else 'mögen'} es" if friends
         else f"Weil du „{like[1]}“ {'geliebt hast' if like[2] == 3 else 'mochtest'}" if like
         else f"Neues von {work['author']}" if fav
         else "Passt zu deinem Geschmack" if ctx["taste"]
@@ -528,14 +526,14 @@ def ideas(mine, today, month):
 
 
 def friend_books(sub, mine, today):
-    """(Titel, Autor:in, Google-ID, Punkte, [(Name, Herzen)]) der Bücher, die Freunde mit 2–3 Herzen bewertet
+    """(Titel, Autor:in, Google-ID, Punkte, [(Name, Herzen)]) der Bücher, die Freunde mit 3 Herzen bewertet
     haben, beste 60."""
     scores, who = {}, defaultdict(list)
     for other, name in freunde.friend_ids(sub):
         theirs = query_all(f"USER#{other}", "BOOK#")
         agree = agreement(mine, theirs)
         for t in rated(theirs):
-            if int(t["rating"]) >= 2:
+            if int(t["rating"]) == 3:  # nur Lieblingsbücher von Freunden
                 k = (buecher.norm(t["title"]), surname(t.get("author")))
                 old = scores.get(k, (0, t))
                 scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
@@ -546,7 +544,7 @@ def friend_books(sub, mine, today):
 
 def main_title(title):
     """Titel ohne Untertitel, Band und Zusätze: „Der Herr der Ringe. Bd. 1 - Die Gefährten“ = „Der Herr der Ringe“."""
-    return buecher.norm(re.split(r"[:(\u2013]| - |\.\s*(?:Bd|Band)\b", title or "")[0])
+    return werke.key(re.split(r"[:(\u2013]| - |\.\s*(?:Bd|Band)\b", title or "")[0])
 
 
 def excluded(work, own, nope_ids):

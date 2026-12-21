@@ -346,9 +346,17 @@ def openlibrary_pop(title, author):
 # ---------- Pool ----------
 
 
+def key(text):
+    """Vergleichsform: ohne Akzente, ß = ss („Keßler“ = „Kessler“, wie Google und DNB es mal so, mal so schreiben)."""
+    return buecher.norm(buecher.fold(text or "").replace("ß", "ss"))
+
+
+def surname(author):
+    return key((author or "").split(",")[0].split()[-1]) if (author or "").strip() else ""
+
+
 def keys_of(title, author, orig_title=None):
-    surname = buecher.norm((author or "").split(",")[0].split()[-1]) if (author or "").strip() else ""
-    return sorted({f"t:{buecher.norm(t)}|{surname}" for t in (title, orig_title) if t and buecher.norm(t)})
+    return sorted({f"t:{key(t)}|{surname(author)}" for t in (title, orig_title) if t and key(t)})
 
 
 def find(keys):
