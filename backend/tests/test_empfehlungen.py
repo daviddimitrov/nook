@@ -211,6 +211,12 @@ def test_budget_stoppt_externe_abfragen(welt, db):
     assert call("GET", "/api/recs")[1] == kept
 
 
+def test_testkonto_mehr_budget(welt, db):
+    db.put_item(Item={"PK": "USER#u1", "SK": "PROFILE", "name": "Moonboy"})
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": empfehlungen.API_BUDGET, "calls_month": "2026-12"})
+    assert empfehlungen.build("u1", TODAY) == 2
+
+
 def test_kostendeckel_ohne_claude(welt, db):
     db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 5})
     empfehlungen.build("u1", TODAY)
