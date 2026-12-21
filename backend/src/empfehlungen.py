@@ -109,13 +109,41 @@ def fresh(work, today):
     return is_new(work.get("year"), today) and (not first or int(first) >= today.year - 1)
 
 
-def weeks(today, back=13):
-    """CQL für die Wochenlisten der Deutschen Nationalbibliografie (Reihe A: erschienen) der letzten 3 Monate."""
+def weeks(today, back=13, series="A"):
+    """CQL für die Wochenlisten der Deutschen Nationalbibliografie der letzten 3 Monate.
+    Reihe A: erschienen, Reihe N: angekündigt (erscheint bald)."""
     out = []
     for k in range(back):
         year, week, _ = (today - timedelta(weeks=k)).isocalendar()
-        out.append(f"wvn={year % 100:02d},A{week:02d}")
+        out.append(f"wvn={year % 100:02d},{series}{week:02d}")
     return " or ".join(out)
+
+
+SOON_DAYS = 92  # „bald“: erscheint in den nächsten 3 Monaten; später Erscheinendes wird nicht empfohlen
+NEW_DAYS = 28  # „brandneu“: höchstens 4 Wochen alt, danach bis 3 Monate „neu“
+
+
+def release_day(release):
+    """Erscheinungstag aus „2027-01-15“ oder „2027-01“ (dann der Monatserste), sonst None."""
+    try:
+        return date.fromisoformat(release if len(release) == 10 else f"{release}-01")
+    except (TypeError, ValueError):
+        return None
+
+
+def status(release, today):
+    """„bald“, „brandneu“, „neu“ oder None, dazu die Tage bis zum Erscheinen (negativ: seit)."""
+    d = release_day(release)
+    if not d:
+        return None, None
+    days = (d - today).days
+    if 0 < days <= SOON_DAYS:
+        return "bald", days
+    if -NEW_DAYS <= days <= 0:
+        return "brandneu", days
+    if -SOON_DAYS <= days < 0:
+        return "neu", days
+    return None, days
 
 
 # ---------- Claude ----------
@@ -306,10 +334,19 @@ def content(a, taste):
     return (sum(sum(v) / len(v) for v in by_feature.values()) / len(by_feature) + 1) / 2
 
 
+def overlap(a, b):
+    """0 bis 1: Anteil gleicher Merkmale zweier Analysen."""
+    x, y = set(values(a)), set(values(b))
+    return len(x & y) / max(len(x | y), 1)
+
+
 def similarity(a, liked):
     """0 bis 1: Anteil gleicher Merkmale mit dem ähnlichsten gut bewerteten Buch."""
-    mine = set(values(a))
-    return max((len(mine & set(values(b))) / max(len(mine | set(values(b))), 1) for b in liked), default=0.0)
+    return max((overlap(a, b) for b in liked), default=0.0)
+
+
+def popularity(work, ctx):
+    return math.log1p(ctx["pop"](work)) / math.log1p(ctx["max_pop"]) if ctx["max_pop"] else 0.0
 
 
 def score(work, ctx):
@@ -317,7 +354,7 @@ def score(work, ctx):
     a = work.get("analysis") or {}
     key = work["SK"]
     friends = 1 - math.exp(-ctx["friends"].get(key, 0) / 2)
-    pop = math.log1p(ctx["pop"](work)) / math.log1p(ctx["max_pop"]) if ctx["max_pop"] else 0.0
+    pop = popularity(work, ctx)
     new = 1.0 if fresh(work, ctx["today"]) else 0.0
     series = a.get("reihe")
     sequel = bool(series) and any(
@@ -344,6 +381,68 @@ def score(work, ctx):
     return round(s, 4), reason
 
 
+# ---------- Begründung ----------
+
+FEATURE_LABELS = {
+    ("tempo", "rasant"): "Rasant",
+    ("tempo", "langsam"): "Ruhig erzählt",
+    ("ton", "humorvoll"): "Humorvoll",
+    ("ton", "bewegend"): "Bewegend",
+    ("ton", "duester"): "Düster",
+    ("ton", "leicht"): "Leichtfüßig",
+    ("spannung", "hoch"): "Hochspannend",
+    ("welt", "fantastisch"): "Fantastische Welt",
+    ("welt", "futuristisch"): "Zukunftswelt",
+    ("komplexitaet", "verschachtelt"): "Verschachtelt",
+    ("komplexitaet", "mehrere_straenge"): "Viele Erzählstränge",
+}
+
+
+def why(work, ctx):
+    """Gründe für eine Empfehlung: eine Zeile für die Laserschrift und bis zu 4 Balken (Stärke 1–5).
+    Freund:innen mit Namen und Herzen."""
+    a = work.get("analysis") or {}
+    bars = []  # (Stärke 0–1, Eintrag)
+    series = a.get("reihe")
+    sequel = bool(series) and any(s == series["name"] and b < series["band"] for s, b in ctx["liked_series"])
+    if sequel:
+        bars.append((1.0, {"label": f"Band {series['band']} deiner Reihe"}))
+    friends = sorted(ctx["friend_who"].get(work["SK"], []), key=lambda f: -f[1])[:2]
+    bars += [(h / 3, {"label": name, "hearts": h, "friend": True}) for name, h in friends]
+    fav = surname(work["author"]) in ctx["authors"]
+    if fav:
+        bars.append((0.9, {"label": f"Von {work['author']}"}))
+    like = None
+    if ctx["taste"] and a:
+        genre = next((g.split("/")[0] for g in a.get("genres", [])), None)
+        fit = (content(a, ctx["taste"]) - 0.5) * 2
+        if genre and fit > 0.1:
+            bars.append((fit, {"label": genre}))
+        lean, feature = max(((ctx["taste"].get(k, 0), k) for k in values(a) if k in FEATURE_LABELS), default=(0, None))
+        if lean > 0.2:
+            bars.append((lean, {"label": FEATURE_LABELS[feature]}))
+        like = max(((overlap(a, b), t, h) for t, h, b in ctx["liked_named"]), default=None)
+        if like and like[0] >= 0.3:
+            bars.append((min(like[0] * 1.6, 1.0), {"label": f"Wie „{like[1]}“"}))
+        else:
+            like = None
+    pop = popularity(work, ctx)
+    if pop >= 0.4:
+        bars.append((pop, {"label": "Beliebt"}))
+    bars.sort(key=lambda b: -b[0])
+    loved = [n for n, h in friends if h == 3]
+    head = (
+        f"Band {series['band']} von {series['name']}" if sequel
+        else f"{' und '.join(loved)} {'liebt' if len(loved) == 1 else 'lieben'} es" if loved
+        else f"{' und '.join(n for n, _ in friends)} {'mag' if len(friends) == 1 else 'mögen'} es" if friends
+        else f"Weil du „{like[1]}“ {'geliebt hast' if like[2] == 3 else 'mochtest'}" if like
+        else f"Neues von {work['author']}" if fav
+        else "Passt zu deinem Geschmack" if ctx["taste"]
+        else "Gerade beliebt"
+    )  # fmt: skip
+    return {"head": head, "bars": [{**e, "level": max(1, min(5, round(s * 5)))} for s, e in bars[:4]]}
+
+
 # ---------- Berechnung ----------
 
 
@@ -366,11 +465,12 @@ def candidates(sub, mine, ctx, month, pool):
             return None
 
     try:
-        for title, author, book_id, points in ctx["friend_books"]:
+        for title, author, book_id, points, who in ctx["friend_books"]:
             work = guard(f"Freunde {title}", resolve, title, author, book_id)
             if work:
                 add(work)
                 ctx["friends"][work["SK"]] = ctx["friends"].get(work["SK"], 0) + points
+                ctx["friend_who"].setdefault(work["SK"], []).extend(who)
         for name in ctx["author_names"]:
             q = f'per="{name}" and mat=books and spr=ger sortBy jhr/sort.descending'
             for ed in guard(f"Autor {name}", fetch, werke.dnb, q, 20) or []:
@@ -384,6 +484,10 @@ def candidates(sub, mine, ctx, month, pool):
                 )
                 for ed in guard(f"Neuheiten {g}", fetch, werke.dnb, q, 100) or []:
                     add(werke.from_edition(ed))
+                q = q.replace(weeks(ctx["today"]), weeks(ctx["today"], 12, "N"))
+                for ed in guard(f"Bald {g}", fetch, werke.dnb, q, 100) or []:
+                    if status(ed["release"], ctx["today"])[0] == "bald":
+                        add(werke.from_edition(ed))
         if ctx["taste"]:
             for d in ideas(mine, ctx["today"], month):
                 add(guard(f"Idee {d['title']}", resolve, d["title"], d["author"]))
@@ -421,9 +525,10 @@ def ideas(mine, today, month):
 
 
 def friend_books(sub, mine, today):
-    """(Titel, Autor:in, Google-ID, Punkte) der Bücher, die Freunde mit 2–3 Herzen bewertet haben, beste 60."""
-    scores = {}
-    for other, _ in freunde.friend_ids(sub):
+    """(Titel, Autor:in, Google-ID, Punkte, [(Name, Herzen)]) der Bücher, die Freunde mit 2–3 Herzen bewertet
+    haben, beste 60."""
+    scores, who = {}, defaultdict(list)
+    for other, name in freunde.friend_ids(sub):
         theirs = query_all(f"USER#{other}", "BOOK#")
         agree = agreement(mine, theirs)
         for t in rated(theirs):
@@ -431,8 +536,9 @@ def friend_books(sub, mine, today):
                 k = (buecher.norm(t["title"]), surname(t.get("author")))
                 old = scores.get(k, (0, t))
                 scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
-    best = sorted(scores.values(), key=lambda s: -s[0])[:60]
-    return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), points) for points, t in best]
+                who[k].append((name, int(t["rating"])))
+    best = sorted(scores.items(), key=lambda s: -s[1][0])[:60]
+    return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), p, who[k]) for k, (p, t) in best]
 
 
 def main_title(title):
@@ -514,6 +620,12 @@ def build(sub, today=None, pool=None, likes=None):
         "genres": sorted(counts, key=lambda g: -counts[g])[:3],
         "friend_books": friend_books(sub, mine, today),
         "friends": {},
+        "friend_who": {},
+        "liked_named": [
+            (by_sk[sk]["title"], int(by_sk[sk]["rating"]), own_works[sk]["analysis"])
+            for sk in liked_books
+            if own_works[sk].get("analysis")
+        ],
         "pop": lambda w: int(w.get("pop") or 0) + PURL_LIKE * likes.get(w["SK"], 0),
     }
     ctx["has_friends"] = bool(ctx["friend_books"])
@@ -533,7 +645,11 @@ def build(sub, today=None, pool=None, likes=None):
         },
         "ol": {w["ol_key"] for w in same.values() if w.get("ol_key")},
     }
-    cands = [w for w in found.values() if not excluded(w, own, nope_ids)]
+    # Erst in mehr als 3 Monaten (Vorbestellungen, z. B. aus der Autor-Suche): noch nicht empfehlen
+    soon = ctx["today"] + timedelta(days=SOON_DAYS)
+    cands = [
+        w for w in found.values() if not excluded(w, own, nope_ids) and (release_day(w.get("release")) or soon) <= soon
+    ]
     # Vorsortieren ohne Analyse (billig), nur die besten werden angereichert und analysiert
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
     plain = {**ctx, "taste": {}} if not taste else ctx
@@ -548,7 +664,8 @@ def build(sub, today=None, pool=None, likes=None):
     ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
     scored = sorted(((score(w, ctx), w) for w in cands), key=lambda p: (-p[0][0], p[1]["SK"]))
     best = [(r, w) for (s, r), w in scored if s >= MIN_SCORE or not taste][:SIZE]
-    publish(sub, [rec(w, r, today) for r, w in best], today)
+    # Score-Band 5 (Volltreffer) bis 1 nach Rang in der eigenen Liste
+    publish(sub, [rec(w, r, today, 5 - n * 5 // len(best), why(w, ctx)) for n, (r, w) in enumerate(best)], today)
     for w in cands:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
         table.update_item(
             Key={"PK": "WORK", "SK": w["SK"]},
@@ -561,7 +678,10 @@ def build(sub, today=None, pool=None, likes=None):
     return len(best)
 
 
-def rec(work, reason, today):
+def rec(work, reason, today, band=3, why_=None):
+    # Neuauflage alter Bücher ist nicht neu: Erstausgabe (Open Library) höchstens ein Jahr vor dieser
+    first, day = work.get("first_year"), release_day(work.get("release"))
+    release = work.get("release") if day and (not first or int(first) >= day.year - 1) else None
     return {
         "id": work.get("googleId") or work["SK"],
         "work": work["SK"],
@@ -573,6 +693,9 @@ def rec(work, reason, today):
         "blurb": work.get("blurb") or "",
         "source": reason,
         "new": fresh(work, today),
+        "release": release,
+        "band": band,
+        "why": why_,
     }
 
 
@@ -712,7 +835,7 @@ def run(sub, today, pool, likes):
 # ---------- API ----------
 
 
-def to_dto(i):
+def to_dto(i, today=None):
     return {
         "id": i["id"],
         "title": i["title"],
@@ -723,6 +846,19 @@ def to_dto(i):
         "blurb": i.get("blurb") or "",
         "reason": REASONS.get(i.get("source"), ""),
         "new": bool(i.get("new")),
+        "release": i.get("release"),
+        "status": status(i.get("release"), today or date.today())[0],
+        "band": int(i.get("band") or 3),
+        "head": (i.get("why") or {}).get("head") or REASONS.get(i.get("source"), ""),
+        "bars": [
+            {
+                "label": b["label"],
+                "level": int(b["level"]),
+                "hearts": int(b.get("hearts") or 0),
+                "friend": bool(b.get("friend")),
+            }
+            for b in (i.get("why") or {}).get("bars", [])
+        ],
     }
 
 

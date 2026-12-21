@@ -153,4 +153,13 @@ export interface Rec {
   blurb: string;
   reason: string;
   new: boolean;
+  /** Erscheinungstag „2027-01-15“ oder -monat „2027-01“ */
+  release?: string | null;
+  status?: "bald" | "brandneu" | "neu" | null;
+  /** Score-Band 1 (Mal was anderes) bis 5 (Volltreffer) */
+  band: number;
+  /** Grund in einer Zeile (Laserschrift) */
+  head: string;
+  /** Gründe als Säulen, Stärke 1–5; Freund:innen mit Namen und Herzen */
+  bars: { label: string; level: number; hearts: number; friend: boolean }[];
 }

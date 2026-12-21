@@ -25,7 +25,7 @@ ANALYSE = {
 }
 
 
-def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy"):
+def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy", planned=None):
     """Ein DNB-Datensatz (MARC21-xml) wie von der SRU-Schnittstelle."""
     field = lambda tag, code, value: (  # noqa: E731
         f'<datafield tag="{tag}" ind1=" " ind2=" "><subfield code="{code}">{value}</subfield></datafield>'
@@ -37,6 +37,7 @@ def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy")
         + field("245", "a", title)
         + (field("240", "a", orig) if orig else "")
         + field("264", "c", str(year))
+        + (field("263", "a", planned) if planned else "")
         + (field("300", "a", f"{pages} Seiten") if pages else "")
         + field("655", "a", genre)
         + "</record>"
@@ -83,7 +84,7 @@ def netz(monkeypatch):
 
     def google(q, **kw):
         isbn = q.removeprefix("isbn:")
-        if isbn.endswith("9999"):  # ohne Cover
+        if isbn.endswith(("9999", "8888")):  # ohne Cover (8888: aber mit Verlagscover bei der DNB)
             return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
         info = {
             "title": "x",
@@ -94,6 +95,7 @@ def netz(monkeypatch):
 
     monkeypatch.setattr(werke, "dnb", dnb)
     monkeypatch.setattr(buecher, "google", google)
+    monkeypatch.setattr(werke, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
     monkeypatch.setattr(
         werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
     )
@@ -134,6 +136,9 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     _, recs = call("GET", "/api/recs")
     assert {r["title"] for r in recs} == {"Bestseller", "Drachen"}
     drachen = next(r for r in recs if r["title"] == "Drachen")
+    why = {k: drachen.pop(k) for k in ("band", "head", "bars", "release", "status")}
+    assert why["head"] == "x liebt es" and why["bars"][0] == {"label": "x", "level": 5, "hearts": 3, "friend": True}
+    assert why["release"] is None and why["status"] is None and why["band"] in (3, 5)
     assert drachen == {
         "id": "g0100",
         "title": "Drachen",
@@ -371,6 +376,27 @@ def test_hilfen():
     assert not empfehlungen.due({"done_at": "2026-12-19T01:00:00"}, 20, TODAY)
     assert empfehlungen.due({"done_at": "2026-12-19T01:00:00", "dirty_at": "2026-12-19T09:00:00"}, 20, TODAY)
     assert empfehlungen.weeks(date(2026, 1, 5), 2) == "wvn=26,A02 or wvn=26,A01"
+    assert empfehlungen.weeks(date(2026, 1, 5), 1, "N") == "wvn=26,N02"
+    assert empfehlungen.status("2027-01-02", TODAY) == ("bald", 14)
+    assert empfehlungen.status("2026-12", TODAY) == ("brandneu", -18)
+    assert empfehlungen.status("2026-10-01", TODAY) == ("neu", -79)
+    assert empfehlungen.status("2026-06", TODAY)[0] is None and empfehlungen.status("2027-06", TODAY)[0] is None
+    assert empfehlungen.status(None, TODAY) == (None, None)
+    assert werke.release_of("202703", "2027") == "2027-03"
+    assert werke.release_of("", "August 2026") == "2026-08" and werke.release_of("", "2026") is None
+
+
+def test_bald_erscheinend_mit_verlagscover(welt, db):
+    welt["dnb_hits"]["fsw="] += [
+        marc("9783000008888", "Bald da", "Neu, Nora", 2027, planned="202702"),
+        marc("9783000007777", "Viel später", "Neu, Nora", 2027, planned="202706"),
+    ]
+    empfehlungen.build("u1", TODAY)
+    items = {i["title"]: i for i in empfehlungen.current("u1")["items"]}
+    assert "Viel später" not in items  # erst in über 3 Monaten
+    bald = empfehlungen.to_dto(items["Bald da"], TODAY)
+    assert bald["status"] == "bald" and bald["release"] == "2027-02" and bald["cover"] == "https://dnb/9783000008888"
+    assert bald["head"] and 1 <= bald["band"] <= 5
 
 
 def test_wischen_waehrend_liste_sich_aendert(welt, db, monkeypatch):

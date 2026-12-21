@@ -26,7 +26,7 @@ from decimal import Decimal
 import buecher
 from db import query_all, table
 
-ENRICH_V = 2  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key)
+ENRICH_V = 3  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
 # Keine eigenen Werke: Merch, Hefte, Spiele (dazu buecher.JUNK: Sekundärliteratur, Hörbücher, Boxen)
@@ -245,6 +245,30 @@ def text(value):
     return re.sub(r"[˜\x98]([^œ\x9c]*)[œ\x9c]", r"\1", html.unescape(value)).strip(" /:;,")
 
 
+MONTHS = (
+    "januar",
+    "februar",
+    "märz",
+    "april",
+    "mai",
+    "juni",
+    "juli",
+    "august",
+    "september",
+    "oktober",
+    "november",
+    "dezember",
+)
+
+
+def release_of(projected, published):
+    """Erscheinungsmonat JJJJ-MM: geplant (MARC 263 „202703“) oder aus „August 2026“ (264 $c), sonst None."""
+    if re.fullmatch(r"\d{6}", projected or ""):
+        return f"{projected[:4]}-{projected[4:]}"
+    m = re.search(r"([a-zä]+)\s+(\d{4})", (published or "").lower())
+    return f"{m.group(2)}-{MONTHS.index(m.group(1)) + 1:02d}" if m and m.group(1) in MONTHS else None
+
+
 def edition(record):
     """Eine Ausgabe aus einem DNB-Datensatz, None ohne ISBN, Titel, Autor:in oder bei Merch/Sekundärliteratur."""
     first = lambda tag, code: next(iter(buecher.marc(record, tag, code)), "")  # noqa: E731
@@ -264,6 +288,7 @@ def edition(record):
         "year": int(year.group(0)) if year else None,
         "pages": int(pages.group(1)) if pages else None,
         "publisher": text(first("264", "b")) or None,
+        "release": release_of(first("263", "a"), first("264", "c")),
         "hints": sorted({html.unescape(v) for v in buecher.marc(record, "655", "a")}),
     }
 
@@ -353,6 +378,10 @@ def from_edition(ed, alias=()):
         missing = [k for k in keys if k not in work["keys"]]
         if missing:  # neue Ausgabe oder Übersetzung desselben Werks
             work["keys"] = [*work["keys"], *missing]
+        dated = bool(ed.get("release")) and not work.get("release") and work["SK"] == ed["isbn"]
+        if dated:  # Werk aus der Zeit vor diesem Feld
+            work["release"] = ed["release"]
+        if missing or dated:
             save(work)
         return work
     work = {"PK": "WORK", "SK": ed["isbn"], **{k: v for k, v in ed.items() if k != "orig_lang"}, "keys": keys}
@@ -374,6 +403,10 @@ def extras(work):
         # fife=w600: Google liefert das Cover 600 px breit statt 128 (groß in der Empfehlungskarte)
         cover = f"{v['cover']}&fife=w600" if v["cover"] else None
         out.update(googleId=v["googleId"], cover=cover, blurb=v["blurb"] or None)
+        day = v["published"] or ""
+        # Genauer Tag von Google, wenn er zum DNB-Monat passt (Countdown für bald erscheinende Bücher)
+        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day[:7] == (work.get("release") or day[:7]):
+            out["release"] = day
     try:
         out["pop"], cover, first, out["ol_key"] = openlibrary_pop(
             work.get("orig_title") or work["title"], work["author"]
@@ -382,7 +415,19 @@ def extras(work):
         out["first_year"] = first
     except Exception as e:
         print(f"Open Library {work['SK']}: {e}")
+    if not out.get("cover"):  # Verlagscover bei der DNB, oft schon vor dem Erscheinen
+        try:
+            out["cover"] = dnb_cover(work["isbn"])
+        except Exception as e:  # 404: kein Cover
+            print(f"DNB-Cover {work['SK']}: {e}")
     return out
+
+
+def dnb_cover(isbn):
+    """Adresse des Verlagscovers bei der DNB (410 × 600 px), None wenn es keins gibt."""
+    url = f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
+    with urllib.request.urlopen(url, timeout=6) as response:
+        return url if response.headers.get_content_type() == "image/jpeg" else None
 
 
 def pool():
