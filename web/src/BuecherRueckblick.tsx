@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
+import { gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
@@ -415,11 +416,11 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
   const done = shown[0] === me && shown[1] === them;
   return (
     <>
-      <div className="br-s-eyebrow">Du &amp; {p.name}</div>
+      <div className="br-s-eyebrow">Du &amp; {gross(p.name)}</div>
       <div className="br-duel" data-end={reducedMotion() ? 0 : 400 + 70 * Math.max(me, them)}>
         {[
           ["Du", me, me > them, shown[0]],
-          [p.name, them, them > me, shown[1]],
+          [gross(p.name), them, them > me, shown[1]],
         ].map(([name, n, win, now]) => (
           <div key={String(name)} className={`br-duel-card${done && win ? " win" : ""}`}>
             <span>
@@ -438,7 +439,7 @@ function Together({ mine, p }: { mine: Book[]; p: Partner }) {
               <div key={b.title}>
                 <Cover src={b.cover} title={b.title} />
                 <div>Du <Icon rating={b.mine} /></div>
-                <div>{p.name.slice(0, 1)} <Icon rating={b.theirs} /></div>
+                <div>{gross(p.name).slice(0, 1)} <Icon rating={b.theirs} /></div>
               </div>
             ))}
           </div>

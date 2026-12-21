@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { notify } from "./meldungen";
 import type { NookApi } from "./api";
-import { Avatar } from "./Avatar";
+import { Avatar, gross } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover, MonatsRueckblick } from "./BuecherRueckblick";
 import { monthReview } from "./buecher";
@@ -103,7 +103,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
                 <Avatar id={x.avatar} size="s" />
                 <span>
-                  <b>{x.name}</b>
+                  <b>{gross(x.name)}</b>
                   {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} /> : <small>{TEXT[x.kind]}</small>}
                 </span>
               </button>
@@ -111,7 +111,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
                 <Avatar id={x.avatar} size="s" />
                 <span>
-                  <b>{x.name}</b>
+                  <b>{gross(x.name)}</b>
                   <small>möchte befreundet sein</small>
                 </span>
               </button>
@@ -132,7 +132,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               <i className="bi bi-x-lg" />
             </button>
             <div className="bubble-who">
-              {share.name} {TEXT[share.kind]}
+              {gross(share.name)} {TEXT[share.kind]}
             </div>
             <Cover src={share.book.cover} title={share.book.title} className="book-cover rate-cover" />
             <div className="rate-title">{share.book.title}</div>
@@ -186,7 +186,7 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
               <i className="bi bi-x-lg" />
             </button>
             <div className="bubble-who">Freundschaftsanfrage</div>
-            <div className="rate-title">{request.name}</div>
+            <div className="rate-title">{gross(request.name)}</div>
             <div className="media-where">möchte mit dir befreundet sein</div>
             <button
               type="button"

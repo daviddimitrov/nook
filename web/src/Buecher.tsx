@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
-import { Avatar } from "./Avatar";
+import { Avatar, gross } from "./Avatar";
 import { Blasen } from "./Blasen";
 import { BOOKS_CHANGED } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
@@ -37,7 +37,7 @@ function FriendList({ list }: { list: FriendRating[] }) {
       {list.map((f) => (
         <div key={f.id} className="friend-rating">
           <Avatar id={f.avatar} size="xs" />
-          <span>{f.name}</span>
+          <span>{gross(f.name)}</span>
           {f.rating ? <Hearts rating={f.rating} /> : <span className="muted">abgebrochen</span>}
         </div>
       ))}

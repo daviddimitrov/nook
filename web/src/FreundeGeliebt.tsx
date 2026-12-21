@@ -9,7 +9,7 @@ import type { Book, BookHit, LovedBook } from "./types";
 const hitOf = (b: LovedBook, blurb?: string | null): BookHit => ({ googleId: b.id, title: b.title, author: b.author, cover: b.cover, published: b.published, genre: b.genre, pages: b.pages, blurb });
 
 /** Freundesprofil: Bücher, die der Freund mit 3 Herzen bewertet hat und die du nicht kennst. */
-export function FreundeGeliebt({ api, friend, name, onCount }: { api: NookApi; friend: string; name: string; onCount: (n: number) => void }) {
+export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: string; name: string }) {
   const [books, setBooks] = useState<LovedBook[]>([]);
   const [open, setOpen] = useState<LovedBook | null>(null);
   const [blurb, setBlurb] = useState<string | null>(null);
@@ -17,7 +17,6 @@ export function FreundeGeliebt({ api, friend, name, onCount }: { api: NookApi; f
   useEffect(() => {
     api.loved(friend).then(setBooks, () => undefined);
   }, [api, friend]);
-  useEffect(() => onCount(books.length), [books.length, onCount]);
 
   // Klappentext steht nicht im Regal des Freundes, also beim Öffnen bei Google Books holen
   useEffect(() => {

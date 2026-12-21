@@ -53,9 +53,6 @@ export function spectra(all: Book[]): Spectrum[] {
   ];
 }
 
-/** „Ganz gleich“: die Punkte liegen weniger als 10 % auseinander. */
-export const NAH = 0.1;
-
 /** Nur Spektren, zu denen beide Daten haben. */
 export function paare(mine: Spectrum[], theirs: Spectrum[]): { left: string; right: string; a: number; b: number }[] {
   return mine.flatMap((m, i) => (m.value !== null && theirs[i].value !== null ? [{ left: m.left, right: m.right, a: m.value, b: theirs[i].value as number }] : []));

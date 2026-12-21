@@ -2,10 +2,10 @@ import { useEffect, useRef, useState } from "react";
 
 import { ask, notify } from "./meldungen";
 import { cache, errorText, type NookApi } from "./api";
-import { Avatar } from "./Avatar";
+import { Avatar, gross } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
-import { alsBuecher, NAH, neuesterTyp, paare, spectra } from "./dna";
+import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
 import { lesetypBild } from "./lesetypen";
 import type { Book, CommonBook, Friend, Friends } from "./types";
 import { ShareImageButton } from "./ui";
@@ -18,11 +18,9 @@ export function inviteLink(code: string): string {
   return `${window.location.origin}/?einladung=${encodeURIComponent(code)}`;
 }
 
-/** Freundesprofil (Entwurf B „Bühne“): Lesetypen als Kartenpaar, Zahlen, Karussells für gemeinsam gelesen und Tipps, darunter die Lese-DNA. */
+/** Freundesprofil (Entwurf B „Bühne“): Profilbilder, Lesetypen als Kartenpaar, Karussells für gemeinsam gelesen und Tipps, darunter die ganze Lese-DNA. */
 function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common: CommonBook[] | null }) {
   const [books, setBooks] = useState<{ mine: Book[]; theirs: Book[] } | null>(null);
-  const [tipps, setTipps] = useState<number | null>(null);
-  const [allDna, setAllDna] = useState(false);
   const [allCommon, setAllCommon] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -30,12 +28,11 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
   }, [api, friend.id]);
   const typ = books && { me: neuesterTyp(books.mine), fr: neuesterTyp(books.theirs) };
   const lines = books ? paare(spectra(books.mine), spectra(books.theirs)) : [];
-  const shown = allDna ? lines : lines.slice(0, 5);
   return (
     <>
       {typ?.me && typ.fr && (
         <div className="stage">
-          {([["me", "Du", typ.me], ["fr", friend.name, typ.fr]] as const).map(([k, who, t]) => (
+          {([["me", "Du", typ.me], ["fr", gross(friend.name), typ.fr]] as const).map(([k, who, t]) => (
             <div key={k} className={`stage-card ${k}`}>
               <img src={lesetypBild(t.typ.nr)} alt="" />
               <b>{t.typ.name}</b>
@@ -44,23 +41,8 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
               </small>
             </div>
           ))}
-          <span className="stage-x">×</span>
         </div>
       )}
-      <div className="stage-stats">
-        <div>
-          <b>{friend.common}</b>
-          <small>gemeinsam</small>
-        </div>
-        <div>
-          <b>{tipps ?? "–"}</b>
-          <small>Tipps</small>
-        </div>
-        <div>
-          <b>{books ? lines.filter((l) => Math.abs(l.a - l.b) < NAH).length : "–"}</b>
-          <small>ganz gleich</small>
-        </div>
-      </div>
 
       {common && common.length > 0 && (
         <>
@@ -75,7 +57,7 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
             <div className="common-list">
               <div className="common-head">
                 <span>Du</span>
-                <span>{friend.name}</span>
+                <span>{gross(friend.name)}</span>
               </div>
               {common.map((b) => (
                 <div key={b.id} className="row common-row">
@@ -104,7 +86,7 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
         </>
       )}
 
-      <FreundeGeliebt api={api} friend={friend.id} name={friend.name} onCount={setTipps} />
+      <FreundeGeliebt api={api} friend={friend.id} name={gross(friend.name)} />
 
       {lines.length > 0 && (
         <>
@@ -113,7 +95,7 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
               <span>Lese-DNA</span>
               <span className="rule" />
             </div>
-            {shown.map((l) => (
+            {lines.map((l) => (
               <div key={l.left} className="dna-sp">
                 <div className="dna-lab">
                   <span>{l.left}</span>
@@ -127,12 +109,7 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
               </div>
             ))}
           </div>
-          {lines.length > shown.length && (
-            <button type="button" className="link-btn dna-more" onClick={() => setAllDna(true)}>
-              Alle {lines.length} zeigen <i className="bi bi-chevron-down" />
-            </button>
-          )}
-          <ShareImageButton target={ref} filename={`lese-dna-${friend.name}.png`} version={`${friend.id}${shown.length}`} />
+          <ShareImageButton target={ref} filename={`lese-dna-${friend.name}.png`} version={`${friend.id}${lines.length}`} />
         </>
       )}
     </>
@@ -146,6 +123,7 @@ export function Freunde({ api }: { api: NookApi }) {
   const [hit, setHit] = useState<Awaited<ReturnType<NookApi["findUser"]>> | "none" | null>(null);
   const [open, setOpen] = useState<Friend | null>(null);
   const [common, setCommon] = useState<CommonBook[] | null>(null);
+  const [me, setMe] = useState<string | null>(null);
 
   const load = () =>
     api.friends().then((d) => {
@@ -189,6 +167,7 @@ export function Freunde({ api }: { api: NookApi }) {
   const openFriend = (f: Friend) => {
     setOpen(f);
     setCommon(null);
+    if (!me) api.me().then((m) => setMe(m.avatar), () => undefined);
     api.common(f.id).then(setCommon, () => setCommon([]));
   };
 
@@ -202,9 +181,9 @@ export function Freunde({ api }: { api: NookApi }) {
           <button
             type="button"
             className="icon-btn"
-            aria-label={`${open.name} entfernen`}
+            aria-label={`${gross(open.name)} entfernen`}
             onClick={() => {
-              void ask({ title: `${open.name} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
+              void ask({ title: `${gross(open.name)} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
                 if (!yes) return;
                 setOpen(null);
                 void act(api.removeFriend(open.id), "Getrennte Wege");
@@ -214,7 +193,12 @@ export function Freunde({ api }: { api: NookApi }) {
             <i className="bi bi-three-dots" />
           </button>
         </div>
-        <div className="friend-name">Du &amp; {open.name}</div>
+        <div className="friend-pair">
+          {me && <Avatar id={me} size="l" ring="me" />}
+          <span>&amp;</span>
+          <Avatar id={open.avatar} size="l" ring="fr" />
+        </div>
+        <div className="friend-name">Du &amp; {gross(open.name)}</div>
         <Profil api={api} friend={open} common={common} />
       </section>
     );
@@ -238,7 +222,7 @@ export function Freunde({ api }: { api: NookApi }) {
       {hit && hit !== "none" && (
         <div className="friend-hit">
           <Avatar id={hit.avatar} size="s" />
-          <b>{hit.name}</b>
+          <b>{gross(hit.name)}</b>
           {hit.state === "none" ? (
             <button type="button" className="btn primary" onClick={() => void act(api.sendRequest(hit.id), "Anfrage ist raus")}>
               Anfrage senden
@@ -262,11 +246,11 @@ export function Freunde({ api }: { api: NookApi }) {
           {data.incoming.map((r) => (
             <div key={r.id} className="row friend-row">
               <Avatar id={r.avatar} size="s" />
-              <b>{r.name}</b>
+              <b>{gross(r.name)}</b>
               <button type="button" className="btn primary" onClick={() => void act(api.acceptRequest(r.id), "Neue Lesefreundschaft")}>
                 Annehmen
               </button>
-              <button type="button" className="icon-btn" aria-label={`${r.name} ablehnen`} onClick={() => void act(api.dropRequest(r.id), "Abgelehnt")}>
+              <button type="button" className="icon-btn" aria-label={`${gross(r.name)} ablehnen`} onClick={() => void act(api.dropRequest(r.id), "Abgelehnt")}>
                 <i className="bi bi-x-lg" />
               </button>
             </div>
@@ -283,14 +267,14 @@ export function Freunde({ api }: { api: NookApi }) {
       {data?.friends.map((f) => (
         <button key={f.id} type="button" className="row friend-row" onClick={() => openFriend(f)}>
           <Avatar id={f.avatar} size="s" />
-          <b>{f.name}</b>
+          <b>{gross(f.name)}</b>
           <span className="chip">{f.common} gemeinsam</span>
           <i className="bi bi-chevron-right muted" />
         </button>
       ))}
       {data && data.outgoing.length > 0 && (
         <div className="small muted friend-out">
-          Angefragt: {data.outgoing.map((o) => o.name).join(", ")}
+          Angefragt: {data.outgoing.map((o) => gross(o.name)).join(", ")}
         </div>
       )}
 

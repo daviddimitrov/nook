@@ -160,13 +160,15 @@ def surnames(author):
 
 
 def same_book(a, b):
-    """Gleiches Buch: gleiche ID, sonst gleicher Titel ohne Untertitel und ein gemeinsamer Autoren-Nachname."""
+    """Gleiches Werk: gleiche ID, sonst ein gemeinsamer Autoren-Nachname und dazu gleicher Titel ohne Untertitel
+    oder gleiches Erstausgabe-Jahr (Übersetzung: „Der Report der Magd“ = „The Handmaid's Tale“)."""
     if a["SK"] == b["SK"]:
         return True
-    if buecher.norm(a["title"]) != buecher.norm(b["title"]):
-        return False
     sa, sb = surnames(a.get("author")), surnames(b.get("author"))
-    return not sa or not sb or bool(sa & sb)
+    if buecher.norm(a["title"]) == buecher.norm(b["title"]):
+        return not sa or not sb or bool(sa & sb)
+    # shortcut: zwei Werke derselben Person aus demselben Jahr gelten als eins, selten; sonst Werk-ID nötig
+    return bool(sa & sb) and bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
 
 
 def read(items):
