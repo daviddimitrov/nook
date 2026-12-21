@@ -97,7 +97,9 @@ def netz(monkeypatch):
             return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
         info = {
             "title": "x",
-            "description": "" if isbn.endswith("6666") else "<b>Klappentext</b>",
+            "description": ""
+            if isbn.endswith("6666")
+            else "<b>Klappentext</b>" + (" lang" * 100 if "0200" in isbn else ""),
             "imageLinks": {"thumbnail": f"http://c/{isbn}?zoom=1"},
         }
         return [{"id": f"g{isbn[-4:]}", "volumeInfo": info}]
@@ -117,8 +119,11 @@ def netz(monkeypatch):
 
 
 @pytest.fixture
-def welt(db, profile, netz):
+def welt(db, profile, netz, monkeypatch):
     """david hat 10 Fantasy-Bücher bewertet, Freundin judith mag „Drachen“; Neuheiten bei der DNB."""
+    monkeypatch.setattr(
+        empfehlungen, "MIN_RESULTS", 1
+    )  # eine Runde reicht in der kleinen Testwelt (zweite Runde: eigener Test)
     call("GET", "/api/me", sub="u2", name="judith")
     for a, b in (("u1", "u2"), ("u2", "u1")):
         db.put_item(Item={"PK": f"USER#{a}", "SK": f"FRIEND#{b}", "name": "x"})
@@ -166,6 +171,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
         "reason": "Bei deinen Freunden beliebt",
         "new": True,
     }
+    assert bestseller["blurb"].endswith("lang lang")  # ganzer Klappentext, nicht nach 400 Zeichen gekürzt
     assert bestseller["head"] == "Grund Bestseller" and bestseller["band"] == 4 and bestseller["bars"] == []
     # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
     (prompt,) = welt["bedrock"].prompts
@@ -479,3 +485,12 @@ def test_bildbreite():
     jpeg += (600).to_bytes(2, "big") + b"\0" * 12
     assert werke.image_width(jpeg) == 600
     assert werke.image_width(b"<html>") == 0
+
+
+def test_zweite_runde_bei_zu_wenigen(welt, db, monkeypatch):
+    monkeypatch.setattr(empfehlungen, "MIN_RESULTS", 30)
+    assert empfehlungen.build("u1", TODAY) == 2
+    first, second = welt["bedrock"].prompts
+    assert "nicht wiederholen" not in first
+    assert "nicht wiederholen):\n- Drachen – Zoe Drache\n" in second
+    assert empfehlungen.stats["tokens_in"] == 2000

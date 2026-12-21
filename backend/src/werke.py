@@ -27,7 +27,7 @@ import buecher
 from db import query_all, table
 
 ENRICH_V = 5  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
-# 4: Klappentext vom Verlag (DNB); 5: Cover geprüft (lädt, kein Platzhalter)
+# 4: Klappentext vom Verlag (DNB); 5: Cover geprüft (lädt, kein Platzhalter), ganzer Klappentext von Google
 MIN_COVER_PX = 150  # schmaler ist ein Platzhalter (Google „kein Bild“: 128 px) oder unbrauchbar
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
@@ -416,7 +416,9 @@ def extras(work):
         v = buecher.volume(hits[0])
         # fife=w600: Google liefert das Cover 600 px breit statt 128 (groß in der Empfehlungskarte)
         cover = f"{v['cover']}&fife=w600" if v["cover"] else None
-        out.update(googleId=v["googleId"], cover=cover, blurb=v["blurb"] or None)
+        # Empfehlungen zeigen den ganzen Klappentext (aufklappbar), nicht die 400 Zeichen der Suche
+        full = buecher.blurb_of((hits[0].get("volumeInfo") or {}).get("description"), 2000)
+        out.update(googleId=v["googleId"], cover=cover, blurb=full)
         day = v["published"] or ""
         # Genauer Tag von Google, wenn er zum DNB-Monat passt (Countdown für bald erscheinende Bücher)
         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day[:7] == (work.get("release") or day[:7]):
