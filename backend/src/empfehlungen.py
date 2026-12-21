@@ -615,22 +615,15 @@ def purl_likes(pool):
 
 def nightly(event, context):
     """EventBridge, jede Nacht: fällige Personen, älteste Liste zuerst, höchstens MAX_USERS.
-    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig);
-    {"name": "…"}: nur die Person mit diesem Benutzernamen."""
+    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
     today = date.today()
     only = (event or {}).get("sk")
-    name = (event or {}).get("name")
-    if name:  # Einmal-Auslöser {"name": "moonboy"}: nur diese Person, sofort
-        ref = table.get_item(Key={"PK": f"NAME#{name.lower()}", "SK": "NAME"}).get("Item")
-        subs = [ref["sub"]] if ref else []
-    else:
-        subs = all_users(only or "PROFILE")
     queue = []
-    for sub in subs:
+    for sub in all_users(only or "PROFILE"):
         meta = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_META"}).get("Item") or {}
         lst = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_LIST"}).get("Item") or {}
         left = len(lst.get("items", [])) if lst else len(query_all(f"USER#{sub}", "REC#"))
-        if only or name or due(meta, left, today):
+        if only or due(meta, left, today):
             queue.append((meta.get("done_at") or meta.get("at") or "", sub))
     queue = [sub for _, sub in sorted(queue)][:MAX_USERS]  # FIFO: am längsten nicht aktualisiert zuerst
     pool = werke.pool()

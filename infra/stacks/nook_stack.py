@@ -229,7 +229,7 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
-        # Einmal beim Deploy (21.12.): Empfehlungen sofort für das Testkonto moonboy (Demo-Seite).
+        # Einmal beim Deploy (21.12.): Empfehlungen sofort für alle Konten (neues System, Liste noch leer).
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
@@ -240,7 +240,7 @@ class NookStack(Stack):
                 parameters={
                     "FunctionName": recs_fn.function_name,
                     "InvocationType": "Event",
-                    "Payload": '{"name": "moonboy"}',
+                    "Payload": '{"sk": "PROFILE"}',
                 },
                 physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221"),
             ),
