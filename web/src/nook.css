@@ -351,3 +351,13 @@
 .rate-hearts > button { font-size: 36px; }
 .rate-abort { margin-top: 2px; font-size: 13px; padding: 6px 14px; border-radius: 99px; border: 1px solid #ffffff33; background: none; color: #ffffffaa; font-family: inherit; cursor: pointer; }
 .rate-abort.on { border-color: #FFA84D; color: #FFA84D; }
+/* Freigabe neuer Konten: Warteseite und Liste für den Admin */
+.warten { text-align: center; }
+.warten-icon { font-size: 70px; margin: 60px 0 6px; color: var(--glow); text-shadow: 0 0 30px var(--glow); }
+.warten h1 { font-size: 24px; }
+.warten .login-form { margin-top: 30px; }
+.freigaben { display: flex; flex-direction: column; gap: 10px; }
+.freigabe { display: flex; flex-direction: column; gap: 2px; padding: 14px; border-radius: 18px; border: 1.5px solid transparent; background: linear-gradient(var(--card), var(--card)) padding-box, var(--gr) border-box; }
+.freigabe b { font-size: 16px; }
+.freigabe-acts { display: flex; gap: 8px; margin-top: 10px; }
+.freigabe-acts .btn { flex: 1; }

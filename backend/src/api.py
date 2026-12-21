@@ -2,9 +2,12 @@
 
 import base64
 import json
+import os
 import re
 import urllib.error
 from decimal import Decimal
+
+from botocore.exceptions import ClientError
 
 import buecher
 import empfehlungen
@@ -207,7 +210,12 @@ def rec_reject(me, p, q, body):
 
 def me_get(me, p, q, body):
     profile = table.get_item(Key={"PK": f"USER#{me['sub']}", "SK": "PROFILE"}).get("Item") or {}
-    return 200, {"name": me["name"], "avatar": freunde.avatar_of(me["sub"]), "recGenres": profile.get("rec_genres", {})}
+    out = {"name": me["name"], "avatar": freunde.avatar_of(me["sub"]), "recGenres": profile.get("rec_genres", {})}
+    if me["pending"]:
+        out["pending"] = True
+    if freunde.is_admin(me["name"]):
+        out["freigaben"] = len(freunde.pending_list())
+    return 200, out
 
 
 def me_put(me, p, q, body):
@@ -245,6 +253,30 @@ def me_delete(me, p, q, body):
         raise
     freunde.delete_account(me["sub"])
     session.cognito().delete_user(AccessToken=result["AccessToken"])
+    return 204, None
+
+
+def approvals_list(me, p, q, body):
+    return (200, freunde.pending_list()) if freunde.is_admin(me["name"]) else (403, {"message": "Nur für Admin"})
+
+
+def approval_yes(me, p, q, body):
+    if not freunde.is_admin(me["name"]):
+        return 403, {"message": "Nur für Admin"}
+    freunde.approve(p["id"])
+    return 204, None
+
+
+def approval_no(me, p, q, body):
+    """Ablehnen: Daten und Cognito-Konto löschen, ohne Nachricht an die Person."""
+    if not freunde.is_admin(me["name"]):
+        return 403, {"message": "Nur für Admin"}
+    name = freunde.reject(p["id"])
+    try:
+        session.cognito().admin_delete_user(UserPoolId=os.environ["USER_POOL_ID"], Username=name)
+    except ClientError as e:
+        if e.response["Error"]["Code"] != "UserNotFoundException":
+            raise
     return 204, None
 
 
@@ -398,6 +430,9 @@ ROUTES = [
     ("GET", r"/api/me", me_get),
     ("PUT", r"/api/me", me_put),
     ("DELETE", r"/api/me", me_delete),
+    ("GET", r"/api/freigaben", approvals_list),
+    ("POST", rf"/api/freigaben/{ID}", approval_yes),
+    ("DELETE", rf"/api/freigaben/{ID}", approval_no),
     ("POST", r"/api/invite", invite_new),
     ("GET", r"/api/invite/(?P<code>[\w-]{1,40})", invite_check),
     ("GET", r"/api/users", user_search),
@@ -419,6 +454,7 @@ ROUTES = [
     ("POST", r"/api/push/test", push_test),
 ]
 PUBLIC = {invite_check}
+WAITING = {me_get, me_put, me_delete}  # mehr darf ein Konto vor der Freigabe nicht
 
 
 def default(o):
@@ -447,7 +483,9 @@ def handler(event, context):
     name = c.get("cognito:username") or c.get("username")
     if fn not in PUBLIC and not (c.get("sub") and name):
         return respond(401, {"message": "Nicht angemeldet"})
-    me = {"sub": c.get("sub"), "name": freunde.ensure_profile(c["sub"], name) if name else None}
+    me = {"sub": c.get("sub"), "name": name, "pending": freunde.ensure_profile(c["sub"], name) if name else False}
+    if me["pending"] and fn not in WAITING:
+        return respond(403, {"message": "Wartet auf Freigabe"})
     body = body_of(event)
     if body is None:
         return respond(400, {"message": "JSON-Objekt erwartet"})
