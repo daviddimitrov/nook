@@ -127,7 +127,7 @@ class NookStack(Stack):
         # Startlink fürs erste Konto (GitHub-Secret NOOK_START_INVITE), danach laden Mitglieder per eigenem Link ein
         start_invite = {"NOOK_START_INVITE": os.environ.get("NOOK_START_INVITE", "")}
         signup_fn = function("SignupFn", "signup.handler", {"TABLE_NAME": table.table_name, **start_invite})
-        table.grant_read_data(signup_fn)
+        table.grant_read_write_data(signup_fn)  # schreibt SIGNUP-Merker für die Freigabe
 
         # Registrieren nur mit Einladungslink (signup.py prüft den Code), kein MFA, Konto sofort aktiv
         pool = cognito.UserPool(
@@ -185,12 +185,15 @@ class NookStack(Stack):
                 "NOOK_IMPORT": os.environ.get("NOOK_IMPORT", ""),
                 # Konto löschen: Passwort prüfen und Cognito-Konto mit dessen eigenem Token löschen
                 "CLIENT_ID": client.user_pool_client_id,
+                # Freigabe ablehnen löscht das Cognito-Konto
+                "USER_POOL_ID": pool.user_pool_id,
                 **start_invite,
             },
             timeout=29,  # Nachschlagen von Covern, Genres, Seiten kann dauern; das HTTP API bricht nach 30 s ab
             layers=[crypto_layer],
         )
         table.grant_read_write_data(api_fn)
+        api_fn.add_to_role_policy(iam.PolicyStatement(actions=["cognito-idp:AdminDeleteUser"], resources=[pool.user_pool_arn]))
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
         # Genre-Einordnung und Empfehlungen mit Claude Haiku (EU-Profil verteilt auf EU-Regionen)
         haiku = iam.PolicyStatement(
