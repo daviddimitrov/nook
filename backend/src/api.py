@@ -164,7 +164,8 @@ def welcome_books(me, p, q, body):
     start, n = str(q.get("ab") or "0"), str(q.get("n") or "30")
     if not (start.isdigit() and n.isdigit() and 0 < int(n) <= 40):
         return 400, {"message": "ab: Zahl, n: 1 bis 40"}
-    return 200, willkommen.books(genres, int(start), int(n))
+    out = willkommen.books(genres, int(start), int(n))
+    return (200, out) if out else (503, {"message": "Google Books antwortet gerade nicht, versuch es später noch mal"})
 
 
 def books_update(me, p, q, body):
