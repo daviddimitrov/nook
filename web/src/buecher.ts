@@ -329,12 +329,9 @@ export function bothRead(mine: Book[], theirs: { title: string; rating?: number 
   return { both, apart: apart && Math.abs(apart.mine - apart.theirs) >= 2 ? apart : null };
 }
 
-/** Ab so vielen Freunden mit gelesenen Büchern gibt es statt „Du & X“ je Freund drei Sammelseiten. */
-export const MANY_FRIENDS = 4;
-
 type Friend = { name: string; avatar?: string; books: { title: string; rating?: number | null }[] };
 
-/** Sammelseiten bei vielen Freunden: Rangliste (gelesen, ohne Abbrüche), mit Freunden gelesene Bücher (meiste Freunde zuerst), Podest (meiste gemeinsame) und der größte Streit. */
+/** Freunde-Seiten im Rückblick: Rangliste (gelesen, ohne Abbrüche), mit Freunden gelesene Bücher (meiste Freunde zuerst), Podest (meiste gemeinsame) und der größte Streit. */
 export function friendsRound(mine: Book[], friends: Friend[]) {
   const count = (books: { rating?: number | null }[]) => books.filter((b) => (b.rating ?? 0) > 0).length;
   const ranking = [{ name: "Du", avatar: undefined as string | undefined, me: true, n: count(mine) }, ...friends.map((f) => ({ name: f.name, avatar: f.avatar, me: false, n: count(f.books) }))].sort((a, b) => b.n - a.n);
