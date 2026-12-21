@@ -172,7 +172,8 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert "- Gemerkt – Mia Merk\n" in prompt and "- Nie wieder – Nina Nein\n" in prompt
     assert "- Drachen – Zoe Drache (♥♥♥ von X)" in prompt and "] Bestseller – Nora Neu (" in prompt
     assert empfehlungen.stats["model"] == empfehlungen.ADVISORS[0][0]
-    assert empfehlungen.stats["usd"] == pytest.approx(1000 * 2 / 1e6 + 100 * 10 / 1e6)
+    _, usd_in, usd_out = empfehlungen.ADVISORS[0]
+    assert empfehlungen.stats["usd"] == pytest.approx(1000 * usd_in / 1e6 + 100 * usd_out / 1e6)
 
 
 def test_freunde_nur_mit_drei_herzen(welt, db):

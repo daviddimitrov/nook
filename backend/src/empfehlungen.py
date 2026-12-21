@@ -44,9 +44,9 @@ MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
 # Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
-# shortcut: Preise wie bei Anthropic direkt, Bedrock-EU kann etwas abweichen; nach der ersten Rechnung prüfen
+# shortcut: Preis von Sonnet 4.5 wie bei Anthropic direkt, Bedrock-EU kann etwas abweichen
 ADVISORS = (
-    ("eu.anthropic.claude-sonnet-5-5", 2.0, 10.0),
+    ("eu.anthropic.claude-sonnet-5-5", 2.2, 11.0),  # Preis laut Bedrock-Katalog Frankfurt, 21.12.
     ("eu.anthropic.claude-sonnet-4-5-20250929-v1:0", 3.0, 15.0),
 )
 REASONS = {
