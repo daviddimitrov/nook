@@ -72,7 +72,7 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
             <div className="carousel">
               {common.map((b) => (
                 <div key={b.id} className="car-item">
-                  <Cover src={b.cover} title={b.title} className="car-cover" />
+                  <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
                   <span className="car-hearts me">
                     <Hearts rating={b.mine} />
                   </span>

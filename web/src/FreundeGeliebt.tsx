@@ -54,7 +54,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
         {books.map((b) => (
           <div key={b.id} className="car-item">
             <button type="button" className="car-open" aria-label={b.title} onClick={() => setOpen(b)}>
-              <Cover src={b.cover} title={b.title} className="car-cover" />
+              <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
             </button>
             <button type="button" className="car-mk" aria-label={`${b.title} auf die Merkliste`} onClick={() => void keep(b)}>
               <i className="bi bi-bookmark-plus" />
