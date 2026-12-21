@@ -338,10 +338,10 @@ def line(title, author):
 
 def advise(mine, nope, friends, eds, blurbs, today):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
-    None, wenn der Kostendeckel erreicht oder kein Modell erreichbar ist."""
+    RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
     month = today.isoformat()[:7]
     if spent(month) >= MAX_USD:
-        return None
+        raise RuntimeError(f"Kostendeckel {MAX_USD} $ im Monat erreicht ({spent(month):.2f} $)")
     ratings = [
         f"{line(b['title'], b.get('author'))}: {'abgebrochen' if int(b['rating']) == 0 else '♥' * int(b['rating'])}"
         for b in sorted(rated(mine), key=lambda b: b.get("finished") or "", reverse=True)
@@ -390,6 +390,7 @@ Beispiel: „Weil du „Der Name des Windes“ geliebt hast: gleiche poetische S
 
 Antworte nur mit JSON, beste zuerst:
 [{{"titel": "...", "autor": "...", "grund": "...", "passt": 5, "neu": null}}]"""
+    errors = []
     for model, usd_in, usd_out in ADVISORS:
         try:
             out = buecher.bedrock.converse(
@@ -399,6 +400,7 @@ Antworte nur mit JSON, beste zuerst:
             )
         except Exception as e:
             print(f"Bedrock {model}: {e}")
+            errors.append(f"{model.split('.')[-1]}: {str(e)[:140]}")
             continue
         usage = out.get("usage") or {}
         book_cost(month, usage.get("inputTokens", 0), usage.get("outputTokens", 0), usd_in / 1e6, usd_out / 1e6)
@@ -407,7 +409,7 @@ Antworte nur mit JSON, beste zuerst:
         picks = [p for p in json_part(text, dict) if p.get("titel") and p.get("autor")]
         stats["picks"] = len(picks)
         return picks
-    return None
+    raise RuntimeError(" | ".join(errors))
 
 
 def build(sub, today=None):
@@ -465,8 +467,6 @@ def build(sub, today=None):
     except OutOfBudget:
         eds, blurbs = [], {}
     picks = advise(mine, nope, friends, eds, blurbs, today)
-    if picks is None:
-        raise RuntimeError("Leseberater nicht erreichbar oder Kostendeckel erreicht")
 
     by_id = {f"N{n}": e for n, e in enumerate(eds)}
     friend_of = {k: (gid, who) for t, a, gid, _, who in friends for k in werke.keys_of(t, a)}

@@ -256,7 +256,7 @@ def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     welt["bedrock"].fail = {m for m, _, _ in empfehlungen.ADVISORS}
     assert empfehlungen.run("u1", TODAY) is False
     assert call("GET", "/api/recs")[1] == before
-    assert "Leseberater" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
+    assert "nicht freigeschaltet" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
 
 
 def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
