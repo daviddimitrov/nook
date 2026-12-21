@@ -302,3 +302,50 @@ def test_uebersetzung_gleiches_werk_kein_tipp(people):
         )
     assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Der Report der Magd"]
     assert [b["title"] for b in david("GET", "/api/friends/u2/loved")[1]] == ["Oryx and Crake"]
+
+
+def test_neue_konten_warten_auf_freigabe(people, monkeypatch):
+    import push
+    import session
+
+    david, _, _ = people
+    login("u9", "moonboy")
+    boss = as_("u9", "moonboy")
+    sent = []
+    monkeypatch.setattr(push, "notify", lambda *a: sent.append(a))
+    code = freunde.invite_code("u2")
+    ev = lambda name: {"userName": name, "request": {"validationData": {"invite": code}, "userAttributes": {}}}  # noqa: E731
+    signup.handler(ev("Maxi"), None)
+    signup.handler(ev("tom"), None)
+    maxi, tom = as_("n1", "Maxi"), as_("n2", "tom")
+
+    # Wartet: nur /me, sonst 403, Push an moonboy, nicht auffindbar
+    assert maxi("GET", "/api/me")[1]["pending"] is True
+    assert maxi("GET", "/api/books")[0] == 403
+    assert sent[0][0] == "u9" and "MAXI möchte rein. Eingeladen von JUDITH" in sent[0][2]
+    assert david("GET", "/api/users", query={"name": "maxi"})[0] == 404
+    tom("GET", "/api/me")
+    assert "pending" not in david("GET", "/api/me")[1] and "freigaben" not in david("GET", "/api/me")[1]
+    assert boss("GET", "/api/me")[1]["freigaben"] == 2
+    assert [x["name"] for x in boss("GET", "/api/freigaben")[1]] == ["Maxi", "tom"]
+    assert boss("GET", "/api/freigaben")[1][0]["by"] == "judith"
+    assert david("GET", "/api/freigaben")[0] == 403
+    assert david("POST", "/api/freigaben/n1")[0] == 403
+
+    # Freigeben: darf alles, mit Einladerin befreundet
+    assert boss("POST", "/api/freigaben/n1")[0] == 204
+    assert "pending" not in maxi("GET", "/api/me")[1]
+    assert maxi("GET", "/api/books")[0] == 200
+    assert freunde.is_friend("n1", "u2")
+    assert david("GET", "/api/users", query={"name": "maxi"})[0] == 200
+    assert boss("POST", "/api/freigaben/n1")[0] == 400
+
+    # Ablehnen: Daten und Cognito-Konto weg
+    deleted = []
+    fake = type("C", (), {"admin_delete_user": lambda self, **kw: deleted.append(kw["Username"])})()
+    monkeypatch.setattr(session, "cognito", lambda: fake)
+    monkeypatch.setenv("USER_POOL_ID", "pool")
+    assert boss("DELETE", "/api/freigaben/n2")[0] == 204
+    assert deleted == ["tom"]
+    assert [i for i in freunde.table.scan()["Items"] if "n2" in str(i)] == []
+    assert boss("GET", "/api/freigaben")[1] == []

@@ -7,6 +7,8 @@ Datenmodell (PK / SK):
 - USER#<sub> / REQ_IN#<other>, REQ_OUT#<other>: offene Anfragen
 - USER#<sub> / FRIEND#<other>: name, since (immer beide Seiten)
 - USER#<sub> / SHARE#<zeit>.<von>: geteiltes Buch an mich (Blase), läuft nach 14 Tagen ab (TTL expires)
+- SIGNUP#<name> / SIGNUP: by (wer eingeladen hat, "" beim Startlink), vom Pre-Sign-up geschrieben, läuft nach 1 Tag ab
+- FREIGABE / <sub>: name, by, at: neues Konto wartet auf Freigabe durch ADMIN (PROFILE hat dann pending)
 """
 
 import os
@@ -23,6 +25,7 @@ NAME_RE = re.compile(r"[A-Za-z0-9._]{3,20}")
 KINDS = {"lese": "lese", "bewertet": "gelesen", "merk": "merk"}
 SHARE_DAYS = 14
 INVITE_DAYS = 14
+ADMIN = "moonboy"  # gibt neue Konten frei (Davids Wunsch 21.12.)
 AVATARS = tuple(f"{i:02d}" for i in range(1, 37))  # Bilder web/public/avatare/01.webp … 36.webp
 BOOK_FIELDS = ("title", "author", "cover", "published", "genre")
 
@@ -39,11 +42,61 @@ def get(key):
 
 
 def ensure_profile(sub, name):
-    """Beim ersten Aufruf: Profil (Name wie gewählt, etwa MoonBoy) und Namens-Eintrag für die Suche (klein)."""
-    if get(user_key(sub, "PROFILE")) is None:
-        table.put_item(Item={**user_key(sub, "PROFILE"), "name": name})
-        table.put_item(Item={"PK": f"NAME#{name.lower()}", "SK": "NAME", "sub": sub})
-    return name
+    """Beim ersten Aufruf: Profil (Name wie gewählt, etwa MoonBoy) und Namens-Eintrag für die Suche (klein).
+    Frisch registriert (SIGNUP-Eintrag da): Profil wartet auf Freigabe, ohne Namens-Eintrag, ADMIN bekommt Push.
+    Gibt zurück, ob das Konto noch wartet."""
+    profile = get(user_key(sub, "PROFILE"))
+    if profile is None:
+        signup = get({"PK": f"SIGNUP#{name.lower()}", "SK": "SIGNUP"})
+        if signup is None:  # Konten von vor der Freigabe-Pflicht
+            table.put_item(Item={**user_key(sub, "PROFILE"), "name": name})
+            table.put_item(Item={"PK": f"NAME#{name.lower()}", "SK": "NAME", "sub": sub})
+            return False
+        by = signup.get("by", "")
+        table.put_item(Item={**user_key(sub, "PROFILE"), "name": name, "pending": True})
+        table.put_item(Item={"PK": "FREIGABE", "SK": sub, "name": name, "by": by, "at": buecher.now()})
+        table.delete_item(Key={"PK": f"SIGNUP#{name.lower()}", "SK": "SIGNUP"})
+        import push  # erst hier: signup.py nutzt freunde ohne Krypto-Layer
+
+        admin = get({"PK": f"NAME#{ADMIN}", "SK": "NAME"})
+        if admin:
+            via = f"Eingeladen von {name_of(by).upper()}" if by else "Über den Startlink"
+            push.notify(admin["sub"], "Purl", f"{name.upper()} möchte rein. {via}", "/#freigaben", "freigabe")
+        return True
+    return bool(profile.get("pending"))
+
+
+def is_admin(name):
+    return (name or "").lower() == ADMIN
+
+
+def pending_list():
+    return [
+        {"id": i["SK"], "name": i["name"], "by": name_of(i["by"]) if i["by"] else "Purl", "at": i["at"]}
+        for i in query_all("FREIGABE")
+    ]
+
+
+def approve(sub):
+    """Freigeben: Namens-Eintrag für die Suche anlegen, mit der einladenden Person befreunden."""
+    item = get({"PK": "FREIGABE", "SK": sub})
+    if item is None:
+        raise ValueError("Keine Freigabe offen")
+    table.update_item(Key=user_key(sub, "PROFILE"), UpdateExpression="REMOVE pending")
+    table.put_item(Item={"PK": f"NAME#{item['name'].lower()}", "SK": "NAME", "sub": sub})
+    if item["by"] and get(user_key(item["by"], "PROFILE")):
+        befriend(sub, item["by"])
+    table.delete_item(Key={"PK": "FREIGABE", "SK": sub})
+
+
+def reject(sub):
+    """Ablehnen: alle Daten weg, gibt den Benutzernamen fürs Löschen in Cognito zurück."""
+    item = get({"PK": "FREIGABE", "SK": sub})
+    if item is None:
+        raise ValueError("Keine Freigabe offen")
+    delete_account(sub)
+    table.delete_item(Key={"PK": "FREIGABE", "SK": sub})
+    return item["name"]
 
 
 def name_of(sub):
@@ -138,6 +191,10 @@ def accept(sub, other):
     if not get(user_key(sub, f"REQ_IN#{other}")):
         raise ValueError("Keine Anfrage")
     drop_request(sub, other)
+    befriend(sub, other)
+
+
+def befriend(sub, other):
     since = buecher.today()
     table.put_item(Item={**user_key(sub, f"FRIEND#{other}"), "name": name_of(other), "since": since})
     table.put_item(Item={**user_key(other, f"FRIEND#{sub}"), "name": name_of(sub), "since": since})

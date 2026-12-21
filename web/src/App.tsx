@@ -5,6 +5,7 @@ import { Blasen } from "./Blasen";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
 import { Empfehlungen, utc } from "./Empfehlungen";
+import { Freigaben, Warten } from "./Freigaben";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
 import { Willkommen } from "./Willkommen";
@@ -12,10 +13,10 @@ import { closeWelcome, DEMO_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
 import type { Book, RecsRun } from "./types";
 
-type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo";
-const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo" };
+type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo" | "freigaben";
+const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo", freigaben: "Freigaben" };
 
-const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#demo": "demo" };
+const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#demo": "demo", "#freigaben": "freigaben" };
 export const pageOf = (hash: string): Page => PAGES[hash] ?? "buecher";
 
 /** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
@@ -25,9 +26,19 @@ export function App({ api }: { api: NookApi }) {
   const [requests, setRequests] = useState(0);
   const [welcome, setWelcome] = useState(welcomeOpen);
   const [demo, setDemo] = useState(false);
+  // Gerade registriert (Willkommens-Merker): erst mal Warteseite, bis /me etwas anderes sagt
+  const [pending, setPending] = useState(welcomeOpen);
+  const [approvals, setApprovals] = useState<number | null>(null);
+  const loadMe = () =>
+    api.me().then((m) => {
+      setDemo(m.name.toLowerCase() === DEMO_USER);
+      setPending(!!m.pending);
+      setApprovals(m.freigaben ?? null);
+    }, () => undefined);
   useEffect(() => {
-    api.me().then((m) => setDemo(m.name.toLowerCase() === DEMO_USER), () => undefined);
-  }, [api]);
+    void loadMe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api, page]);
   // Ab 900 px steht das Menü als Seitenleiste immer da (CSS blendet dann den Burger aus)
   const [wide, setWide] = useState(() => window.matchMedia("(min-width: 900px)").matches);
   useEffect(() => {
@@ -54,6 +65,13 @@ export function App({ api }: { api: NookApi }) {
     };
   }, [api, page]);
 
+  if (pending)
+    return (
+      <div className="shell nook">
+        <Warten onCheck={loadMe} />
+        <Meldungen />
+      </div>
+    );
   if (welcome)
     return (
       <div className="shell nook">
@@ -69,7 +87,7 @@ export function App({ api }: { api: NookApi }) {
           <header className="topbar">
             <button type="button" className={`icon-btn${menu ? " active" : ""}`} onClick={() => setMenu(!menu)} aria-label="Menü" aria-expanded={menu}>
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
-              {requests > 0 && !menu && <span className="menu-dot">{requests}</span>}
+              {requests + (approvals ?? 0) > 0 && !menu && <span className="menu-dot">{requests + (approvals ?? 0)}</span>}
             </button>
             <div className="topbar-title"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
             <div id="topbar-slot" />
@@ -88,6 +106,13 @@ export function App({ api }: { api: NookApi }) {
                   <span>Freunde</span>
                   <span className="count mono">{requests || ""}</span>
                 </a>
+                {approvals !== null && (
+                  <a className={`side-link${page === "freigaben" ? " active" : ""}`} href="#freigaben" onClick={() => setMenu(false)}>
+                    <i className="bi bi-person-check" />
+                    <span>Freigaben</span>
+                    <span className="count mono">{approvals || ""}</span>
+                  </a>
+                )}
                 <a className={`side-link${page === "einstellungen" ? " active" : ""}`} href="#einstellungen" onClick={() => setMenu(false)}>
                   <i className="bi bi-gear" />
                   <span>Einstellungen</span>
@@ -108,6 +133,8 @@ export function App({ api }: { api: NookApi }) {
           )}
           {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
             <Freunde api={api} />
+          ) : page === "freigaben" ? (
+            <Freigaben api={api} onChange={() => void loadMe()} />
           ) : page === "demo" ? (
             <div className="demo-links">
               <button type="button" className="btn primary" onClick={() => setWelcome(true)}>

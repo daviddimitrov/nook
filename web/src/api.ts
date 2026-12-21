@@ -97,7 +97,11 @@ export class NookApi {
   takeRec = (recId: string) => this.request<Book>("POST", `/recs/${id(recId)}/merk`);
   rejectRec = (recId: string) => this.request<null>("POST", `/recs/${id(recId)}/nein`);
 
-  me = () => this.request<{ name: string; avatar: string; recGenres?: RecGenres }>("GET", "/me");
+  /** pending: Konto wartet auf Freigabe. freigaben: offene Freigaben, nur für den Admin. */
+  me = () => this.request<{ name: string; avatar: string; recGenres?: RecGenres; pending?: boolean; freigaben?: number }>("GET", "/me");
+  approvals = () => this.request<{ id: string; name: string; by: string; at: string }[]>("GET", "/freigaben");
+  approve = (user: string) => this.request<null>("POST", `/freigaben/${id(user)}`);
+  reject = (user: string) => this.request<null>("DELETE", `/freigaben/${id(user)}`);
   setRecGenres = (recGenres: RecGenres) => this.request<null>("PUT", "/me", { recGenres });
   setAvatar = (avatar: string) => this.request<null>("PUT", "/me", { avatar });
   /** Konto und alle Daten unwiderruflich löschen; der Server prüft das Passwort. */
