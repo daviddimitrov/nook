@@ -17,6 +17,7 @@ Datenmodell (PK USER#<sub>):
 """
 
 import json
+import os
 import re
 import time
 from collections import defaultdict
@@ -37,6 +38,8 @@ ROUNDS = 2
 PICKS = 100  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
 NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 EVERY_DAYS = 30
+GAP = 600  # Testkonten: nach Änderung höchstens alle 10 Minuten neu rechnen (Davids Wunsch 21.12.)
+WAIT_MIN = 60  # erst kurz sammeln: mehrere Genre-Tipper hintereinander = ein Lauf
 REC_V = 2  # Verfahren der Liste: 2 = Leseberater; ältere werden beim nächsten Nachtlauf neu gerechnet
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
@@ -94,6 +97,11 @@ def weight(item, today):
 
 def rated(items):
     return [i for i in items if i["SK"].startswith("BOOK#") and i.get("rating") is not None]
+
+
+def taste(items):
+    """Bewertete Bücher, die zum Geschmack zählen (ohne „Für Empfehlungen ignorieren“, Davids Wunsch 21.12.)."""
+    return [b for b in rated(items) if not b.get("rec_ignore")]
 
 
 def agreement(mine, theirs):
@@ -346,7 +354,7 @@ def line(title, author):
 
 def dna(mine):
     """Lese-DNA in Worten (wie im Profil, aus gelesenen Büchern mit Bewertung), Zeilen für den Leseberater."""
-    done = [b for b in rated(mine) if int(b["rating"]) > 0]
+    done = [b for b in taste(mine) if int(b["rating"]) > 0]
     share = lambda xs: f"{round(100 * sum(xs) / len(xs))} %" if xs else None  # noqa: E731
     mean = lambda xs: round(sum(xs) / len(xs)) if xs else None  # noqa: E731
     genres = defaultdict(int)
@@ -365,7 +373,7 @@ def dna(mine):
     return [f"- {k}: {v}" for k, v in facts.items() if v]
 
 
-def advise(mine, nope, friends, eds, blurbs, today, tried=()):
+def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
     RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
     month = today.isoformat()[:7]
@@ -373,8 +381,12 @@ def advise(mine, nope, friends, eds, blurbs, today, tried=()):
         raise RuntimeError(f"Kostendeckel {MAX_USD} $ im Monat erreicht ({spent(month):.2f} $)")
     ratings = [
         f"{line(b['title'], b.get('author'))}: {'abgebrochen' if int(b['rating']) == 0 else '♥' * int(b['rating'])}"
-        for b in sorted(rated(mine), key=lambda b: b.get("finished") or "", reverse=True)
+        for b in sorted(taste(mine), key=lambda b: b.get("finished") or "", reverse=True)
     ]
+    ignored = [line(b["title"], b.get("author")) for b in rated(mine) if b.get("rec_ignore")]
+    prefs = prefs or {}
+    love = [g for g, v in prefs.items() if v == "love"]
+    never = [g for g, v in prefs.items() if v == "no"]
     shelf = [line(b["title"], b.get("author")) for b in mine if b.get("rating") is None]
     loved = [f"{line(t, a)} (♥♥♥ von {', '.join(gross(n) for n, _ in who)})" for t, a, _, _, who in friends]
     fresh_ = [
@@ -397,8 +409,15 @@ Bewertungen: ♥ = ging so, ♥♥ = gut, ♥♥♥ = geliebt, abgebrochen = nic
 Ihre Lese-DNA:
 {chr(10).join(dna(mine)) or "- noch keine Daten"}
 
+Selbst gewählte Lieblingsgenres (bevorzugen): {", ".join(love) or "keine"}
+Diese Genres nie empfehlen: {", ".join(never) or "keine"}
+
 Gelesen und bewertet (neueste zuerst):
 {chr(10).join(ratings) or "- noch nichts"}
+
+Gelesen, zählt aber nicht zu ihrem Geschmack (nicht empfehlen, nicht als Vorliebe werten, \
+nichts deswegen empfehlen):
+{chr(10).join(ignored) or "- nichts"}
 
 Schon auf der Merkliste oder gerade am Lesen (nicht empfehlen):
 {chr(10).join(shelf) or "- nichts"}
@@ -491,13 +510,16 @@ def build(sub, today=None):
         "ol": {w["ol_key"] for w in same.values() if w.get("ol_key")},
     }
 
+    prefs = next((i.get("rec_genres") for i in items if i["SK"] == "PROFILE"), None) or {}
     counts = defaultdict(int)
-    for b in rated(mine):
+    for b in taste(mine):
         if int(b["rating"]) >= 2 and b.get("genre"):
             counts[b["genre"]] += 1
+    for g, v in prefs.items():  # selbst gewählte Lieblinge zuerst, „nie“ gar nicht
+        counts[g] = 1000 if v == "love" else -1
     friends = friend_books(sub, mine, today)
     try:
-        eds, blurbs = news(sorted(counts, key=lambda g: -counts[g])[:3], today)
+        eds, blurbs = news([g for g in sorted(counts, key=lambda g: -counts[g]) if counts[g] > 0][:3], today)
     except OutOfBudget:
         eds, blurbs = [], {}
     by_id = {f"N{n}": e for n, e in enumerate(eds)}
@@ -508,7 +530,7 @@ def build(sub, today=None):
     usable = lambda w: w.get("cover") and w.get("blurb") and not excluded(w, own, nope_ids)  # noqa: E731
     for round_ in range(ROUNDS):
         try:
-            picks = advise(mine, nope, friends, eds, blurbs, today, tried)
+            picks = advise(mine, nope, friends, eds, blurbs, today, tried, prefs)
         except RuntimeError:
             if not round_:
                 raise
@@ -638,6 +660,12 @@ def nightly(event, context):
     {"name": "moonboy"}: nur diese Person (Name im Profil), sofort."""
     event = event or {}
     today = date.today()
+    if event.get("wait") is not None:  # nach Änderung: warten, dann frischer Lauf (eigene 15 Minuten)
+        time.sleep(int(event["wait"]))
+        lambda_client.invoke(
+            FunctionName=context.function_name, InvocationType="Event", Payload=json.dumps({"sub": event["sub"]})
+        )
+        return {"done": 0}
     if event.get("sub"):
         return {"done": int(run(event["sub"], today))}
     werke.prune(werke.pool(), set())  # vor den Läufen: die schreiben gleich, was sie benutzen
@@ -663,6 +691,11 @@ def nightly(event, context):
 def run(sub, today):
     """Eine Person mit bis zu ATTEMPTS Versuchen; bei Fehler bleibt die alte Liste."""
     key = {"PK": f"USER#{sub}", "SK": "REC_META"}
+    table.update_item(
+        Key=key,
+        UpdateExpression="SET started_at = :t REMOVE pending_at",
+        ExpressionAttributeValues={":t": datetime.now().isoformat(timespec="seconds")},
+    )
     for attempt in range(1, ATTEMPTS + 1):
         start = time.monotonic()
         try:
@@ -693,6 +726,29 @@ def run(sub, today):
         ExpressionAttributeValues={":e": error},
     )
     return False
+
+
+def changed(sub, name, now=None):
+    """Buch ignoriert oder Genres geändert: nur Testkonten bekommen gleich eine neue Liste, frühestens 10 Minuten
+    nach dem letzten Start (alle anderen erst nach 30 Tagen, Davids Entscheidung 21.12.)."""
+    if (name or "").lower() not in TESTERS:
+        return False
+    now = now or datetime.now()
+    key = {"PK": f"USER#{sub}", "SK": "REC_META"}
+    meta = table.get_item(Key=key).get("Item") or {}
+    stale = (now - timedelta(seconds=GAP + 900)).isoformat(timespec="seconds")
+    if meta.get("pending_at", "") > stale:
+        return False  # Lauf steht schon an und nimmt die Änderung mit
+    since = (now - datetime.fromisoformat(meta["started_at"])).total_seconds() if meta.get("started_at") else GAP
+    table.update_item(
+        Key=key, UpdateExpression="SET pending_at = :t", ExpressionAttributeValues={":t": now.isoformat("T", "seconds")}
+    )
+    lambda_client.invoke(
+        FunctionName=os.environ["RECS_FN"],
+        InvocationType="Event",
+        Payload=json.dumps({"sub": sub, "wait": int(max(WAIT_MIN, GAP - since))}),
+    )
+    return True
 
 
 # ---------- API ----------

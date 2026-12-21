@@ -55,6 +55,8 @@ export interface Book {
   genres?: string[];
   /** Buch des Jahres, höchstens eins je Lesejahr */
   crown?: boolean;
+  /** Zählt nicht zum Geschmack für Empfehlungen */
+  recIgnore?: boolean;
   /** Seitenzahl (DNB, sonst Google, sonst Open Library; im Buch-Menü änderbar) */
   pages?: number | null;
   /** Frühere Lesungen, älteste zuerst, ohne eigene Bewertung (eine je Buch); die aktuelle steht in den Feldern oben */
@@ -182,3 +184,6 @@ export interface RecsRun {
     later?: number;
   };
 }
+
+/** Genres für Empfehlungen: love = Lieblingsgenre, no = nie empfehlen, fehlt = neutral */
+export type RecGenres = Record<string, "love" | "no">;

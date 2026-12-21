@@ -865,6 +865,16 @@ export function Buecher({ api }: { api: NookApi }) {
                 )}
               </div>
             ) : null}
+            {rate.status === "gelesen" && edit === null && (
+              <button type="button" role="switch" aria-checked={!!rate.recIgnore} className={`rec-ignore${rate.recIgnore ? " on" : ""}`} onClick={() => change(rate, { recIgnore: !rate.recIgnore }, true)}>
+                <i className="bi bi-eye-slash" />
+                <span>
+                  Für Empfehlungen ignorieren
+                  <small>Zählt nicht zu deinem Geschmack</small>
+                </span>
+                <span className="rec-switch" />
+              </button>
+            )}
             {edit === "year" && (
               <div className="rate-dates">
                 <label className="field">
