@@ -252,7 +252,7 @@ class NookStack(Stack):
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261221l",
+            "RecsNow20261221m",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
@@ -261,7 +261,7 @@ class NookStack(Stack):
                     "InvocationType": "Event",
                     "Payload": '{"name": "moonboy"}',  # Davids Wunsch 21.12.: erst nur für ihn testen
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221l"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221m"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]

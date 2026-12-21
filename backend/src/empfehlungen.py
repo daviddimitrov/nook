@@ -425,7 +425,8 @@ Schon auf der Merkliste oder gerade am Lesen (nicht empfehlen):
 Abgelehnte Vorschläge (nicht empfehlen, auch nichts sehr Ähnliches):
 {chr(10).join(line(n["title"], n.get("author")) for n in nope) or "- nichts"}
 
-Lieblingsbücher ihrer Freund:innen (nimm die, die zu ihr passen):
+Lieblingsbücher ihrer Freund:innen (das Herz von Purl: nimm jedes, das nicht klar gegen ihren Geschmack \
+oder ihre Nie-Genres geht, und setze sie nach vorne):
 {chr(10).join(loved) or "- keine"}
 
 Neuerscheinungen und bald erscheinende Bücher auf Deutsch (nimm nur die, die wirklich zu ihr passen):
@@ -435,7 +436,7 @@ Regeln:
 - Nur echte Bücher, die es auf Deutsch gibt. Deutscher Titel und Autor:in wie im deutschen Buchhandel.
 - Nichts, was sie schon gelesen hat, auch keine andere Ausgabe oder Übersetzung davon.
 - Reihen: nur den nächsten Band nach dem zuletzt gelesenen oder Band 1 einer neuen Reihe.
-- Mische Freundes-Lieblinge, Neuerscheinungen und ältere Perlen.
+- Zuerst die Freundes-Lieblinge, danach Neuerscheinungen und ältere Perlen gemischt.
 - grund: ein Satz auf Deutsch in du-Form, höchstens 70 Zeichen, persönlich und konkret, keine Zahlen. \
 Beispiel: „Weil du „Der Name des Windes“ geliebt hast: gleiche poetische Sprache“.
 - passt: 5 = Volltreffer bis 1 = Wagnis.
@@ -575,7 +576,8 @@ def build(sub, today=None):
         if sum(1 for w, _, _ in chosen.values() if usable(w)) >= MIN_RESULTS:
             break
     works = [w for w, _, _ in chosen.values()]
-    best = [c for c in chosen.values() if c[0].get("enriched") and usable(c[0])][:SIZE]
+    best = [c for c in chosen.values() if c[0].get("enriched") and usable(c[0])]
+    best = sorted(best, key=lambda c: not c[2])[:SIZE]  # Freundes-Lieblinge vorne (Davids Wunsch 21.12.)
     if best or not (current(sub) or {}).get("items"):  # leer (z. B. Budget aus) überschreibt keine volle Liste
         publish(sub, [rec(w, p, who, today) for w, p, who in best], today)
     for w in works:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
