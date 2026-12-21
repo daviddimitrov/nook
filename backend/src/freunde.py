@@ -233,14 +233,24 @@ def surnames(author):
     return {buecher.norm((n.strip().split() or [""])[-1]) for n in (author or "").split(",")} - {""}
 
 
+def title_parts(title):
+    """Titelteile ohne Bandnummern: „Die Gefährten (Der Herr der Ringe 1)“ = {diegefährten, derherrderringe}."""
+    parts = re.split(r"[:()\u2013.\-]|\b(?:band|bd|teil)\b|\d+", (title or "").lower())
+    return {buecher.norm(p) for p in parts} - {""}
+
+
 def same_book(a, b):
-    """Gleiches Werk: gleiche ID, sonst ein gemeinsamer Autoren-Nachname und dazu gleicher Titel ohne Untertitel
-    oder gleiches Erstausgabe-Jahr (Übersetzung: „Der Report der Magd“ = „The Handmaid's Tale“)."""
-    if a["SK"] == b["SK"]:
+    """Gleiches Werk: gleiche ID oder gleiches Open-Library-Werk (Übersetzung: „Der Report der Magd“ = „The Handmaid's
+    Tale“), sonst ein gemeinsamer Autoren-Nachname und dazu gleicher Titel ohne Untertitel, alle Titelteile des einen
+    im anderen (Band einer Reihe anders geschrieben, Gesamtausgabe = jeder Band) oder gleiches Erstausgabe-Jahr."""
+    if a["SK"] == b["SK"] or (a.get("ol_key") and a.get("ol_key") == b.get("ol_key")):
         return True
     sa, sb = surnames(a.get("author")), surnames(b.get("author"))
     if buecher.norm(a["title"]) == buecher.norm(b["title"]):
         return not sa or not sb or bool(sa & sb)
+    pa, pb = title_parts(a["title"]), title_parts(b["title"])
+    if sa & sb and pa and pb and (pa <= pb or pb <= pa):
+        return True
     # shortcut: zwei Werke derselben Person aus demselben Jahr gelten als eins, selten; sonst Werk-ID nötig
     return bool(sa & sb) and bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
 

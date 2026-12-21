@@ -133,7 +133,7 @@ def gelesen(sub, bid, title, rating, year=2026, author="Eva Muster", pages=None)
 
 
 def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
-    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages", "fill_authors"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_works", "fill_pages", "fill_authors"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     david, judith, lena = people
     befreunden(david, judith, "u2", "u1")
@@ -208,7 +208,7 @@ def test_umzug_aus_quarto_einmalig(profile, monkeypatch):
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK_SEED#v1"})
     qt.put_item(Item={"PK": "USER#q2", "SK": "BOOK#x", "title": "Fremd", "status": "merk"})
     monkeypatch.setenv("NOOK_IMPORT", "David=David, lena=niemand")
-    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_pages", "fill_authors"):
+    for f in ("fill_covers", "fill_genres", "fill_first_years", "fill_works", "fill_pages", "fill_authors"):
         monkeypatch.setattr(buecher, f, lambda *a: None)
     assert [b["id"] for b in call("GET", "/api/books")[1]] == ["sheet-0"]
     qt.put_item(Item={"PK": "USER#q1", "SK": "BOOK#neu", "title": "Neu", "status": "merk"})
@@ -362,3 +362,30 @@ def test_purge_raeumt_konto_ohne_login_auf(people):
     assert [i for i in freunde.table.scan()["Items"] if i["PK"] != "GONE" and "z1" in str(i)] == []
     assert call("GET", "/api/me", sub="z1", name="yes")[0] == 401
     assert call("GET", "/api/users", query={"name": "yes"})[0] == 404
+
+
+def test_uebersetzung_ueber_open_library_werk(people):
+    """Erstausgabe-Jahr fehlt oder ist falsch, das Werk stimmt: gemeinsam gelesen, kein Tipp."""
+    david, judith, _ = people
+    befreunden(david, judith, "u2", "u1")
+    gelesen("u1", "a", "Der Report der Magd", 2, author="Margaret Atwood")
+    gelesen("u2", "x", "The Handmaid's Tale", 3, author="Margaret Atwood")
+    for sub, bid in (("u1", "a"), ("u2", "x")):
+        buecher.table.update_item(
+            Key=buecher.key(sub, bid),
+            UpdateExpression="SET ol_key = :k",
+            ExpressionAttributeValues={":k": "/works/OL675783W"},
+        )
+    assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Der Report der Magd"]
+    assert david("GET", "/api/friends/u2/loved")[1] == []
+
+
+def test_baende_einer_reihe_anders_geschrieben():
+    b = lambda sk, title: {"SK": sk, "title": title, "author": "J. R. R. Tolkien"}  # noqa: E731
+    mein = b("a", "Die Gefährten (Der Herr der Ringe 1)")
+    assert freunde.same_book(mein, b("x", "Der Herr der Ringe - Band 1 - Die Gefährten"))
+    assert freunde.same_book(mein, b("x", "Der Herr der Ringe Bd. 1 Die Gefährten"))
+    assert freunde.same_book(mein, b("x", "Der Herr der Ringe"))  # Gesamtausgabe
+    assert not freunde.same_book(mein, b("x", "Die zwei Türme (Der Herr der Ringe 2)"))
+    assert not freunde.same_book(mein, b("x", "Der Herr der Ringe - Band 2 - Die zwei Türme"))
+    assert not freunde.same_book(b("a", "1984"), b("x", "1985"))

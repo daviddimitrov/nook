@@ -8,6 +8,7 @@ from conftest import USER, call
 
 OPENLIBRARY = buecher.openlibrary  # echte Funktion, die Fixture ersetzt sie sonst
 FIRST_YEAR = buecher.first_year
+WORK_KEY = buecher.work_key
 DNB_HINTS = buecher.dnb_hints
 CLASSIFY = buecher.classify
 PAGE_COUNT = buecher.page_count
@@ -46,6 +47,7 @@ def fake_google(monkeypatch):
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(buecher, "openlibrary", lambda title, author: None)
     monkeypatch.setattr(buecher, "first_year", lambda title, author: None)
+    monkeypatch.setattr(buecher, "work_key", lambda title, author: None)
     monkeypatch.setattr(buecher, "dnb_hints", lambda title, author: [])
     monkeypatch.setattr(buecher, "classify", lambda title, author, hints: [])
     monkeypatch.setattr(buecher, "page_count", lambda title, author: None)
@@ -572,3 +574,27 @@ def test_suche_blaettert_per_startindex(monkeypatch):
     monkeypatch.setattr(buecher, "google", lambda **kw: seen.append(kw.get("startIndex")) or [])
     assert buecher.search("crouch", page=2) == []
     assert set(seen) == {80}
+
+
+def test_werk_per_freier_suche_mit_nachname(monkeypatch):
+    docs = [
+        {"key": "/works/OL1W", "author_name": ["Jemand Anders"]},
+        {"key": "/works/OL675783W", "author_name": ["Margaret Atwood"]},
+    ]
+    seen = []
+
+    class Resp(io.BytesIO):
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def urlopen(request, timeout):
+        seen.append(request.full_url)
+        return Resp(json.dumps({"docs": docs}).encode())
+
+    monkeypatch.setattr(buecher.urllib.request, "urlopen", urlopen)
+    assert WORK_KEY("Der Report der Magd: Roman", "Margaret Atwood") == "/works/OL675783W"
+    assert "q=Der+Report+der+Magd+Margaret+Atwood" in seen[0]
+    assert WORK_KEY("Unbekannt", "Niemand Hier") is None
