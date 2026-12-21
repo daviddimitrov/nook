@@ -126,11 +126,6 @@ def test_ablehnen_und_entfernen(people):
     assert david("GET", "/api/friends")[1]["friends"] == []
 
 
-@pytest.fixture(autouse=True)
-def no_open_library(monkeypatch):
-    monkeypatch.setattr(buecher, "work_key", lambda title, author: None)
-
-
 def gelesen(sub, bid, title, rating, year=2026, author="Eva Muster", pages=None):
     item = {**buecher.key(sub, bid), "title": title, "author": author, "status": "gelesen", "rating": rating}
     item |= {"year": year, **({"pages": pages} if pages else {})}
@@ -370,13 +365,17 @@ def test_purge_raeumt_konto_ohne_login_auf(people):
 
 
 def test_uebersetzung_ueber_open_library_werk(people, monkeypatch):
-    """Erstausgabe-Jahr fehlt, das Werk stimmt: gemeinsam gelesen, kein Tipp. Werk wird beim Profil nachgeschlagen,
+    """Erstausgabe-Jahr fehlt, das Werk stimmt: gemeinsam gelesen, kein Tipp. Werk kommt aus dem Nachtlauf,
     der Freund muss Purl nicht öffnen."""
+    import empfehlungen
+
     monkeypatch.setattr(buecher, "work_key", lambda title, author: "/works/OL675783W")
     david, judith, _ = people
     befreunden(david, judith, "u2", "u1")
     gelesen("u1", "a", "Der Report der Magd", 2, author="Margaret Atwood")
     gelesen("u2", "x", "The Handmaid's Tale", 3, author="Margaret Atwood")
+    assert david("GET", "/api/friends/u2/loved")[1] != []  # vor dem Nachtlauf noch kein Werk
+    assert empfehlungen.nightly({"werke": 1}, None) == {"done": 0}
     assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Der Report der Magd"]
     assert david("GET", "/api/friends/u2/loved")[1] == []
 

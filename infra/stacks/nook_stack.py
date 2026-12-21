@@ -293,6 +293,26 @@ class NookStack(Stack):
             install_latest_aws_sdk=False,
         )
 
+        # Einmal beim Deploy (21.12.): Open-Library-Werke aller Bücher (gemeinsam gelesen bei Übersetzungen)
+        cr.AwsCustomResource(
+            self,
+            "Works20261221",
+            on_create=cr.AwsSdkCall(
+                service="Lambda",
+                action="invoke",
+                parameters={
+                    "FunctionName": recs_fn.function_name,
+                    "InvocationType": "Event",
+                    "Payload": '{"werke": 1}',
+                },
+                physical_resource_id=cr.PhysicalResourceId.of("works-20261221"),
+            ),
+            policy=cr.AwsCustomResourcePolicy.from_statements(
+                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
+            ),
+            install_latest_aws_sdk=False,
+        )
+
         session_fn = function(
             "SessionFn", "session.handler", {"CLIENT_ID": client.user_pool_client_id, "APP_ORIGIN": f"https://{DOMAIN}"}
         )

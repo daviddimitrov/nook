@@ -35,6 +35,13 @@ def create(name):
 
 
 @pytest.fixture(autouse=True)
+def no_open_library(monkeypatch):
+    import buecher
+
+    monkeypatch.setattr(buecher, "work_key", lambda title, author: None)
+
+
+@pytest.fixture(autouse=True)
 def db():
     create("nook-test")
     yield dbmod.table

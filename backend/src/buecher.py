@@ -812,11 +812,11 @@ def fill_first_years(items):
         save(i)
 
 
-def fill_works(items):
-    """Open-Library-Werk einmal je Buch (neu mit WORK_V), damit Übersetzungen als gleiches Buch zählen."""
+def fill_works(items, limit=24):
+    """Open-Library-Werk einmal je Buch (neu mit WORK_V), damit Übersetzungen als gleiches Buch zählen.
+    Höchstens limit je Aufruf, damit die 29 s der API reichen; der Nachtlauf holt den Rest (limit None)."""
     todo = [i for i in items if i.get("work_v") != WORK_V]
-    # shortcut: höchstens 24 je Aufruf, damit die 29 s reichen; der Rest kommt beim nächsten Öffnen dran
-    for i, work in look(todo[:24], work_key, "Werk"):
+    for i, work in look(todo[:limit], work_key, "Werk"):
         i["work_v"] = WORK_V
         if work:
             i["ol_key"] = work
