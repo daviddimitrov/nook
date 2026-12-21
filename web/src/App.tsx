@@ -130,6 +130,7 @@ export function App({ api }: { api: NookApi }) {
           )}
         </div>
       </main>
+      <div className="statusbar-fill" aria-hidden="true" />
       <Meldungen />
     </div>
   );
