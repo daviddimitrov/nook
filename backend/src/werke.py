@@ -26,7 +26,8 @@ from decimal import Decimal
 import buecher
 from db import query_all, table
 
-ENRICH_V = 3  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover
+ENRICH_V = 4  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
+# 4: Klappentext vom Verlag (DNB)
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
 # Keine eigenen Werke: Merch, Hefte, Spiele (dazu buecher.JUNK: Sekundärliteratur, Hörbücher, Boxen)
@@ -289,6 +290,7 @@ def edition(record):
         "pages": int(pages.group(1)) if pages else None,
         "publisher": text(first("264", "b")) or None,
         "release": release_of(first("263", "a"), first("264", "c")),
+        "blurb_url": next((u for u in buecher.marc(record, "856", "u") if "services.dnb.de/plus/" in u), None),
         "hints": sorted({html.unescape(v) for v in buecher.marc(record, "655", "a")}),
     }
 
@@ -389,7 +391,10 @@ def from_edition(ed, alias=()):
         dated = bool(ed.get("release")) and not work.get("release") and work["SK"] == ed["isbn"]
         if dated:  # Werk aus der Zeit vor diesem Feld
             work["release"] = ed["release"]
-        if missing or dated:
+        linked = bool(ed.get("blurb_url")) and not work.get("blurb_url") and work["SK"] == ed["isbn"]
+        if linked:
+            work["blurb_url"] = ed["blurb_url"]
+        if missing or dated or linked:
             save(work)
         return work
     work = {"PK": "WORK", "SK": ed["isbn"], **{k: v for k, v in ed.items() if k != "orig_lang"}, "keys": keys}
@@ -423,12 +428,31 @@ def extras(work):
         out["first_year"] = first
     except Exception as e:
         print(f"Open Library {work['SK']}: {e}")
+    if work.get("blurb_url"):  # Klappentext vom Verlag (deutsch, vollständig) vor dem gekürzten von Google
+        try:
+            out["blurb"] = dnb_blurb(work["blurb_url"]) or out.get("blurb")
+        except Exception as e:
+            print(f"DNB-Klappentext {work['SK']}: {e}")
     if not out.get("cover"):  # Verlagscover bei der DNB, oft schon vor dem Erscheinen
         try:
             out["cover"] = dnb_cover(work["isbn"])
         except Exception as e:  # 404: kein Cover
             print(f"DNB-Cover {work['SK']}: {e}")
     return out
+
+
+def dnb_blurb(url):
+    """Klappentext von der DNB-Seite (HTML von buchhandel.de) als Text mit Absätzen, None wenn leer."""
+    with urllib.request.urlopen(url, timeout=6) as response:  # noqa: S310 - Adresse aus dem DNB-Datensatz
+        page = response.read().decode()
+    return blurb_text(page)
+
+
+def blurb_text(page):
+    body = re.split(r"Quelle/Source", page)[0]
+    body = re.sub(r"<br\s*/?>|</p>", "\n", body)
+    lines = [re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", "", line))).strip() for line in body.split("\n")]
+    return "\n".join(line for line in lines if line)[:2000] or None
 
 
 def dnb_cover(isbn):
