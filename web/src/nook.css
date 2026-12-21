@@ -325,13 +325,8 @@
 .stage-card small { font-size: 10px; color: var(--muted); }
 .stage-card.me { --c: #6BF5E0; transform: rotate(-6deg) translateX(10px); }
 .stage-card.fr { --c: #EC4FA8; transform: rotate(6deg) translateX(-10px) translateY(14px); }
-.stage-x { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 2; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: linear-gradient(120deg, #6BF5E0, #EC4FA8); color: #140826; box-shadow: 0 0 18px #7B6CF6; }
-.stage-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 14px 0 6px; }
-.stage-stats div { padding: 10px 0; border-radius: 16px; background: #1B0B30; border: 1px solid rgba(255, 255, 255, .11); }
-.stage-stats b { display: block; font-size: 22px; font-weight: 900; color: #6BF5E0; }
-.stage-stats small { font-size: 10px; color: var(--muted); }
 .friend-page .section-head .link-btn { margin: 0; white-space: nowrap; }
-.carousel { display: flex; gap: 10px; overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
+.carousel { display: flex; gap: 10px; overflow-x: auto; overflow-y: hidden; overscroll-behavior-x: contain; touch-action: pan-x pan-y; scroll-snap-type: x mandatory; padding-bottom: 6px; margin-bottom: 8px; scrollbar-width: none; }
 .carousel::-webkit-scrollbar { display: none; }
 .car-item { position: relative; flex: none; width: 86px; scroll-snap-align: start; display: flex; flex-direction: column; align-items: center; }
 .car-cover { width: 86px; height: 129px; border-radius: 10px; object-fit: cover; display: block; }
@@ -339,5 +334,8 @@
 .car-hearts { font-size: 10px; line-height: 1.3; }
 .car-hearts.me .hearts { color: #6BF5E0; }
 .car-hearts.fr .hearts { color: #EC4FA8; }
-.car-mk { position: absolute; right: -4px; top: 104px; width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--pink-gr); color: #fff; font-size: 14px; box-shadow: 0 0 12px var(--pink); cursor: pointer; }
-.dna-more { display: block; margin: 0 auto 4px; }
+.car-mk { position: absolute; right: 4px; top: 93px; width: 30px; height: 30px; border: 0; border-radius: 50%; display: grid; place-items: center; background: var(--pink-gr); color: #fff; font-size: 14px; box-shadow: 0 0 12px var(--pink); cursor: pointer; }
+.friend-pair { display: flex; justify-content: center; align-items: center; gap: 10px; margin-top: 4px; color: var(--muted); font-size: 22px; font-style: italic; }
+.avatar.ring-me, .avatar.ring-fr { border: 2px solid var(--c); border-radius: 50%; box-shadow: 0 0 18px -2px var(--c); }
+.avatar.ring-me { --c: #6BF5E0; }
+.avatar.ring-fr { --c: #EC4FA8; }

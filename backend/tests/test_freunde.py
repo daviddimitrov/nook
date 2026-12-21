@@ -287,3 +287,17 @@ def test_dna_nur_zahlen_ohne_titel_und_nur_fuer_freunde(people):
     assert body[0]["pages"] == 100 and body[0]["rating"] == 1
     assert "title" not in body[0] and "author" not in body[0] and "cover" not in body[0]
     assert david("GET", "/api/friends/u3/dna")[0] == 404
+
+
+def test_uebersetzung_gleiches_werk_kein_tipp(people):
+    david, judith, _ = people
+    befreunden(david, judith, "u2", "u1")
+    gelesen("u1", "a", "Der Report der Magd", 3, author="Margaret Atwood")
+    gelesen("u2", "x", "The Handmaid's Tale", 3, author="Margaret Atwood")
+    gelesen("u2", "y", "Oryx and Crake", 3, author="Margaret Atwood")
+    for sub, bid, year in (("u1", "a", 1985), ("u2", "x", 1985), ("u2", "y", 2003)):
+        buecher.table.update_item(
+            Key=buecher.key(sub, bid), UpdateExpression="SET first_year = :y", ExpressionAttributeValues={":y": year}
+        )
+    assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Der Report der Magd"]
+    assert [b["title"] for b in david("GET", "/api/friends/u2/loved")[1]] == ["Oryx and Crake"]

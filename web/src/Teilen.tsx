@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 
+import { gross } from "./Avatar";
 import { errorText, type NookApi } from "./api";
 import type { Book, Friend } from "./types";
 
@@ -37,7 +38,7 @@ export function ShareSheet({ api, book, onClose, onSent }: { api: NookApi; book:
         <div className="share-checks">
           {friends?.map((f) => (
             <button key={f.id} type="button" className={`share-check${picked.includes(f.id) ? " on" : ""}`} aria-pressed={picked.includes(f.id)} onClick={() => toggle(f.id)}>
-              <i className={`bi ${picked.includes(f.id) ? "bi-check-circle-fill" : "bi-circle"}`} /> {f.name}
+              <i className={`bi ${picked.includes(f.id) ? "bi-check-circle-fill" : "bi-circle"}`} /> {gross(f.name)}
             </button>
           ))}
         </div>
