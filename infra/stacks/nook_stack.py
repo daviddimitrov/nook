@@ -193,7 +193,9 @@ class NookStack(Stack):
             layers=[crypto_layer],
         )
         table.grant_read_write_data(api_fn)
-        api_fn.add_to_role_policy(iam.PolicyStatement(actions=["cognito-idp:AdminDeleteUser"], resources=[pool.user_pool_arn]))
+        api_fn.add_to_role_policy(
+            iam.PolicyStatement(actions=["cognito-idp:AdminDeleteUser"], resources=[pool.user_pool_arn])
+        )
         ddb.Table.from_table_name(self, "QuartoTable", QUARTO_TABLE).grant_read_data(api_fn)
         # Genre-Einordnung und Empfehlungen mit Claude Haiku (EU-Profil verteilt auf EU-Regionen)
         haiku = iam.PolicyStatement(
