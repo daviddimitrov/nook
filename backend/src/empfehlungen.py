@@ -17,7 +17,6 @@ Datenmodell (PK USER#<sub>):
 """
 
 import json
-import os
 import re
 import time
 from collections import defaultdict
@@ -38,9 +37,7 @@ ROUNDS = 2
 PICKS = 100  # so viele schlägt der Leseberater vor; nach den Prüfungen bleiben bis zu SIZE
 NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 EVERY_DAYS = 30
-GAP = 600  # Testkonten: nach Änderung höchstens alle 10 Minuten neu rechnen (Davids Wunsch 21.12.)
-WAIT_MIN = 60  # erst kurz sammeln: mehrere Genre-Tipper hintereinander = ein Lauf
-REC_V = 2  # Verfahren der Liste: 2 = Leseberater; ältere werden beim nächsten Nachtlauf neu gerechnet
+REC_V = 3  # Verfahren der Liste; ältere rechnet der nächste Nachtlauf neu (3: alle in der Nacht 22.12.)
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
 TESTERS = {"moonboy"}  # Davids Testkonto: höheres Abfrage-Budget zum Ausprobieren (Davids Wunsch 21.12.)
@@ -675,12 +672,6 @@ def nightly(event, context):
     {"name": "moonboy"}: nur diese Person (Name im Profil), sofort."""
     event = event or {}
     today = date.today()
-    if event.get("wait") is not None:  # nach Änderung: warten, dann frischer Lauf (eigene 15 Minuten)
-        time.sleep(int(event["wait"]))
-        lambda_client.invoke(
-            FunctionName=context.function_name, InvocationType="Event", Payload=json.dumps({"sub": event["sub"]})
-        )
-        return {"done": 0}
     if event.get("sub"):
         return {"done": int(run(event["sub"], today))}
     # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
@@ -713,7 +704,7 @@ def run(sub, today):
     key = {"PK": f"USER#{sub}", "SK": "REC_META"}
     table.update_item(
         Key=key,
-        UpdateExpression="SET started_at = :t REMOVE pending_at",
+        UpdateExpression="SET started_at = :t",
         ExpressionAttributeValues={":t": datetime.now().isoformat(timespec="seconds")},
     )
     for attempt in range(1, ATTEMPTS + 1):
@@ -746,29 +737,6 @@ def run(sub, today):
         ExpressionAttributeValues={":e": error},
     )
     return False
-
-
-def changed(sub, name, now=None):
-    """Buch ignoriert oder Genres geändert: nur Testkonten bekommen gleich eine neue Liste, frühestens 10 Minuten
-    nach dem letzten Start (alle anderen erst nach 30 Tagen, Davids Entscheidung 21.12.)."""
-    if (name or "").lower() not in TESTERS:
-        return False
-    now = now or datetime.now()
-    key = {"PK": f"USER#{sub}", "SK": "REC_META"}
-    meta = table.get_item(Key=key).get("Item") or {}
-    stale = (now - timedelta(seconds=GAP + 900)).isoformat(timespec="seconds")
-    if meta.get("pending_at", "") > stale:
-        return False  # Lauf steht schon an und nimmt die Änderung mit
-    since = (now - datetime.fromisoformat(meta["started_at"])).total_seconds() if meta.get("started_at") else GAP
-    table.update_item(
-        Key=key, UpdateExpression="SET pending_at = :t", ExpressionAttributeValues={":t": now.isoformat("T", "seconds")}
-    )
-    lambda_client.invoke(
-        FunctionName=os.environ["RECS_FN"],
-        InvocationType="Event",
-        Payload=json.dumps({"sub": sub, "wait": int(max(WAIT_MIN, GAP - since))}),
-    )
-    return True
 
 
 # ---------- API ----------

@@ -226,9 +226,6 @@ class NookStack(Stack):
         table.grant_read_write_data(recs_fn)
         recs_fn.add_to_role_policy(haiku)
         recs_fn.add_to_role_policy(sonnet)
-        # Testkonten: nach Änderung (Buch ignoriert, Genres) startet die API einen Lauf
-        api_fn.add_environment("RECS_FN", recs_fn.function_name)
-        recs_fn.grant_invoke(api_fn)
         # Nachtlauf startet je Person einen eigenen Lauf derselben Lambda (Name erst beim Deploy bekannt: Muster)
         recs_fn.add_to_role_policy(
             iam.PolicyStatement(

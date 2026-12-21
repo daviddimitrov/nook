@@ -173,8 +173,6 @@ def welcome_books(me, p, q, body):
 
 def books_update(me, p, q, body):
     book = buecher.update(me["sub"], p["id"], body)
-    if book and "recIgnore" in body:
-        empfehlungen.changed(me["sub"], me["name"])
     return (200, book) if book else (404, {"message": "Nicht gefunden"})
 
 
@@ -230,7 +228,6 @@ def me_put(me, p, q, body):
             UpdateExpression="SET rec_genres = :g",
             ExpressionAttributeValues={":g": genres},
         )
-        empfehlungen.changed(me["sub"], me["name"])
     if "avatar" in body:
         freunde.set_avatar(me["sub"], body.get("avatar"))
     return 204, None
