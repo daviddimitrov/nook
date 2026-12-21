@@ -353,3 +353,28 @@
 .regal-hit small { color: var(--muted); }
 .regal-foot { display: flex; justify-content: space-between; }
 .regal-end { display: flex; flex-direction: column; gap: 12px; align-items: center; margin-top: 40px; text-align: center; }
+
+/* Viele Freunde im Rückblick: Rangliste, mit Freunden gelesen, Podest; schmalere Stapel ab 4 */
+.br-stacks.many { gap: 12px; }
+.br-stacks.many .br-stack-bar { width: 38px; }
+.br-stacks.many .br-stack b { font-size: 13px; }
+.br-stacks.many .br-stack span:last-child { font-size: 11px; }
+.br-rank { width: 100%; display: flex; flex-direction: column; gap: 6px; }
+.br-rank-row { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 5px 8px; border-radius: 12px; border: 1.5px solid transparent; }
+.br-rank-row em { font-style: normal; width: 16px; opacity: .6; font-size: 11px; }
+.br-rank-row b { width: 64px; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-rank-bar { flex: 1; height: 8px; border-radius: 4px; background: rgba(255,255,255,.08); }
+.br-rank-bar i { display: block; height: 100%; border-radius: 4px; background: var(--gr); }
+.br-rank-row strong { width: 24px; text-align: right; font-variant-numeric: tabular-nums; }
+.br-rank-row.me { border-color: var(--glow); box-shadow: 0 0 14px -4px var(--glow); }
+.br-rank-more { font-size: 12px; opacity: .6; }
+.br-with { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px 8px; width: 100%; }
+.br-with .book-cover { width: 100%; aspect-ratio: 2/3; border-radius: 8px; }
+.br-with-who { display: flex; justify-content: center; margin-top: -12px; }
+.br-with-who .avatar { margin-left: -5px; box-shadow: 0 0 0 1.5px #1B0B30; }
+.br-podium { display: flex; align-items: flex-end; gap: 8px; width: 100%; justify-content: center; margin: 14px 0; }
+.br-podium > div { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 96px; padding: 12px 4px; border-radius: 16px 16px 6px 6px; border: 1.5px solid rgba(255,255,255,.2); font-size: 13px; }
+.br-podium > div > b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.br-podium span { font-size: 36px; font-weight: 800; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.br-podium small { font-size: 11px; opacity: .7; }
+.br-podium .first { padding-top: 34px; border-color: var(--glow); box-shadow: 0 0 18px -4px var(--glow); }

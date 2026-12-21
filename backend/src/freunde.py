@@ -291,7 +291,7 @@ def together(sub, year):
             else:
                 entry |= {"id": "", "title": "", "author": "", "cover": None}
             books.append(entry)
-        out.append({"name": name, "books": books})
+        out.append({"name": name, "avatar": avatar_of(other), "books": books})
     return out
 
 

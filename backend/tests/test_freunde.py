@@ -152,6 +152,7 @@ def test_gemeinsam_gelesen_und_rueckblick(people, monkeypatch):
     status, body = david("GET", "/api/books/together", query={"year": "2026"})
     assert status == 200
     j = next(p for p in body if p["name"] == "judith")
+    assert j["avatar"]  # Profilbild für die Rangliste im Rückblick
     shared = [b for b in j["books"] if b["title"]]
     assert [(b["title"], b["rating"], b["pages"]) for b in shared] == [("Eva", 3, 300)]
     hidden = next(b for b in j["books"] if not b["title"])

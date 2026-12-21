@@ -138,6 +138,7 @@ export interface Share {
 /** Für den Rückblick: Bücher eines Freunds im Jahr. Nicht gemeinsam gelesene ohne Titel (nur Herzen und Seiten). */
 export interface Partner {
   name: string;
+  avatar?: string;
   books: { id: string; title: string; author: string; cover: string | null; rating: number; pages: number | null }[];
 }
 
