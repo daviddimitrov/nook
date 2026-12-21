@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
 
-import { Avatar } from "./Avatar";
+import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
@@ -558,7 +558,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const [partners, setPartners] = useState<Partner[]>([]);
   const [me, setMe] = useState<string | null>(null);
   useEffect(() => {
-    api.booksTogether(life ? "alle" : y.year).then(setPartners, () => undefined);
+    api.booksTogether(life ? "alle" : y.year).then((ps) => setPartners(ps.map((p) => ({ ...p, name: gross(p.name) }))), () => undefined);
     api.me().then((m) => setMe(m.avatar), () => undefined);
   }, [api, y.year, life]);
   // Freunde ohne gelesenes Buch im Zeitraum stehen trotzdem in der Rangliste
