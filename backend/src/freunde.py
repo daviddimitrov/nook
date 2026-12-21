@@ -9,6 +9,7 @@ Datenmodell (PK / SK):
 - USER#<sub> / SHARE#<zeit>.<von>: geteiltes Buch an mich (Blase), läuft nach 14 Tagen ab (TTL expires)
 - SIGNUP#<name> / SIGNUP: by (wer eingeladen hat, "" beim Startlink), vom Pre-Sign-up geschrieben, läuft nach 1 Tag ab
 - FREIGABE / <sub>: name, by, at: neues Konto wartet auf Freigabe durch ADMIN (PROFILE hat dann pending)
+- GONE / <sub>: abgelehntes Konto, sein alter Login bekommt 401 (TTL 1 Tag)
 """
 
 import os
@@ -47,6 +48,8 @@ def ensure_profile(sub, name):
     Gibt zurück, ob das Konto noch wartet."""
     profile = get(user_key(sub, "PROFILE"))
     if profile is None:
+        if get({"PK": "GONE", "SK": sub}):
+            raise PermissionError("Konto abgelehnt")
         signup = get({"PK": f"SIGNUP#{name.lower()}", "SK": "SIGNUP"})
         if signup is None:  # Konten von vor der Freigabe-Pflicht
             table.put_item(Item={**user_key(sub, "PROFILE"), "name": name})
@@ -96,7 +99,21 @@ def reject(sub):
         raise ValueError("Keine Freigabe offen")
     delete_account(sub)
     table.delete_item(Key={"PK": "FREIGABE", "SK": sub})
+    gone(sub)
     return item["name"]
+
+
+def gone(sub):
+    """Der alte Login gilt noch bis zu einem Tag: so legt er kein neues Profil an."""
+    table.put_item(Item={"PK": "GONE", "SK": sub, "expires": int(time.time()) + 86400})
+
+
+def purge(name):
+    """Einmalig beim Deploy: Konto ohne Cognito-Login aufräumen (abgelehnt vor dem GONE-Fix)."""
+    item = get({"PK": f"NAME#{name.lower()}", "SK": "NAME"})
+    if item:
+        delete_account(item["sub"])
+        gone(item["sub"])
 
 
 def name_of(sub):

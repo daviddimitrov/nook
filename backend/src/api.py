@@ -472,6 +472,9 @@ def respond(status, body):
 
 
 def handler(event, context):
+    if "purge" in event:  # nur per Lambda-Invoke beim Deploy, HTTP-Events haben kein solches Feld
+        freunde.purge(event["purge"])
+        return {"ok": True}
     method = event.get("requestContext", {}).get("http", {}).get("method", "")
     path = event.get("rawPath", "")
     hits = ((fn, re.fullmatch(pattern, path)) for verb, pattern, fn in ROUTES if verb == method)
@@ -481,9 +484,13 @@ def handler(event, context):
     fn, match = found
     c = claims(event)
     name = c.get("cognito:username") or c.get("username")
+    try:
+        pending = freunde.ensure_profile(c["sub"], name) if c.get("sub") and name else False
+    except PermissionError:  # abgelehntes Konto mit noch gültigem Login
+        name = None
     if fn not in PUBLIC and not (c.get("sub") and name):
         return respond(401, {"message": "Nicht angemeldet"})
-    me = {"sub": c.get("sub"), "name": name, "pending": freunde.ensure_profile(c["sub"], name) if name else False}
+    me = {"sub": c.get("sub"), "name": name, "pending": pending}
     if me["pending"] and fn not in WAITING:
         return respond(403, {"message": "Wartet auf Freigabe"})
     body = body_of(event)
