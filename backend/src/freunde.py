@@ -251,7 +251,7 @@ def same_book(a, b):
     if not sa & sb:
         return False
     pa, pb = title_parts(a["title"]), title_parts(b["title"])
-    if pa and pb and (pa <= pb or pb <= pa):
+    if pa and pb and (pa.issubset(pb) or pb.issubset(pa)):
         return True
     # shortcut: zwei Werke derselben Person aus demselben Jahr gelten als eins, selten; sonst Werk-ID nötig
     return bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
