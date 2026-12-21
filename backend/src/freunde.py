@@ -248,11 +248,13 @@ def same_book(a, b):
     sa, sb = surnames(a.get("author")), surnames(b.get("author"))
     if buecher.norm(a["title"]) == buecher.norm(b["title"]):
         return not sa or not sb or bool(sa & sb)
+    if not sa & sb:
+        return False
     pa, pb = title_parts(a["title"]), title_parts(b["title"])
-    if sa & sb and pa and pb and (pa <= pb or pb <= pa):
+    if pa and pb and (pa <= pb or pb <= pa):
         return True
     # shortcut: zwei Werke derselben Person aus demselben Jahr gelten als eins, selten; sonst Werk-ID nötig
-    return bool(sa & sb) and bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
+    return bool(a.get("first_year")) and a.get("first_year") == b.get("first_year")
 
 
 def read(items):
