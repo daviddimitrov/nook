@@ -484,6 +484,7 @@ def handler(event, context):
     fn, match = found
     c = claims(event)
     name = c.get("cognito:username") or c.get("username")
+    pending = False
     try:
         pending = freunde.ensure_profile(c["sub"], name) if c.get("sub") and name else False
     except PermissionError:  # abgelehntes Konto mit noch gültigem Login
