@@ -7,6 +7,7 @@ import pytest
 
 import buecher
 import empfehlungen
+import freunde
 import werke
 from conftest import call
 
@@ -150,13 +151,13 @@ def welt(db, profile, netz, monkeypatch):
 def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert empfehlungen.build("u1", TODAY) == 2
     _, recs = call("GET", "/api/recs")
-    assert [r["title"] for r in recs] == ["Drachen", "Bestseller"]
-    drachen, bestseller = recs
+    assert [r["title"] for r in recs] == ["Bestseller", "Drachen"]  # Freundes-Lieblinge an 2., 5., 8. Stelle
+    bestseller, drachen = recs
     why = {k: drachen.pop(k) for k in ("band", "head", "bars", "release", "status")}
     assert why == {
         "band": 5,
         "head": "Freundin mag Drachen",
-        "bars": [{"label": "X", "level": 5, "hearts": 3, "friend": True}],
+        "bars": [{"label": "X", "level": 5, "hearts": 3, "friend": True, "avatar": freunde.avatar_of("u2")}],
         "release": None,
         "status": None,
     }
@@ -538,3 +539,8 @@ def test_testkonto_neu_rechnen_hoechstens_alle_10_minuten(db, monkeypatch):
     )
     assert empfehlungen.changed("u1", "moonboy", t + timedelta(minutes=3))
     assert invoked[-1] == {"sub": "u1", "wait": 480}
+
+
+def test_freunde_gemischt():
+    chosen = [(n, None, ["f"] if n.startswith("f") else []) for n in ["f1", "f2", "f3", "o1", "o2", "o3", "o4"]]
+    assert [c[0] for c in empfehlungen.mix(chosen)] == ["o1", "f1", "o2", "o3", "f2", "o4", "f3"]

@@ -290,6 +290,7 @@ def friend_books(sub, mine, today):
     haben, beste 60."""
     scores, who = {}, defaultdict(list)
     for other, name in freunde.friend_ids(sub):
+        avatar = freunde.avatar_of(other)
         theirs = query_all(f"USER#{other}", "BOOK#")
         agree = agreement(mine, theirs)
         for t in rated(theirs):
@@ -297,7 +298,7 @@ def friend_books(sub, mine, today):
                 k = (buecher.norm(t["title"]), surname(t.get("author")))
                 old = scores.get(k, (0, t))
                 scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
-                who[k].append((name, int(t["rating"])))
+                who[k].append((name, int(t["rating"]), avatar))
     best = sorted(scores.items(), key=lambda s: -s[1][0])[:60]
     return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), p, who[k]) for k, (p, t) in best]
 
@@ -388,7 +389,7 @@ def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     love = [g for g, v in prefs.items() if v == "love"]
     never = [g for g, v in prefs.items() if v == "no"]
     shelf = [line(b["title"], b.get("author")) for b in mine if b.get("rating") is None]
-    loved = [f"{line(t, a)} (♥♥♥ von {', '.join(gross(n) for n, _ in who)})" for t, a, _, _, who in friends]
+    loved = [f"{line(t, a)} (♥♥♥ von {', '.join(gross(n) for n, *_ in who)})" for t, a, _, _, who in friends]
     fresh_ = [
         f"[N{n}] {e['title']} – {e['author']} ({e.get('publisher') or '?'}, "
         f"{'erscheint ' if status(e.get('release'), today)[0] == 'bald' else ''}"
@@ -577,7 +578,7 @@ def build(sub, today=None):
             break
     works = [w for w, _, _ in chosen.values()]
     best = [c for c in chosen.values() if c[0].get("enriched") and usable(c[0])]
-    best = sorted(best, key=lambda c: not c[2])[:SIZE]  # Freundes-Lieblinge vorne (Davids Wunsch 21.12.)
+    best = mix(best)[:SIZE]
     if best or not (current(sub) or {}).get("items"):  # leer (z. B. Budget aus) überschreibt keine volle Liste
         publish(sub, [rec(w, p, who, today) for w, p, who in best], today)
     for w in works:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
@@ -591,6 +592,15 @@ def build(sub, today=None):
     return len(best)
 
 
+def mix(chosen):
+    """Freundes-Lieblinge zwischen die anderen: jedes dritte Buch (2., 5., 8. …), Rest hinten (Davids Wunsch 21.12.)."""
+    friends, others = [c for c in chosen if c[2]], [c for c in chosen if not c[2]]
+    out = []
+    while friends or others:
+        out.append(friends.pop(0) if friends and (len(out) % 3 == 1 or not others) else others.pop(0))
+    return out
+
+
 def rec(work, pick, who, today):
     # Neuauflage alter Bücher ist nicht neu: Erstausgabe (Open Library) höchstens ein Jahr vor dieser
     first, day_ = work.get("first_year"), release_day(work.get("release"))
@@ -600,7 +610,7 @@ def rec(work, pick, who, today):
     except (TypeError, ValueError):
         band = 3
     # Nutzernamen wie überall in Purl mit großem Anfangsbuchstaben
-    chips = [{"label": gross(n), "hearts": h, "friend": True, "level": 5} for n, h in who[:2]]
+    chips = [{"label": gross(n), "hearts": h, "friend": True, "level": 5, "avatar": a} for n, h, a in who[:2]]
     return {
         "id": work.get("googleId") or work["SK"],
         "work": work["SK"],
@@ -777,6 +787,7 @@ def to_dto(i, today=None):
                 "level": int(b["level"]),
                 "hearts": int(b.get("hearts") or 0),
                 "friend": bool(b.get("friend")),
+                **({"avatar": b["avatar"]} if b.get("avatar") else {}),
             }
             for b in (i.get("why") or {}).get("bars", [])
         ],
