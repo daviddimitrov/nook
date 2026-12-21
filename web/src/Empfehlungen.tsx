@@ -1,19 +1,22 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
 import { cache, errorText, type NookApi } from "./api";
 import { gross } from "./Avatar";
-import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
 import type { Rec } from "./types";
 
 /** Ab so vielen Pixeln zählt ein Wisch. */
-export const SWIPE_PX = 50;
+export const SWIPE_PX = 40;
 
-/** Wisch auf der Story: links = nächstes Buch, rechts = voriges, hoch = Klappentext, runter = zurück. */
-export function gestureOf(dx: number, dy: number): "next" | "prev" | "up" | "down" | null {
-  if (Math.abs(dx) < SWIPE_PX && Math.abs(dy) < SWIPE_PX) return null;
-  if (Math.abs(dy) > Math.abs(dx)) return dy < 0 ? "up" : "down";
-  return dx < 0 ? "next" : "prev";
+/** Wisch im Karussell: nach links = nächstes Buch, nach rechts = voriges. */
+export function gestureOf(dx: number): "next" | "prev" | null {
+  return dx <= -SWIPE_PX ? "next" : dx >= SWIPE_PX ? "prev" : null;
+}
+
+/** Höchstens 7 Punkte rund um das aktuelle Buch. */
+export function dotRange(i: number, n: number): [number, number] {
+  const from = Math.max(0, Math.min(i - 3, n - 7));
+  return [from, Math.min(n, from + 7)];
 }
 
 export const BANDS = ["", "Mal was anderes", "Passt gut", "Sehr passend", "Starke Wahl", "Volltreffer"];
@@ -44,17 +47,19 @@ const RECS = "recs.v2";
 const BADGE = { brandneu: "Brandneu", neu: "Neu" } as const;
 
 function Hearts({ n }: { n: number }) {
-  return <span className="rs-hearts">{Array.from({ length: n }, (_, k) => <i key={k} className="bi bi-heart-fill" />)}</span>;
+  return <span className="rc-hearts">{Array.from({ length: n }, (_, k) => <i key={k} className="bi bi-heart-fill" />)}</span>;
 }
 
-/** Empfehlungen als Story (Entwurf C): ein Buch je Seite. Wischen blättert, hoch = Klappentext,
- *  Knöpfe: Nicht für mich (nie wieder) und Merkliste. */
+/** Empfehlungen als Karussell (Entwurf C, 21.12.): Nachbar-Cover schauen rein, wischen oder antippen blättert.
+ *  Klappentext klappt auf. Alles passt ohne Scrollen auf den Bildschirm. */
 export function Empfehlungen({ api }: { api: NookApi }) {
   const [recs, setRecs] = useState<Rec[] | null>(() => cache.get<Rec[]>(RECS));
   const [at, setAt] = useState(0);
   const [open, setOpen] = useState(false);
   const [now, setNow] = useState(Date.now());
-  const start = useRef<{ x: number; y: number } | null>(null);
+  const [height, setHeight] = useState<number | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const start = useRef<number | null>(null);
 
   useEffect(() => {
     api.recs().then((all) => {
@@ -67,6 +72,14 @@ export function Empfehlungen({ api }: { api: NookApi }) {
     const t = setInterval(() => setNow(Date.now()), 60_000);
     return () => clearInterval(t);
   }, []);
+  const loaded = recs !== null;
+  // Bis zum unteren Bildschirmrand, nicht weiter: kein Scrollen
+  useLayoutEffect(() => {
+    const fit = () => box.current && setHeight(window.innerHeight - box.current.getBoundingClientRect().top - 12);
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [loaded]);
 
   if (recs === null) return <div className="empty">Lädt …</div>;
   if (!recs.length) return <div className="empty">Gerade keine Empfehlungen. Neue kommen in der Nacht.</div>;
@@ -91,91 +104,73 @@ export function Empfehlungen({ api }: { api: NookApi }) {
     );
   };
   // Cover lädt nicht oder ist nur ein Platzhalter: Buch still überspringen (nicht ablehnen)
-  const drop = () => setRecs(recs.filter((x) => x.id !== r.id));
+  const drop = (id: string) => setRecs((all) => all && all.filter((x) => x.id !== id));
+  const img = (x: Rec, className: string, onClick?: () => void) => (
+    <img
+      key={x.id}
+      className={className}
+      src={x.cover ?? ""}
+      alt=""
+      onClick={onClick}
+      onError={() => drop(x.id)}
+      onLoad={(e) => e.currentTarget.naturalWidth < 60 && drop(x.id)}
+    />
+  );
   const cd = r.status === "bald" ? countdown(r.release, now) : null;
-  const friends = r.bars.filter((b) => b.friend);
+  const [from, to] = dotRange(i, recs.length);
 
   return (
-    <div
-      className="rs"
-      onPointerDown={(e) => (start.current = { x: e.clientX, y: e.clientY })}
-      onPointerUp={(e) => {
-        const s = start.current;
-        start.current = null;
-        if (!s || (e.target as HTMLElement).closest("button")) return;
-        const g = gestureOf(e.clientX - s.x, e.clientY - s.y);
-        if (g === "up" && r.blurb) setOpen(true);
-        else if (g === "down") setOpen(false);
-        else if (g) go(i + (g === "next" ? 1 : -1));
-        else {
-          // Tippen: linkes Drittel zurück, sonst weiter (wie im Jahresrückblick)
-          const box = e.currentTarget.getBoundingClientRect();
-          go(i + (e.clientX - box.left < box.width / 3 ? -1 : 1));
-        }
-      }}
-    >
-      <Cover src={r.cover} title={r.title} className="rs-bg" eager />
-      <div className="rs-prog">{recs.map((x, k) => <i key={x.id} className={k < i ? "on" : k === i ? "cur" : ""} />)}</div>
-      <div className="rs-top"><b>Für dich</b><span>{i + 1} / {recs.length}</span></div>
-      {open ? (
-        <div className="rs-read" key={`${r.id}-read`}>
-          <div className="rs-mini">
-            <Cover src={r.cover} title={r.title} className="rs-mini-cover" />
-            <div>
-              <b>{r.title}</b>
-              <div className="muted">{r.author}</div>
-              {r.status && r.status !== "bald" && <span className="rs-badge">{BADGE[r.status]}</span>}
-            </div>
-          </div>
-          <p>{r.blurb.split(/(?<=[.!?…])\s+/).map((s, k) => <span key={k} style={{ animationDelay: `${k * 0.7}s` }}>{s} </span>)}</p>
-          {friends.map((f) => (
-            <div key={f.label} className="rs-friend">
-              <span className="rs-av">{f.label.slice(0, 1).toUpperCase()}</span>
-              <div><b>{gross(f.label)}</b> <Hearts n={f.hearts} /><div className="muted">hat es gelesen</div></div>
-            </div>
-          ))}
+    <div ref={box} className={`rc${open ? " open" : ""}`} style={height ? { height } : undefined}>
+      <div
+        className="rc-car"
+        onPointerDown={(e) => (start.current = e.clientX)}
+        onPointerUp={(e) => {
+          const g = start.current === null ? null : gestureOf(e.clientX - start.current);
+          start.current = null;
+          if (g) go(i + (g === "next" ? 1 : -1));
+        }}
+      >
+        {i > 0 && img(recs[i - 1], "rc-side l", () => go(i - 1))}
+        {i < recs.length - 1 && img(recs[i + 1], "rc-side r", () => go(i + 1))}
+        <div className="rc-main" key={r.id}>
+          {img(r, "rc-cover")}
+          {r.status && r.status !== "bald" && <span className="rc-badge">{BADGE[r.status]}</span>}
         </div>
-      ) : (
-        <div className="rs-page" key={r.id}>
-          <div className="rs-head"><span>{r.head}</span></div>
-          <div className="rs-cover-wrap">
-            <img
-              className="rs-cover"
-              src={r.cover ?? ""}
-              alt=""
-              onError={drop}
-              onLoad={(e) => e.currentTarget.naturalWidth < 60 && drop()}
-            />
-            {r.status && r.status !== "bald" && <span className="rs-badge tilt">{BADGE[r.status]}</span>}
-          </div>
-          <h2 className="rs-title">{r.title}</h2>
-          <div className="muted">{r.author}{r.status === "bald" ? ` · ${soonText(r.release)}` : r.genre ? ` · ${r.genre}` : ""}</div>
-          {cd && (
-            <div className="rs-cd"><div><b>{cd.days}</b><span>Tage</span></div><div><b>{String(cd.hours).padStart(2, "0")}</b><span>Std</span></div></div>
-          )}
-          <div className="rs-band">
-            <span>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= r.band ? "on" : ""} />)}</span>
-            {BANDS[r.band] ?? ""}
-          </div>
-          {r.bars.length > 0 && (
-            <div className="rs-eq">
+      </div>
+      <div className="rc-dots" aria-label={`${i + 1} von ${recs.length}`}>
+        {recs.slice(from, to).map((x, k) => <i key={x.id} className={from + k === i ? "on" : ""} />)}
+      </div>
+      <div className="rc-info">
+        {!open && <div className="rc-head">{r.head}</div>}
+        <h2 className="rc-title">{r.title}</h2>
+        <div className="muted">{r.author}{r.status === "bald" ? ` · ${soonText(r.release)}` : r.genre ? ` · ${r.genre}` : ""}</div>
+        {!open && (
+          <>
+            {cd && <div className="rc-cd"><b>{cd.days}</b> Tage <b>{String(cd.hours).padStart(2, "0")}</b> Std</div>}
+            <div className="rc-band">
+              <span>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= r.band ? "on" : ""} />)}</span>
+              {BANDS[r.band] ?? ""}
+            </div>
+            <div className="rc-chips">
               {r.bars.map((b) => (
-                <div key={b.label} className={b.friend ? "f" : ""}>
-                  <span>{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= b.level ? "on" : ""} />)}</span>
-                  <small>{b.friend ? gross(b.label) : b.label}{b.friend && <> <Hearts n={b.hearts} /></>}</small>
-                </div>
+                <span key={b.label} className={b.friend ? "f" : ""}>
+                  {b.friend ? gross(b.label) : b.label}
+                  {b.friend && <Hearts n={b.hearts} />}
+                  <span className="lv">{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= b.level ? "on" : ""} />)}</span>
+                </span>
               ))}
             </div>
-          )}
-        </div>
-      )}
+          </>
+        )}
+      </div>
       {r.blurb && (
-        <button type="button" className="rs-up" onClick={() => setOpen(!open)}>
-          <i className={`bi bi-chevron-double-${open ? "down" : "up"}`} />
-          {open ? "Zurück" : "Klappentext"}
+        <button type="button" className="rc-acc" onClick={() => setOpen(!open)}>
+          <b>Klappentext</b>
+          <p>{r.blurb}</p>
+          <span>{open ? "Zuklappen ▴" : "Weiterlesen ▾"}</span>
         </button>
       )}
-      <div className="rs-acts">
+      <div className="rc-acts">
         <button type="button" className="no" aria-label="Nicht für mich" onClick={() => decide("nein")}><i className="bi bi-x-lg" /></button>
         <button type="button" className="yes" aria-label="Auf die Merkliste" onClick={() => decide("merk")}><i className="bi bi-bookmark-heart-fill" /></button>
       </div>
