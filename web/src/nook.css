@@ -164,7 +164,7 @@
 .rs-cover-wrap { position: relative; margin-top: 18px; }
 .rs-cover { display: block; width: min(52vw, 210px); aspect-ratio: 2 / 3; object-fit: cover; border-radius: 14px; transform: rotate(-3deg); box-shadow: 0 0 40px -6px #EC4FA8, 0 20px 40px #0008; }
 .rs-badge { display: inline-flex; margin-top: 6px; font-weight: 800; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; padding: 5px 11px; border-radius: 14px; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); box-shadow: 0 0 18px -2px #6BF5E0; }
-.rs-badge.tilt { position: absolute; top: 34%; right: -26px; transform: rotate(6deg); }
+.rs-badge.tilt { position: absolute; top: 2px; left: -22px; margin: 0; transform: rotate(-16deg); }
 .rs-title { margin: 18px 0 2px; font-size: 22px; line-height: 1.2; }
 .rs-cd { display: flex; gap: 10px; margin-top: 12px; }
 .rs-cd div { border: 1.5px dashed #FFA84D; border-radius: 12px; padding: 6px 12px; background: #140826cc; }
