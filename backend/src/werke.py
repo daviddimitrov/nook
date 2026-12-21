@@ -1,0 +1,396 @@
+"""Werk-Pool für Empfehlungen: Bücher aus DNB, Google Books und Open Library, je Werk einmal von Claude analysiert.
+
+Datenmodell (gleiche Tabelle):
+- PK WORK, SK <Werk-ID>: title, author, isbn, orig_title, year, pages, publisher, hints (DNB-Gattungen),
+  cover, googleId, blurb, pop, first_year, enriched (Google/Open Library abgefragt), analysis oder analysis_failed, keys
+- PK WKEY, SK <Schlüssel>: work. Schlüssel: isbn:<ISBN-13> und t:<Titel>|<Nachname> (deutscher und Originaltitel)
+
+Werk-ID = ISBN-13 der ersten gefundenen deutschen Ausgabe. Weitere Ausgaben und Übersetzungen landen über
+die Titel-Schlüssel beim selben Werk. Bücher ohne ISBN kommen nicht in den Pool.
+
+Quellen je Feld (erste mit Wert gewinnt; Claude entscheidet nie über Metadaten):
+- ISBN, Titel, Autor:in, Originaltitel, Jahr, Seiten, Verlag, Gattung: DNB
+- Cover, Klappentext, Google-ID: Google Books, Cover sonst Open Library
+- Beliebtheit, Jahr der Erstausgabe: Open Library („will lesen“ + Bewertungen), dazu Herzen in Purl
+"""
+
+import html
+import json
+import os
+import re
+import urllib.parse
+import urllib.request
+from decimal import Decimal
+
+import buecher
+from db import query_all, table
+
+MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
+
+# Keine eigenen Werke: Merch, Hefte, Spiele (dazu buecher.JUNK: Sekundärliteratur, Hörbücher, Boxen)
+MERCH = re.compile(
+    r"malbuch|mal- und|sticker|tarot|häkel|strick|kalender|notizbuch|journal|puzzle|trivia|quiz|spiel\b"
+    r"|postkarte|kochbuch|fanbuch|art of|leseprobe|e-book|ebook|die graphic novel|^\d+\.\s*auflage",
+    re.I,
+)
+
+# ---------- Genre-Taxonomie (Oberbegriffe = buecher.GENRE_LIST), nur von Hand erweitern ----------
+
+TAXONOMY = {
+    "Fantasy": ("High Fantasy", "Epic Fantasy", "Dark Fantasy", "Urban Fantasy", "Cozy Fantasy", "Märchenadaption"),
+    "Romantasy": ("Fae", "Drachen", "Enemies to Lovers"),
+    "Science-Fiction": ("Space Opera", "Hard SF", "Cyberpunk", "Zeitreise", "Erstkontakt"),
+    "Dystopie": ("Postapokalypse", "Überwachungsstaat"),
+    "Liebesroman": ("Romantic Comedy", "New Adult", "Sports Romance", "Historische Romance", "Dark Romance"),
+    "Krimi & Thriller": ("Cosy Crime", "Psychothriller", "Polizeikrimi", "Regionalkrimi", "Spionage", "True Crime"),
+    "Horror": ("Übernatürlicher Horror", "Psychohorror", "Gothic"),
+    "Klassiker": (),
+    "Gegenwartsroman": ("Familienroman", "Gesellschaftsroman", "Coming of Age", "Feel-Good"),
+    "Historischer Roman": ("Antike", "Mittelalter", "Frühe Neuzeit", "19. Jahrhundert", "20. Jahrhundert"),
+    "Western": (),
+    "Graphic Novel": (),
+    "Kinderbuch": (),
+    "Jugendbuch": (),
+    "Biografie & Memoir": (),
+    "Sachbuch & Ratgeber": (
+        "Psychologie",
+        "Geschichte",
+        "Naturwissenschaft",
+        "Gesellschaft & Politik",
+        "Wirtschaft",
+        "Selbsthilfe",
+    ),
+}
+GENRE_PATHS = tuple(g for top, subs in TAXONOMY.items() for g in (top, *(f"{top}/{s}" for s in subs)))
+
+# DNB-Gattungen (MARC 655, Index fsw) für die Neuheiten-Suche je Genre
+DNB_GENRES = {
+    "Fantasy": "Fantasy",
+    "Romantasy": "New Adult/Romantasy und Romantic Fantasy",
+    "Science-Fiction": "Science Fiction",
+    "Dystopie": "Science Fiction",
+    "Liebesroman": "Unterhaltung/Liebesgeschichten",
+    "Krimi & Thriller": "Thriller",
+    "Horror": "Horror",
+    "Gegenwartsroman": "Gegenwartsliteratur",
+    "Historischer Roman": "Historische",
+    "Graphic Novel": "Comic",
+    "Kinderbuch": "Kinderbuch",
+    "Jugendbuch": "Jugendbuch",
+    "Biografie & Memoir": "Biografien",
+}
+
+# ---------- Analyse-Schema: feste Werte, alles andere wird abgelehnt ----------
+
+FEATURES = {
+    "tempo": ("langsam", "ausgewogen", "rasant"),
+    "laenge": ("kurz", "mittel", "lang"),
+    "ton": ("leicht", "humorvoll", "bewegend", "duester"),
+    "welt": ("realistisch", "leicht_fantastisch", "fantastisch", "futuristisch"),
+    "komplexitaet": ("linear", "mehrere_straenge", "verschachtelt"),
+    "spannung": ("niedrig", "mittel", "hoch"),
+}
+THEMES = (
+    "Freundschaft",
+    "Familie",
+    "Liebe",
+    "Identität",
+    "Macht",
+    "Verlust",
+    "Erwachsenwerden",
+    "Gesellschaft",
+    "Krieg",
+    "Rache",
+    "Überleben",
+    "Gerechtigkeit",
+    "Natur",
+    "Glaube",
+    "Psyche",
+    "Abenteuer",
+)
+
+EXAMPLES = """Beispiel 1 – Flammengeküsst (Fourth Wing) von Rebecca Yarros:
+{"genres": ["Romantasy/Drachen", "Fantasy/Epic Fantasy"], "tempo": "rasant", "laenge": "lang", "ton": "duester",
+ "welt": "fantastisch", "komplexitaet": "linear", "spannung": "hoch", "themen": ["Liebe", "Überleben", "Macht"],
+ "reihe": {"name": "The Empyrean", "band": 1}, "konfidenz": 0.9}
+
+Beispiel 2 – Der Astronaut (Project Hail Mary) von Andy Weir:
+{"genres": ["Science-Fiction/Hard SF", "Science-Fiction/Erstkontakt"], "tempo": "rasant", "laenge": "lang",
+ "ton": "humorvoll", "welt": "futuristisch", "komplexitaet": "verschachtelt", "spannung": "hoch",
+ "themen": ["Freundschaft", "Überleben", "Abenteuer"], "reihe": null, "konfidenz": 0.95}
+
+Beispiel 3 – Kim Jiyoung, geboren 1982 von Cho Nam-joo:
+{"genres": ["Gegenwartsroman/Gesellschaftsroman"], "tempo": "ausgewogen", "laenge": "kurz", "ton": "bewegend",
+ "welt": "realistisch", "komplexitaet": "linear", "spannung": "niedrig",
+ "themen": ["Gesellschaft", "Identität", "Familie"], "reihe": null, "konfidenz": 0.8}"""
+
+
+def validate(data):
+    """Claudes Analyse prüfen und bereinigen. ValueError mit allen Fehlern, wenn sie nicht zum Schema passt."""
+    if not isinstance(data, dict):
+        raise ValueError("kein JSON-Objekt")
+    errors, out = [], {}
+    genres = data.get("genres")
+    if not isinstance(genres, list) or not all(g in GENRE_PATHS for g in genres) or len(genres) > 3:
+        errors.append("genres: Liste mit 0 bis 3 Werten aus der Genre-Liste")
+    else:
+        out["genres"] = list(dict.fromkeys(genres))
+    for name, values in FEATURES.items():
+        if data.get(name) not in values:
+            errors.append(f"{name}: einer von {', '.join(values)}")
+        else:
+            out[name] = data[name]
+    themes = data.get("themen")
+    if not isinstance(themes, list) or not 1 <= len(themes) <= 3 or not all(t in THEMES for t in themes):
+        errors.append("themen: Liste mit 1 bis 3 Werten aus der Themen-Liste")
+    else:
+        out["themen"] = list(dict.fromkeys(themes))
+    series = data.get("reihe")
+    if series is not None:
+        band = series.get("band") if isinstance(series, dict) else None
+        name = series.get("name") if isinstance(series, dict) else None
+        if not (isinstance(name, str) and 0 < len(name) <= 120 and isinstance(band, int) and 0 < band < 100):
+            errors.append('reihe: null oder {"name": Text, "band": Zahl}')
+        else:
+            out["reihe"] = {"name": name, "band": band}
+    conf = data.get("konfidenz")
+    if isinstance(conf, bool) or not isinstance(conf, int | float) or not 0 <= conf <= 1:
+        errors.append("konfidenz: Zahl von 0 bis 1")
+    else:
+        out["konfidenz"] = Decimal(str(round(float(conf), 2)))  # DynamoDB kennt keine float
+    if errors:
+        raise ValueError("; ".join(errors))
+    return out
+
+
+def parse_json(text):
+    found = re.search(r"\{.*\}", text or "", re.S)
+    try:
+        return json.loads(found.group(0)) if found else None
+    except ValueError:
+        return None
+
+
+def analysis_prompt(work):
+    return (
+        "Analysiere dieses Buch für ein Empfehlungssystem.\n"
+        f"Titel: {work['title']}\nAutor:in: {work.get('author') or 'unbekannt'}\n"
+        f"Originaltitel: {work.get('orig_title') or '-'}\nErscheinungsjahr: {work.get('year') or '-'}\n"
+        f"Seiten: {work.get('pages') or 'unbekannt'}\n"
+        f"Gattung laut Katalog: {'; '.join(work.get('hints') or []) or '-'}\n"
+        f"Klappentext: {work.get('blurb') or '-'}\n\n"
+        f"Erlaubte genres (0 bis 3, Oberbegriff oder Oberbegriff/Untergenre): {', '.join(GENRE_PATHS)}\n"
+        + "".join(f"{k}: {' | '.join(v)}\n" for k, v in FEATURES.items())
+        + f"themen (1 bis 3): {', '.join(THEMES)}\n"
+        "laenge: kurz unter 250 Seiten, mittel bis 450, lang darüber. "
+        "reihe: erzählerische Buchreihe mit Name und Band, sonst null. "
+        "konfidenz: wie sicher du das Buch kennst (0 bis 1)."
+        " Erfinde keine neuen Werte.\n\n"
+        f"{EXAMPLES}\n\nAntworte nur mit dem JSON-Objekt."
+    )
+
+
+def length_of(pages):
+    """Länge aus der Seitenzahl der DNB (Metadaten gehen vor Claudes Schätzung)."""
+    return None if not pages else "kurz" if pages < 250 else "mittel" if pages <= 450 else "lang"
+
+
+def analyze(work, ask):
+    """Analyse eines Werks über ask(prompt) -> Text oder None (Kostendeckel, Bedrock weg): dann None.
+
+    Ungültige Antwort: ein Korrekturversuch, danach ValueError.
+    """
+    prompt = analysis_prompt(work)
+    text = ask(prompt)
+    if text is None:
+        return None
+    try:
+        result = validate(parse_json(text))
+    except ValueError as e:
+        print(f"Analyse {work['SK']} ungültig, Korrekturversuch: {e}")
+        text = ask(f"{prompt}\n\nDeine letzte Antwort war ungültig: {e}\nAntworte nur mit gültigem JSON.")
+        if text is None:
+            return None
+        result = validate(parse_json(text))  # zweiter Fehler geht an den Aufrufer
+    result["laenge"] = length_of(work.get("pages")) or result["laenge"]
+    return result
+
+
+# ---------- Quellen ----------
+
+
+def isbn13(code):
+    """ISBN-13 aus einer 10- oder 13-stelligen ISBN, sonst None."""
+    digits = re.sub(r"[^\dXx]", "", code or "")
+    if re.fullmatch(r"97[89]\d{10}", digits):
+        return digits
+    if re.fullmatch(r"\d{9}[\dXx]", digits):
+        core = "978" + digits[:9]
+        check = (10 - sum(int(d) * (1 if i % 2 == 0 else 3) for i, d in enumerate(core)) % 10) % 10
+        return core + str(check)
+    return None
+
+
+def person(name):
+    """DNB schreibt „Maas, Sarah J.“, Purl „Sarah J. Maas“."""
+    last, _, first = (name or "").partition(", ")
+    return f"{first} {last}".strip()
+
+
+def text(value):
+    # DNB markiert Artikel zum Überspringen beim Sortieren mit &#152; … &#156;
+    # (buecher.marc hat sie schon zu ˜ und œ entschlüsselt)
+    return re.sub(r"[˜\x98]([^œ\x9c]*)[œ\x9c]", r"\1", html.unescape(value)).strip(" /:;,")
+
+
+def edition(record):
+    """Eine Ausgabe aus einem DNB-Datensatz, None ohne ISBN, Titel, Autor:in oder bei Merch/Sekundärliteratur."""
+    first = lambda tag, code: next(iter(buecher.marc(record, tag, code)), "")  # noqa: E731
+    isbn = next((i for i in map(isbn13, buecher.marc(record, "020", "a")) if i), None)
+    title = text(first("245", "a"))
+    author = person(text(first("100", "a")))
+    if not (isbn and title and author) or buecher.JUNK.search(title) or MERCH.search(title):
+        return None
+    year = re.search(r"\d{4}", first("264", "c") or first("260", "c"))
+    pages = re.search(r"(\d+) Seiten", first("300", "a"))
+    return {
+        "isbn": isbn,
+        "title": buecher.clean_title(title),
+        "author": author,
+        "orig_title": text(first("240", "a")) or None,
+        "orig_lang": first("041", "h") or None,
+        "year": int(year.group(0)) if year else None,
+        "pages": int(pages.group(1)) if pages else None,
+        "publisher": text(first("264", "b")) or None,
+        "hints": sorted({html.unescape(v) for v in buecher.marc(record, "655", "a")}),
+    }
+
+
+def dnb(cql, n=50):
+    """Ausgaben zu einer CQL-Suche bei der DNB."""
+    params = urllib.parse.urlencode(
+        {
+            "version": "1.1",
+            "operation": "searchRetrieve",
+            "recordSchema": "MARC21-xml",
+            "maximumRecords": n,
+            "query": cql,
+        }
+    )
+    with urllib.request.urlopen(f"{buecher.DNB}?{params}", timeout=10) as response:  # noqa: S310 - feste https-URL
+        xml = response.read().decode()
+    return [e for e in map(edition, re.findall(r"<record xmlns.*?</record>", xml, re.S)) if e]
+
+
+def google_isbn(volume_id):
+    """ISBN-13 eines Google-Books-Bands (Purl speichert Bücher unter Googles ID), sonst None."""
+    key = os.environ.get("GOOGLE_BOOKS_KEY", "").strip()
+    url = f"{buecher.API}/{urllib.parse.quote(volume_id)}" + (f"?key={urllib.parse.quote(key)}" if key else "")
+    with urllib.request.urlopen(url, timeout=6) as response:  # noqa: S310 - feste https-URL
+        ids = (json.loads(response.read()).get("volumeInfo") or {}).get("industryIdentifiers") or []
+    return next((isbn13(i.get("identifier")) for i in ids if isbn13(i.get("identifier"))), None)
+
+
+def openlibrary_pop(title, author):
+    """Beliebtheit, Cover und Jahr der Erstausgabe laut Open Library (Original- oder deutscher Titel).
+
+    (0, None, None), wenn Open Library das Buch nicht kennt."""
+    query = urllib.parse.urlencode(
+        {
+            "title": re.split(r"[:(\u2013]", title)[0].strip(),
+            "author": author,
+            "limit": 5,
+            "fields": "title,author_name,want_to_read_count,ratings_count,cover_i,first_publish_year",
+        }
+    )
+    request = urllib.request.Request(f"{buecher.OPENLIBRARY}?{query}", headers={"User-Agent": "Purl (privat)"})  # noqa: S310
+    with urllib.request.urlopen(request, timeout=6) as response:  # noqa: S310 - feste https-URL
+        docs = json.loads(response.read()).get("docs") or []
+    hit = lambda d: {"title": d.get("title") or "", "author": ", ".join(d.get("author_name") or [])}  # noqa: E731
+    doc = next((d for d in docs if buecher.matches(hit(d), title, author)), None)
+    if not doc:
+        return 0, None, None
+    cover = f"https://covers.openlibrary.org/b/id/{int(doc['cover_i'])}-M.jpg" if doc.get("cover_i") else None
+    pop = int(doc.get("want_to_read_count") or 0) + int(doc.get("ratings_count") or 0)
+    return pop, cover, doc.get("first_publish_year")
+
+
+# ---------- Pool ----------
+
+
+def keys_of(title, author, orig_title=None):
+    surname = buecher.norm((author or "").split(",")[0].split()[-1]) if (author or "").strip() else ""
+    return sorted({f"t:{buecher.norm(t)}|{surname}" for t in (title, orig_title) if t and buecher.norm(t)})
+
+
+def find(keys):
+    """Werk zu einem der Schlüssel, sonst None."""
+    for k in keys:
+        ref = table.get_item(Key={"PK": "WKEY", "SK": k}).get("Item")
+        if ref:
+            work = table.get_item(Key={"PK": "WORK", "SK": ref["work"]}).get("Item")
+            if work:
+                return work
+    return None
+
+
+def save(work):
+    table.put_item(Item={k: v for k, v in work.items() if v is not None})
+    for k in work["keys"]:
+        table.put_item(Item={"PK": "WKEY", "SK": k, "work": work["SK"]})
+
+
+def from_edition(ed, alias=()):
+    """Werk zu einer DNB-Ausgabe: vorhandenes aus dem Pool oder neu (noch ohne Google/Open Library).
+
+    alias: weitere Schlüssel, unter denen Purl das Buch kennt (etwa „Flammengeküsst“ für „Fourth Wing – …“)."""
+    keys = list(dict.fromkeys([f"isbn:{ed['isbn']}", *keys_of(ed["title"], ed["author"], ed["orig_title"]), *alias]))
+    work = find(keys)
+    if work:
+        missing = [k for k in keys if k not in work["keys"]]
+        if missing:  # neue Ausgabe oder Übersetzung desselben Werks
+            work["keys"] = [*work["keys"], *missing]
+            save(work)
+        return work
+    work = {"PK": "WORK", "SK": ed["isbn"], **{k: v for k, v in ed.items() if k != "orig_lang"}, "keys": keys}
+    save(work)
+    return work
+
+
+def extras(work):
+    """Nur Netz (läuft parallel): Cover, Klappentext, Google-ID (Google Books), Beliebtheit und Erstausgabe
+    (Open Library). Gibt die neuen Felder zurück, speichern muss der Aufrufer."""
+    out = {"enriched": True}
+    try:
+        hits = buecher.google(q=f"isbn:{work['isbn']}", maxResults=1)
+    except Exception as e:  # Google-Limit: dann ohne Cover und Klappentext
+        print(f"Google {work['SK']}: {e}")
+        hits = []
+    if hits:
+        v = buecher.volume(hits[0])
+        out.update(googleId=v["googleId"], cover=v["cover"], blurb=v["blurb"] or None)
+    try:
+        out["pop"], cover, first = openlibrary_pop(work.get("orig_title") or work["title"], work["author"])
+        out["cover"] = out.get("cover") or cover
+        out["first_year"] = first
+    except Exception as e:
+        print(f"Open Library {work['SK']}: {e}")
+    return out
+
+
+def pool():
+    return query_all("WORK")
+
+
+def prune(works, used):
+    """Über MAX_WORKS: Werke mit der kleinsten Beliebtheit (zuletzt am längsten unbenutzt) samt Schlüsseln löschen."""
+    extra = len(works) - MAX_WORKS
+    if extra <= 0:
+        return 0
+    worst = sorted(works, key=lambda w: (w["SK"] in used, int(w.get("pop") or 0), w.get("used") or ""))[:extra]
+    with table.batch_writer() as batch:
+        for w in worst:
+            batch.delete_item(Key={"PK": "WORK", "SK": w["SK"]})
+            for k in w.get("keys", []):
+                batch.delete_item(Key={"PK": "WKEY", "SK": k})
+    return extra

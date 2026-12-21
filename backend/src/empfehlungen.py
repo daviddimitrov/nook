@@ -1,54 +1,72 @@
-"""Empfehlungen: je Person bis zu 50 Bücher, einmal im Monat neu (nachts, siehe nightly).
+"""Empfehlungen: je Person bis zu 50 Bücher (Konzept „Empfehlungssystem“, 21.12.).
 
-Ablauf: Kandidaten aus echten Quellen sammeln (Freunde mit 2–3 Herzen, Google-Neuheiten der letzten
-6 Monate, Ideen von Claude), jeden über Google Books auf eine deutsche Ausgabe mit Cover auflösen,
-dann sortiert Claude Haiku nach dem Geschmack. Neuheiten rutschen danach nach oben.
+Ablauf je Person (nachts, siehe nightly), alles oder nichts:
+1. Geschmacksprofil ab MIN_RATED bewerteten Büchern: eigene Bücher den Werken im Pool zuordnen (werke.py),
+   fehlende Analysen nachholen, Merkmale nach Herzen und Aktualität gewichten.
+2. Kandidaten: Freunde (2–3 Herzen), Lieblingsautor:innen und Neuheiten bei der DNB, Ideen von Claude
+   (nur wenn die DNB sie findet), beliebte Werke aus dem Pool. Externe Abfragen gegen ein Monatsbudget.
+3. Filter: gelesen, auf einer Liste, abgelehnt, ohne ISBN.
+4. Fehlende Analysen der besten CANDIDATES Kandidaten (eine je Werk, für alle wiederverwendet).
+5. Deterministisches Scoring (score), beste SIZE, Liste in EINEM Eintrag schreiben (atomar).
 
 Datenmodell (PK USER#<sub>):
-- REC#<googleId>: rank, title, author, cover, published, genre, blurb, source (freunde|neu|ki), new
-- REC_META: at (Tag der letzten Berechnung)
-- REC_NO#<googleId>: title, author (nach links gewischt, kommt nie wieder)
-- PK COST / SK <JJJJ-MM>: usd (Bedrock-Kosten aller Empfehlungen im Monat, Deckel MAX_USD)
+- REC_LIST: items (Liste der Empfehlungen, beste zuerst), at
+- REC_META: done_at (letzte erfolgreiche Berechnung), dirty_at (neue eigene oder Freundes-Bewertung),
+  calls/calls_month (externe Abfragen im Monat), stats (letzter Lauf), error
+- REC_NO#<id>: title, author (nach links gewischt, kommt nie wieder)
+- PK COST / SK <JJJJ-MM>: usd (Bedrock-Kosten im Monat, Deckel MAX_USD)
 """
 
 import json
+import math
 import re
-from datetime import date, timedelta
+import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 import buecher
 import freunde
+import werke
 from db import query_all, table
 
 SIZE = 50
+CANDIDATES = 150  # so viele kommen nach den Filtern in Analyse und Scoring
+MIN_RATED = 10  # ab so vielen Bewertungen gibt es ein Geschmacksprofil, vorher Cold Start
+MIN_SCORE = 0.3  # Qualität vor Menge: schlechter passende Bücher fallen weg, auch wenn es dann weniger als 50 sind
 REFILL_BELOW = 10
 EVERY_DAYS = 30
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
-NEW_DAYS = 183  # Neuheiten: erschienen in den letzten 6 Monaten
-NEW_BONUS = 15  # Plätze, um die eine Neuheit nach oben rutscht
-MAX_USD = 1.0
+API_BUDGET = 400  # externe Abfragen (DNB, Google, Open Library) je Person und Monat
+OWN_MAX = 60  # so viele eigene Bücher (neueste zuerst) gehen ins Profil
+MAX_USERS = 25  # je Nacht, älteste Liste zuerst; der Rest kommt in der nächsten Nacht
+ATTEMPTS = 2
+PURL_LIKE = 50  # ein Herz in Purl zählt so viel wie 50 „will lesen“ bei Open Library
+MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
-REASONS = {"freunde": "Bei deinen Freunden beliebt", "neu": "Neu erschienen", "ki": "Passt zu deinem Geschmack"}
-# Unsere Genres als Google-Books-Suchbegriff (subject:) für Neuheiten
-SUBJECTS = {
-    "Fantasy": "fantasy",
-    "Romantasy": "fantasy",
-    "Science-Fiction": "science fiction",
-    "Dystopie": "dystopian",
-    "Liebesroman": "romance",
-    "Krimi & Thriller": "thriller",
-    "Horror": "horror",
-    "Klassiker": "classics",
-    "Gegenwartsroman": "literary",
-    "Historischer Roman": "historical",
-    "Western": "westerns",
-    "Graphic Novel": "graphic novels",
-    "Kinderbuch": "juvenile fiction",
-    "Jugendbuch": "young adult",
-    "Biografie & Memoir": "biography",
-    "Sachbuch & Ratgeber": "nonfiction",
+REASONS = {
+    "reihe": "Die Reihe geht weiter",
+    "freunde": "Bei deinen Freunden beliebt",
+    "neu": "Neu erschienen",
+    "ki": "Passt zu deinem Geschmack",
+    "beliebt": "Gerade beliebt",
 }
+HEARTS = {3: 1.0, 2: 0.6, 1: -0.4, 0: -1.0}  # Gewicht einer Bewertung im Profil (0 = abgebrochen)
+# Große Verlage: Neuheiten ohne Selbstverlag-Flut (Übersetzungen kommen über spo immer rein)
+PUBLISHERS = (
+    "Heyne", "dtv", "Piper", "Fischer", "Droemer", "Knaur", "Klett-Cotta", "Lyx", "Penhaligon", "Blanvalet",
+    "Goldmann", "Rowohlt", "Kiepenheuer", "Hanser", "Diogenes", "Ullstein", "Suhrkamp", "Kampa", "Carlsen",
+    "Loewe", "Arena", "Ravensburger", "Oetinger", "Bastei", "Aufbau", "btb", "Insel", "DuMont", "Luchterhand",
+    "Penguin", "cbj", "cbt", "Thienemann", "Dragonfly", "Forever", "Moon Notes", "Kein & Aber", "Eichborn",
+)  # fmt: skip
+
+stats = {}
+
+
+class OutOfBudget(Exception):
+    """Monatsbudget für externe Abfragen erreicht: mit dem weiterrechnen, was schon da ist."""
 
 
 def day(value):
@@ -56,17 +74,6 @@ def day(value):
         return date.fromisoformat(str(value)[:10])
     except ValueError:
         return None
-
-
-def released(published):
-    """Erscheinungstag aus Googles publishedDate (JJJJ, JJJJ-MM oder JJJJ-MM-TT); nur Jahr zählt nicht."""
-    p = str(published or "")
-    return day(p + "-01" if len(p) == 7 else p) if len(p) >= 7 else None
-
-
-def is_new(published, today):
-    d = released(published)
-    return d is not None and today - timedelta(days=NEW_DAYS) <= d <= today
 
 
 def weight(item, today):
@@ -87,89 +94,39 @@ def agreement(mine, theirs):
     return sum(1 - abs(int(m["rating"]) - int(t["rating"])) / 3 for m, t in pairs) / len(pairs)
 
 
-def known(book, own):
-    return any(freunde.same_book(book, o) for o in own)
+def surname(author):
+    return buecher.norm((author or "").split(",")[0].split()[-1]) if (author or "").strip() else ""
 
 
-def from_friends(sub, mine, today):
-    """Bücher, die Freunde mit 2–3 Herzen bewertet haben, gewichtet nach Ähnlichkeit und Aktualität."""
-    scores = {}
-    for other, _ in freunde.friend_ids(sub):
-        theirs = query_all(f"USER#{other}", "BOOK#")
-        agree = agreement(mine, theirs)
-        for t in rated(theirs):
-            if int(t["rating"]) >= 2:
-                k = buecher.norm(t["title"])
-                old = scores.get(k, (0, t))
-                scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
-    best = sorted(scores.values(), key=lambda s: -s[0])[:60]
-    return [
-        {"title": t["title"], "author": t.get("author") or "", "genre": t.get("genre"), "source": "freunde"}
-        for _, t in best
-    ]
+def is_new(year, today):
+    """Neuheit: dieses Jahr erschienen, im ersten Halbjahr auch letztes Jahr (die DNB kennt meist nur das Jahr)."""
+    return bool(year) and today.year - (1 if today.month <= 6 else 0) <= int(year) <= today.year
 
 
-def taste(mine, today):
-    """Lieblingsgenres und -autor:innen der letzten 24 Monate (2–3 Herzen)."""
-    liked = [i for i in rated(mine) if int(i["rating"]) >= 2 and weight(i, today) == 1.0]
-    count = lambda values: [v for v, _ in sorted(((v, values.count(v)) for v in set(values)), key=lambda x: -x[1])]  # noqa: E731
-    genres = count([i["genre"] for i in liked if i.get("genre") in SUBJECTS])[:3]
-    authors = count([i["author"].split(",")[0].strip() for i in liked if int(i["rating"]) == 3 and i.get("author")])[:5]
-    return genres, authors
+def fresh(work, today):
+    """Neu erschienen und kein Nachdruck: die Erstausgabe (Open Library) ist höchstens ein Jahr älter."""
+    first = work.get("first_year")
+    return is_new(work.get("year"), today) and (not first or int(first) >= today.year - 1)
 
 
-def new_releases(mine, today):
-    genres, authors = taste(mine, today)
-    queries = [(f'subject:"{SUBJECTS[g]}"', g) for g in genres] + [(f'inauthor:"{a}"', None) for a in authors]
+def weeks(today, back=13):
+    """CQL für die Wochenlisten der Deutschen Nationalbibliografie (Reihe A: erschienen) der letzten 3 Monate."""
     out = []
-    for q, genre in queries:
-        try:
-            hits = buecher.google(q=q, orderBy="newest", langRestrict="de", maxResults=20)
-        except Exception as e:  # Google-Limit: dann eben weniger Neuheiten
-            print(f"Neuheiten {q}: {e}")
-            continue
-        for v in hits:
-            hit = edition(v)
-            if hit["cover"] and is_new(hit["published"], today):
-                out.append({**hit, "genre": genre, "source": "neu"})
-    return out
+    for k in range(back):
+        year, week, _ = (today - timedelta(weeks=k)).isocalendar()
+        out.append(f"wvn={year % 100:02d},A{week:02d}")
+    return " or ".join(out)
 
 
-def edition(v):
-    """Google-Treffer mit Klappentext (ohne HTML)."""
-    blurb = re.sub(r"<[^>]+>", " ", (v.get("volumeInfo") or {}).get("description") or "")
-    return {**buecher.volume(v), "blurb": re.sub(r"\s+", " ", blurb).strip()[:3000]}
-
-
-def resolve(c):
-    """Deutsche Ausgabe mit Cover zu Titel und Autor, sonst None (lieber weglassen als falsches Buch)."""
-    hits = buecher.google(q=f'intitle:"{c["title"]}" inauthor:"{c["author"]}"', langRestrict="de", maxResults=10)
-    hit = next((edition(v) for v in hits if buecher.matches(buecher.volume(v), c["title"], c["author"])), None)
-    if not hit or not hit["cover"]:
-        return None
-    return {**hit, "genre": c.get("genre") if c.get("genre") in SUBJECTS else None, "source": c["source"]}
-
-
-def profile_text(mine, today):
-    lines = []
-    for i in sorted(rated(mine), key=lambda i: -weight(i, today))[:80]:
-        hearts = "abgebrochen" if int(i["rating"]) == 0 else "♥" * int(i["rating"])
-        old = "" if weight(i, today) == 1.0 else " (vor über 2 Jahren)"
-        lines.append(f"- {i['title']} – {i.get('author') or '?'} [{i.get('genre') or '?'}] {hearts}{old}")
-    return "\n".join(lines)
+# ---------- Claude ----------
 
 
 def spent(month):
     return float((table.get_item(Key={"PK": "COST", "SK": month}).get("Item") or {}).get("usd", 0))
 
 
-def claude(prompt, month, image=None, max_tokens=150):
-    """Haiku über Bedrock, Kosten mitzählen. image: ein JPEG oder eine Liste davon.
-
-    None, wenn der Monatsdeckel erreicht ist oder alles scheitert.
-    """
-    if spent(month) >= MAX_USD:
-        return None
+def converse(prompt, image=None, max_tokens=150):
+    """Nur Netz (läuft auch parallel): Haiku über Bedrock. (Text, Tokens rein, Tokens raus), Text None bei Fehler."""
     for model in buecher.MODELS:
         try:
             out = buecher.bedrock.converse(
@@ -190,14 +147,38 @@ def claude(prompt, month, image=None, max_tokens=150):
             print(f"Bedrock {model}: {e}")
             continue
         usage = out.get("usage") or {}
-        usd = usage.get("inputTokens", 0) * USD_IN + usage.get("outputTokens", 0) * USD_OUT
-        table.update_item(
-            Key={"PK": "COST", "SK": month},
-            UpdateExpression="ADD usd :u",
-            ExpressionAttributeValues={":u": Decimal(str(round(usd, 6)))},
-        )
-        return "".join(c.get("text", "") for c in out["output"]["message"]["content"])
-    return None
+        text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
+        return text, usage.get("inputTokens", 0), usage.get("outputTokens", 0)
+    return None, 0, 0
+
+
+def book_cost(month, tokens_in, tokens_out):
+    stats["tokens_in"] = stats.get("tokens_in", 0) + tokens_in
+    stats["tokens_out"] = stats.get("tokens_out", 0) + tokens_out
+    table.update_item(
+        Key={"PK": "COST", "SK": month},
+        UpdateExpression="ADD usd :u",
+        ExpressionAttributeValues={":u": Decimal(str(round(tokens_in * USD_IN + tokens_out * USD_OUT, 6)))},
+    )
+
+
+def claude(prompt, month, image=None, max_tokens=150):
+    """Haiku über Bedrock, Kosten mitzählen. image: ein JPEG oder eine Liste davon.
+
+    None, wenn der Monatsdeckel erreicht ist oder alles scheitert.
+    """
+    if spent(month) >= MAX_USD:
+        return None
+    text, tokens_in, tokens_out = converse(prompt, image, max_tokens)
+    if text is not None:
+        book_cost(month, tokens_in, tokens_out)
+    return text
+
+
+def parallel(fn, items, workers=8):
+    """Netz-Arbeit gleichzeitig; geschrieben wird danach nacheinander (die DynamoDB-Resource ist nicht threadsicher)."""
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        return list(pool.map(fn, items))
 
 
 def json_part(text, opener):
@@ -210,112 +191,487 @@ def json_part(text, opener):
     return [d for d in data if isinstance(d, opener)] if isinstance(data, list) else []
 
 
-def ideas(profile, month):
+# ---------- Externe Abfragen mit Budget ----------
+
+
+def fetch(fn, *args):
+    """Eine externe Abfrage, gezählt gegen das Monatsbudget."""
+    if stats["api"] >= stats["budget"]:
+        raise OutOfBudget
+    stats["api"] += 1
+    return fn(*args)
+
+
+def resolve(title, author, book_id=None):
+    """Werk zu einem Buch aus Purl: aus dem Pool, sonst über die ISBN des Google-Bands oder Titel und Autor:in
+    bei der DNB. None, wenn die DNB keine passende Ausgabe mit ISBN hat. Der Purl-Titel wird Schlüssel des Werks,
+    damit das nächste Mal der Pool reicht."""
+    keys = werke.keys_of(title, author)
+    work = werke.find(keys)
+    if work:
+        return work
+    isbn = fetch(werke.google_isbn, book_id) if book_id and re.fullmatch(r"[\w-]{12}", book_id) else None
+    if isbn:
+        ed = next(iter(fetch(werke.dnb, f"num={isbn}", 1)), None)
+        if ed:
+            return werke.from_edition(ed, keys)
+    want, words = buecher.norm(title), re.findall(r"\w+", title)[:4]
+    if not want or not words or not surname(author):
+        return None
+    eds = fetch(werke.dnb, f"tit={' and tit='.join(words)} and per={surname(author)}", 20)
+    ed = next(
+        (e for e in eds if buecher.norm(e["title"]).startswith(want) and surname(e["author"]) == surname(author)), None
+    )
+    return werke.from_edition(ed, keys) if ed else None
+
+
+def enrich_all(works):
+    """Cover, Klappentext, Beliebtheit für noch nicht angereicherte Werke, so weit das Budget reicht."""
+    todo = [w for w in works if not w.get("enriched")][: max(stats["budget"] - stats["api"], 0) // 2]
+    stats["api"] += 2 * len(todo)
+    # 3 gleichzeitig: Open Library trennt bei mehr die Verbindung
+    for work, extra in zip(todo, parallel(werke.extras, todo, 3), strict=True):
+        work.update(extra)
+        werke.save(work)
+
+
+def analyze_all(works, month):
+    """Fehlende Analysen (eine je Werk, für alle wiederverwendet, nie automatisch neu), parallel."""
+    todo = [w for w in works if not w.get("analysis") and not w.get("analysis_failed")]
+    if not todo or spent(month) >= MAX_USD:  # shortcut: Deckel nur vor dem Stapel geprüft, max. ~0,50 $ drüber
+        return
+    enrich_all(todo)
+    usage = []
+
+    def ask(prompt):
+        text, tokens_in, tokens_out = converse(prompt, max_tokens=400)
+        usage.append((tokens_in, tokens_out))  # list.append ist threadsicher
+        return text
+
+    def one(work):
+        try:
+            return werke.analyze(work, ask)
+        except ValueError as e:
+            print(f"Analyse {work['SK']} endgültig ungültig: {e}")
+            return e
+
+    for work, result in zip(todo, parallel(one, todo), strict=True):
+        if isinstance(result, ValueError):
+            stats["errors"] = stats.get("errors", 0) + 1
+            work["analysis_failed"] = True  # protokolliert, nicht jede Nacht neu bezahlen
+        elif result is None:  # Bedrock nicht erreichbar: nächstes Mal wieder versuchen
+            continue
+        else:
+            stats["analyses"] += 1
+            work["analysis"] = result
+        werke.save(work)
+    book_cost(month, sum(u[0] for u in usage), sum(u[1] for u in usage))
+
+
+# ---------- Profil ----------
+
+
+def profile(own_works, mine_by_sk, today):
+    """Merkmal -> Wert -> Neigung (-1 bis 1), aus analysierten eigenen Büchern."""
+    total, seen = defaultdict(float), defaultdict(float)
+    for sk, work in own_works.items():
+        a = work.get("analysis")
+        if not a:
+            continue
+        book = mine_by_sk[sk]
+        w = HEARTS[int(book["rating"])] * weight(book, today)
+        for feature, value in values(a):
+            total[feature, value] += w
+            seen[feature, value] += abs(w)
+    # +1 im Nenner: ein einziges Buch macht noch keine starke Vorliebe
+    return {k: total[k] / (seen[k] + 1) for k in total}
+
+
+def values(a):
+    """(Merkmal, Wert)-Paare einer Analyse; Genres zählen als Oberbegriff und als Untergenre."""
+    out = [(f, a[f]) for f in werke.FEATURES if a.get(f)]
+    out += [("genre", g.split("/")[0]) for g in a.get("genres", [])]
+    out += [("untergenre", g) for g in a.get("genres", []) if "/" in g]
+    out += [("thema", t) for t in a.get("themen", [])]
+    return out
+
+
+def content(a, taste):
+    """0 bis 1: wie gut die Merkmale zum Profil passen (0,5 = neutral). Fehlende Merkmale zählen nicht."""
+    by_feature = defaultdict(list)
+    for feature, value in values(a):
+        by_feature[feature].append(taste.get((feature, value), 0.0))
+    if not by_feature:
+        return 0.5
+    return (sum(sum(v) / len(v) for v in by_feature.values()) / len(by_feature) + 1) / 2
+
+
+def similarity(a, liked):
+    """0 bis 1: Anteil gleicher Merkmale mit dem ähnlichsten gut bewerteten Buch."""
+    mine = set(values(a))
+    return max((len(mine & set(values(b))) / max(len(mine | set(values(b))), 1) for b in liked), default=0.0)
+
+
+def score(work, ctx):
+    """Score eines Werks (deterministisch) und der Hauptgrund. ctx kommt aus build."""
+    a = work.get("analysis") or {}
+    key = work["SK"]
+    friends = 1 - math.exp(-ctx["friends"].get(key, 0) / 2)
+    pop = math.log1p(ctx["pop"](work)) / math.log1p(ctx["max_pop"]) if ctx["max_pop"] else 0.0
+    new = 1.0 if fresh(work, ctx["today"]) else 0.0
+    series = a.get("reihe")
+    sequel = bool(series) and any(
+        s == series["name"] and b < series["band"] for s, b in ctx["liked_series"]
+    )  # Vorgänger mit 2–3 Herzen
+    if not ctx["taste"]:  # Cold Start: Beliebtheit und Freunde
+        s = 0.5 * friends + 0.35 * pop + 0.15 * new if ctx["has_friends"] else 0.8 * pop + 0.2 * new
+    else:
+        conf = 0.6 + 0.4 * float(a.get("konfidenz", 0)) if a else 0.6
+        fit = (0.35 * content(a, ctx["taste"]) + 0.2 * similarity(a, ctx["liked"])) * conf if a else 0.25
+        author = 1.0 if surname(work["author"]) in ctx["authors"] else 0.0
+        social = 0.15 * friends if ctx["has_friends"] else 0.0
+        s = fit + social + (0.1 if ctx["has_friends"] else 0.25) * pop + 0.1 * new + 0.1 * author
+        if series:  # Reihen-Vorliebe: -0,05 (mag Einzelbände) bis +0,05 (mag Reihen)
+            s += 0.1 * (ctx["series_pref"] - 0.5)
+        s += 0.3 if sequel else 0.0
+    reason = (
+        "reihe" if sequel
+        else "freunde" if friends >= 0.3
+        else "neu" if new
+        else "ki" if ctx["taste"]
+        else "beliebt"
+    )  # fmt: skip
+    return round(s, 4), reason
+
+
+# ---------- Berechnung ----------
+
+
+def candidates(sub, mine, ctx, month, pool):
+    """Werk-ID -> Werk. Reihenfolge: Freunde, Autor:innen, Neuheiten, Claude-Ideen, Pool."""
+    found = {}
+
+    def add(work):
+        if work:
+            found.setdefault(work["SK"], work)
+
+    def guard(label, fn, *args):
+        try:
+            return fn(*args)
+        except OutOfBudget:
+            raise
+        except Exception as e:  # eine Quelle darf die anderen nicht aufhalten
+            print(f"Kandidaten {label}: {e}")
+            stats["errors"] = stats.get("errors", 0) + 1
+            return None
+
+    try:
+        for title, author, book_id, points in ctx["friend_books"]:
+            work = guard(f"Freunde {title}", resolve, title, author, book_id)
+            if work:
+                add(work)
+                ctx["friends"][work["SK"]] = ctx["friends"].get(work["SK"], 0) + points
+        for name in ctx["author_names"]:
+            q = f'per="{name}" and mat=books and spr=ger sortBy jhr/sort.descending'
+            for ed in guard(f"Autor {name}", fetch, werke.dnb, q, 20) or []:
+                add(werke.from_edition(ed))
+        vlg = " or ".join(f'vlg="{p}"' for p in PUBLISHERS)
+        for g in ctx["genres"]:
+            if g in werke.DNB_GENRES:
+                q = (
+                    f'fsw="{werke.DNB_GENRES[g]}" and ({weeks(ctx["today"])}) and mat=books and spr=ger '
+                    f"and (spo=eng or {vlg})"
+                )
+                for ed in guard(f"Neuheiten {g}", fetch, werke.dnb, q, 100) or []:
+                    add(werke.from_edition(ed))
+        if ctx["taste"]:
+            for d in ideas(mine, ctx["today"], month):
+                add(guard(f"Idee {d['title']}", resolve, d["title"], d["author"]))
+    except OutOfBudget:
+        print(f"Empfehlungen {sub}: Abfrage-Budget erreicht")
+    top_genres = set(ctx["genres"])
+    reuse = [
+        w
+        for w in pool
+        if not top_genres or top_genres & {g.split("/")[0] for g in (w.get("analysis") or {}).get("genres", [])}
+    ]
+    for w in sorted(reuse, key=lambda w: -ctx["pop"](w))[:100]:
+        add(w)
+    return found
+
+
+def ideas(mine, today, month):
+    """Bis zu 30 Titel von Claude, auch nächste Bände von Reihen, die gefallen haben."""
+    lines = []
+    for i in sorted(rated(mine), key=lambda i: -weight(i, today))[:80]:
+        hearts = "abgebrochen" if int(i["rating"]) == 0 else "♥" * int(i["rating"])
+        lines.append(f"- {i['title']} – {i.get('author') or '?'} {hearts}")
     text = claude(
-        f"Das hat jemand gelesen und bewertet (♥ bis ♥♥♥):\n{profile}\n\n"
-        "Schlage 30 Bücher vor, die dieser Person gefallen könnten und die sie noch nicht kennt. "
-        "Nur Bücher, die es auf Deutsch gibt, nur echte Titel. "
+        "Das hat jemand gelesen und bewertet (♥ bis ♥♥♥):\n" + "\n".join(lines) + "\n\n"
+        "Schlage 30 Bücher vor, die dieser Person gefallen könnten und die sie noch nicht gelesen hat, "
+        "auch den nächsten Band von Reihen mit ♥♥ oder ♥♥♥. Nur echte Titel, die es auf Deutsch gibt. "
         'Antworte nur mit JSON: [{"title": "deutscher Titel", "author": "Name"}, …]',
         month,
     )
     return [
-        {"title": str(d["title"]), "author": str(d["author"]), "source": "ki"}
+        {"title": str(d["title"]), "author": str(d["author"])}
         for d in json_part(text, dict)
         if d.get("title") and d.get("author")
-    ]
+    ][:30]
 
 
-def rank(profile, cands, month):
-    """Reihenfolge der Kandidaten (Indizes), beste zuerst. Ohne Claude: Freunde, Neuheiten, Ideen wie gesammelt."""
-    listing = "\n".join(
-        f"{n}. {c['title']} – {c['author']} [{c.get('genre') or '?'}] {REASONS[c['source']]}"
-        for n, c in enumerate(cands)
-    )
-    text = claude(
-        f"Leseprofil (♥ bis ♥♥♥, abgebrochen = mochte es nicht):\n{profile}\n\nKandidaten:\n{listing}\n\n"
-        f"Wähle die {SIZE} Kandidaten, die am besten zum Profil passen, beste zuerst. "
-        "Neuere Bewertungen wiegen mehr als alte. Antworte nur mit einem JSON-Array der Nummern.",
-        month,
-    )
-    order = list(dict.fromkeys(n for n in json_part(text, int) if 0 <= n < len(cands)))
-    return order or list(range(len(cands)))
+def friend_books(sub, mine, today):
+    """(Titel, Autor:in, Google-ID, Punkte) der Bücher, die Freunde mit 2–3 Herzen bewertet haben, beste 60."""
+    scores = {}
+    for other, _ in freunde.friend_ids(sub):
+        theirs = query_all(f"USER#{other}", "BOOK#")
+        agree = agreement(mine, theirs)
+        for t in rated(theirs):
+            if int(t["rating"]) >= 2:
+                k = (buecher.norm(t["title"]), surname(t.get("author")))
+                old = scores.get(k, (0, t))
+                scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
+    best = sorted(scores.values(), key=lambda s: -s[0])[:60]
+    return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), points) for points, t in best]
 
 
-def build(sub, today=None):
-    """Neue Liste für eine Person. Gibt die Anzahl zurück."""
+def excluded(work, own_keys, nope_ids):
+    keys = {*werke.keys_of(work["title"], work["author"], work.get("orig_title")), *work.get("keys", [])}
+    return bool(keys & own_keys) or work["SK"] in nope_ids or work.get("googleId") in nope_ids
+
+
+def build(sub, today=None, pool=None, likes=None):
+    """Neue Liste für eine Person, erst am Ende geschrieben (ein Eintrag). Gibt die Anzahl zurück."""
     today = today or date.today()
     month = today.isoformat()[:7]
+    pool = [] if pool is None else pool
+    likes = likes or {}
     items = query_all(f"USER#{sub}")
+    meta = next((i for i in items if i["SK"] == "REC_META"), {})
+    used = int(meta.get("calls", 0)) if meta.get("calls_month") == month else 0
+    stats.clear()
+    stats.update(api=0, budget=max(API_BUDGET - used, 0), analyses=0)
     mine = [i for i in items if i["SK"].startswith("BOOK#")]
+    own_keys = {k for b in mine for k in werke.keys_of(b["title"], b.get("author"))}
     nope = [i for i in items if i["SK"].startswith("REC_NO#")]
-    profile = profile_text(mine, today)
-    raw = from_friends(sub, mine, today) + (ideas(profile, month) if profile else [])
-    resolved = [hit for _, hit in buecher.look(raw, resolve, "Empfehlung", whole=True) if hit]
-    cands = []
-    for c in resolved + new_releases(mine, today):
-        book = {"SK": f"BOOK#{c['googleId']}", "title": c["title"], "author": c["author"]}
-        if not known(book, mine) and not known(book, nope) and not known(book, cands):
-            cands.append({**c, "SK": book["SK"]})
-    order = rank(profile, cands, month) if profile and cands else list(range(len(cands)))
-    best = sorted(
-        enumerate(order[:SIZE]),
-        key=lambda p: p[0] - (NEW_BONUS if is_new(cands[p[1]]["published"], today) else 0),
-    )
-    # overwrite_by_pkeys: alte und neue Empfehlung mit gleicher ID nicht doppelt in einem Batch
-    with table.batch_writer(overwrite_by_pkeys=["PK", "SK"]) as batch:
-        for old in items:
-            if old["SK"].startswith("REC#"):
-                batch.delete_item(Key={"PK": old["PK"], "SK": old["SK"]})
-        for place, (_, n) in enumerate(best):
-            c = cands[n]
-            rec = {
-                "PK": f"USER#{sub}",
-                "SK": f"REC#{c['googleId']}",
-                "rank": place,
-                "new": is_new(c["published"], today),
-                **{k: c.get(k) for k in ("title", "author", "cover", "published", "genre", "blurb", "source")},
-            }
-            batch.put_item(Item={k: v for k, v in rec.items() if v not in (None, "")})
-        batch.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_META", "at": today.isoformat()})
+    own_keys |= {k for n in nope for k in werke.keys_of(n["title"], n.get("author"))}
+    nope_ids = {n["SK"].removeprefix("REC_NO#") for n in nope}
+
+    good = rated(mine)
+    has_profile = len(good) >= MIN_RATED
+    own_works, same = {}, {}
+    if has_profile:
+        newest = sorted(good, key=lambda b: (weight(b, today), b.get("finished") or str(b.get("year") or "")))
+        for b in reversed(newest[-OWN_MAX:]):
+            try:
+                work = resolve(b["title"], b.get("author") or "", b["SK"].removeprefix("BOOK#"))
+            except OutOfBudget:
+                break
+            except Exception as e:
+                print(f"Profil {b['SK']}: {e}")
+                continue
+            if work:
+                own_works[b["SK"]] = same.setdefault(work["SK"], work)  # zwei Ausgaben, ein Werk, eine Analyse
+        analyze_all(list(same.values()), month)
+    by_sk = {b["SK"]: b for b in mine}
+    taste = profile(own_works, by_sk, today) if has_profile else {}
+    liked_books = [sk for sk in own_works if int(by_sk[sk]["rating"]) >= 2]
+    liked = [own_works[sk]["analysis"] for sk in liked_books if own_works[sk].get("analysis")]
+    with_series = [a for a in liked if a.get("reihe")]
+    counts = defaultdict(int)
+    for b in good:
+        if int(b["rating"]) >= 2 and b.get("genre"):
+            counts[b["genre"]] += 1
+    ctx = {
+        "today": today,
+        "taste": taste,
+        "liked": liked,
+        "liked_series": [(a["reihe"]["name"], a["reihe"]["band"]) for a in with_series],
+        "series_pref": len(with_series) / len(liked) if liked else 0.5,
+        "authors": {surname(b.get("author")) for b in good if int(b["rating"]) == 3},
+        "author_names": list(
+            dict.fromkeys(b["author"].split(",")[0].strip() for b in good if int(b["rating"]) == 3 and b.get("author"))
+        )[:5],
+        "genres": sorted(counts, key=lambda g: -counts[g])[:3],
+        "friend_books": friend_books(sub, mine, today),
+        "friends": {},
+        "pop": lambda w: int(w.get("pop") or 0) + PURL_LIKE * likes.get(w["SK"], 0),
+    }
+    ctx["has_friends"] = bool(ctx["friend_books"])
+    found = candidates(sub, mine, ctx, month, pool)
+    # Eigene Bücher auch über ihre Werke ausschließen (Originaltitel, andere Ausgaben)
+    own_keys |= {k for w in same.values() for k in w.get("keys", [])}
+    nope_ids |= set(same)
+    cands = [w for w in found.values() if not excluded(w, own_keys, nope_ids)]
+    # Vorsortieren ohne Analyse (billig), nur die besten werden angereichert und analysiert
+    ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
+    plain = {**ctx, "taste": {}} if not taste else ctx
+    cands = sorted(cands, key=lambda w: -score(w, plain)[0])[:CANDIDATES]
+    enrich_all(cands)
+    if taste:
+        analyze_all(cands, month)
+    ctx["max_pop"] = max((ctx["pop"](w) for w in cands), default=0)
+    scored = sorted(((score(w, ctx), w) for w in cands), key=lambda p: (-p[0][0], p[1]["SK"]))
+    best = [(r, w) for (s, r), w in scored if s >= MIN_SCORE or not taste][:SIZE]
+    publish(sub, [rec(w, r, today) for r, w in best], today)
+    for w in cands:  # zuletzt benutzt: wichtig fürs Aufräumen des Pools
+        table.update_item(
+            Key={"PK": "WORK", "SK": w["SK"]},
+            UpdateExpression="SET used = :d",
+            ExpressionAttributeValues={":d": today.isoformat()},
+        )
+    stats["profile"] = bool(taste)
+    stats["candidates"] = len(found)
+    stats["calls_month"], stats["calls"] = month, used + stats["api"]
     return len(best)
 
 
-def due(sub, today):
-    """Neu rechnen, wenn es noch keine Liste gibt, sie 30 Tage alt ist oder fast leer gewischt."""
-    items = query_all(f"USER#{sub}", "REC")
-    meta = next((i for i in items if i["SK"] == "REC_META"), None)
-    left = sum(1 for i in items if i["SK"].startswith("REC#"))
-    return meta is None or (today - date.fromisoformat(meta["at"])).days >= EVERY_DAYS or left < REFILL_BELOW
-
-
-def nightly(event, context):
-    """EventBridge, jede Nacht: alle fälligen Personen.
-    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
-    today = date.today()
-    only = (event or {}).get("sk")
-    # shortcut: Scan über die ganze Tabelle, reicht für wenige hundert Personen; danach eigene Liste der Profile
-    kwargs = {
-        "FilterExpression": "SK = :p",
-        "ExpressionAttributeValues": {":p": only or "PROFILE"},
-        "ProjectionExpression": "PK",
+def rec(work, reason, today):
+    return {
+        "id": work.get("googleId") or work["SK"],
+        "work": work["SK"],
+        "title": work["title"],
+        "author": work["author"],
+        "cover": work.get("cover"),
+        "published": str(work["year"]) if work.get("year") else None,
+        "genre": next((g.split("/")[0] for g in (work.get("analysis") or {}).get("genres", [])), None),
+        "blurb": work.get("blurb") or "",
+        "source": reason,
+        "new": fresh(work, today),
     }
+
+
+def publish(sub, recs_, today):
+    """Ganze Liste in einem Eintrag: die alte gilt, bis die neue komplett ist."""
+    table.put_item(
+        Item={
+            "PK": f"USER#{sub}",
+            "SK": "REC_LIST",
+            "at": today.isoformat(),
+            "items": [{k: v for k, v in r.items() if v not in (None, "")} for r in recs_],
+        }
+    )
+    # Alte Einzel-Einträge (REC#…, Version vor dem 21.12.) aufräumen
+    with table.batch_writer() as batch:
+        for old in query_all(f"USER#{sub}", "REC#"):
+            batch.delete_item(Key={"PK": old["PK"], "SK": old["SK"]})
+
+
+def mark(sub):
+    """Neue Bewertung: Liste der Person und ihrer Freunde im nächsten Nachtlauf neu rechnen."""
+    when = datetime.now().isoformat(timespec="seconds")
+    for who in [sub, *(o for o, _ in freunde.friend_ids(sub))]:
+        table.update_item(
+            Key={"PK": f"USER#{who}", "SK": "REC_META"},
+            UpdateExpression="SET dirty_at = :t",
+            ExpressionAttributeValues={":t": when},
+        )
+
+
+def due(meta, left, today):
+    """Neu rechnen: keine Liste, neue Bewertung seit der letzten Liste, 30 Tage alt oder fast leer gewischt."""
+    done = meta.get("done_at") or meta.get("at")  # at: Version vor dem 21.12.
+    if not done:
+        return True
+    return (
+        (meta.get("dirty_at") or "") > done
+        or (today - date.fromisoformat(done[:10])).days >= EVERY_DAYS
+        or left < REFILL_BELOW
+    )
+
+
+def all_users(sk):
+    # shortcut: Scan über die ganze Tabelle, reicht für wenige hundert Personen; danach eigene Liste der Profile
+    kwargs = {"FilterExpression": "SK = :p", "ExpressionAttributeValues": {":p": sk}, "ProjectionExpression": "PK"}
     subs = []
     while True:
         resp = table.scan(**kwargs)
         subs += [i["PK"].removeprefix("USER#") for i in resp["Items"]]
         if "LastEvaluatedKey" not in resp:
-            break
+            return subs
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+def purl_likes(pool):
+    """Werk-ID -> Zahl der Personen in Purl mit 2–3 Herzen (Titel-Schlüssel wie im Pool)."""
+    # shortcut: Scan über alle Bücher je Nacht, reicht für wenige hundert Personen; danach Zähler beim Bewerten
+    by_key = {k: w["SK"] for w in pool for k in w.get("keys", [])}
+    kwargs = {
+        "FilterExpression": "begins_with(SK, :b) AND rating >= :r",
+        "ExpressionAttributeValues": {":b": "BOOK#", ":r": 2},
+        "ProjectionExpression": "title, author",
+    }
+    likes = defaultdict(int)
+    while True:
+        resp = table.scan(**kwargs)
+        for b in resp["Items"]:
+            work = next((by_key[k] for k in werke.keys_of(b["title"], b.get("author")) if k in by_key), None)
+            if work:
+                likes[work] += 1
+        if "LastEvaluatedKey" not in resp:
+            return likes
+        kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
+
+
+def nightly(event, context):
+    """EventBridge, jede Nacht: fällige Personen, älteste Liste zuerst, höchstens MAX_USERS.
+    Einmal-Auslöser {"sk": "IMPORT#quarto"}: nur Personen mit diesem Eintrag, sofort (auch wenn nicht fällig)."""
+    today = date.today()
+    only = (event or {}).get("sk")
+    queue = []
+    for sub in all_users(only or "PROFILE"):
+        meta = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_META"}).get("Item") or {}
+        lst = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_LIST"}).get("Item") or {}
+        left = len(lst.get("items", [])) if lst else len(query_all(f"USER#{sub}", "REC#"))
+        if only or due(meta, left, today):
+            queue.append((meta.get("done_at") or meta.get("at") or "", sub))
+    queue = [sub for _, sub in sorted(queue)][:MAX_USERS]  # FIFO: am längsten nicht aktualisiert zuerst
+    pool = werke.pool()
+    likes = purl_likes(pool)
     done = 0
-    for sub in subs:
-        if only or due(sub, today):
-            try:
-                build(sub, today)
-                done += 1
-            except Exception as e:  # eine Person darf die anderen nicht aufhalten
-                print(f"Empfehlungen {sub}: {e}")
-    print(f"Empfehlungen: {done} von {len(subs)} neu berechnet")
+    for sub in queue:
+        if context and context.get_remaining_time_in_millis() < 180_000:
+            print("Empfehlungen: Zeit knapp, Rest in der nächsten Nacht")
+            break
+        if run(sub, today, pool, likes):
+            done += 1
+    werke.prune(werke.pool(), set())
+    print(f"Empfehlungen: {done} von {len(queue)} fälligen neu berechnet")
     return {"done": done}
+
+
+def run(sub, today, pool, likes):
+    """Eine Person mit bis zu ATTEMPTS Versuchen; bei Fehler bleibt die alte Liste."""
+    key = {"PK": f"USER#{sub}", "SK": "REC_META"}
+    for attempt in range(1, ATTEMPTS + 1):
+        start = time.monotonic()
+        try:
+            count = build(sub, today, pool, likes)
+        except Exception as e:  # eine Person darf die anderen nicht aufhalten
+            print(f"Empfehlungen {sub} Versuch {attempt}: {e}")
+            error = str(e)[:300]
+            continue
+        log = {**stats, "count": count, "seconds": round(time.monotonic() - start, 1), "retries": attempt - 1}
+        print(json.dumps({"empfehlungen": sub, **log}))
+        table.update_item(
+            Key=key,
+            UpdateExpression="SET done_at = :t, calls = :c, calls_month = :m, stats = :s REMOVE #e",
+            ExpressionAttributeNames={"#e": "error"},
+            ExpressionAttributeValues={
+                ":t": datetime.now().isoformat(timespec="seconds"),
+                ":c": log.pop("calls"),
+                ":m": log.pop("calls_month"),
+                ":s": json.loads(json.dumps(log), parse_float=Decimal),
+            },
+        )
+        return True
+    table.update_item(
+        Key=key,
+        UpdateExpression="SET #e = :e",
+        ExpressionAttributeNames={"#e": "error"},
+        ExpressionAttributeValues={":e": error},
+    )
+    return False
 
 
 # ---------- API ----------
@@ -323,7 +679,7 @@ def nightly(event, context):
 
 def to_dto(i):
     return {
-        "id": i["SK"].removeprefix("REC#"),
+        "id": i["id"],
         "title": i["title"],
         "author": i.get("author") or "",
         "cover": i.get("cover"),
@@ -335,37 +691,57 @@ def to_dto(i):
     }
 
 
+def current(sub):
+    return table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_LIST"}).get("Item")
+
+
 def recs(sub):
-    items = query_all(f"USER#{sub}", "REC#")
-    return [to_dto(i) for i in sorted(items, key=lambda i: int(i["rank"]))]
+    return [to_dto(i) for i in (current(sub) or {}).get("items", [])]
+
+
+def pop_rec(sub, rec_id):
+    """Empfehlung aus der Liste nehmen, None wenn es sie nicht gibt. Bedingt geschrieben: schnelles Wischen
+    (zwei Aufrufe gleichzeitig) holt kein schon entferntes Buch zurück."""
+    for _ in range(3):
+        items = (current(sub) or {}).get("items", [])
+        n = next((n for n, i in enumerate(items) if i["id"] == rec_id), None)
+        if n is None:
+            return None
+        try:
+            table.update_item(
+                Key={"PK": f"USER#{sub}", "SK": "REC_LIST"},
+                UpdateExpression=f"REMOVE #i[{n}]",
+                ConditionExpression=f"#i[{n}].id = :id",
+                ExpressionAttributeNames={"#i": "items"},
+                ExpressionAttributeValues={":id": rec_id},
+            )
+            return items[n]
+        except table.meta.client.exceptions.ConditionalCheckFailedException:
+            continue  # Liste hat sich gerade geändert: neu lesen
+    return None
 
 
 def take(sub, rec_id):
     """Rechts gewischt: auf die Merkliste, aus den Empfehlungen raus."""
-    key = {"PK": f"USER#{sub}", "SK": f"REC#{rec_id}"}
-    rec = table.get_item(Key=key).get("Item")
-    if not rec:
+    rec_ = pop_rec(sub, rec_id)
+    if not rec_:
         return None
-    book = buecher.add(
+    return buecher.add(
         sub,
         {
             "googleId": rec_id,
             "status": "merk",
-            **{k: rec.get(k) for k in ("title", "author", "cover", "published", "genre")},
+            **{k: rec_.get(k) for k in ("title", "author", "cover", "published", "genre")},
         },
     )
-    table.delete_item(Key=key)
-    return book
 
 
 def reject(sub, rec_id):
     """Links gewischt: weg und nie wieder vorschlagen."""
-    key = {"PK": f"USER#{sub}", "SK": f"REC#{rec_id}"}
-    rec = table.get_item(Key=key).get("Item")
-    if not rec:
+    rec_ = pop_rec(sub, rec_id)
+    if not rec_:
         return False
     table.put_item(
-        Item={"PK": f"USER#{sub}", "SK": f"REC_NO#{rec_id}", "title": rec["title"], "author": rec.get("author") or ""}
+        Item={"PK": f"USER#{sub}", "SK": f"REC_NO#{rec_id}", "title": rec_["title"], "author": rec_.get("author") or ""}
     )
-    table.delete_item(Key=key)
     return True

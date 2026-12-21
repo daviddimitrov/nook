@@ -202,7 +202,7 @@ class NookStack(Stack):
         )
         api_fn.add_to_role_policy(haiku)
 
-        # Empfehlungen: jede Nacht um 3 Uhr (MEZ) für alle, deren Liste fehlt, 30 Tage alt oder fast leer ist
+        # Empfehlungen: jede Nacht um 3 Uhr (MEZ), älteste Liste zuerst: fehlt, 30 Tage alt, fast leer oder neue Bewertung
         recs_fn = function(
             "RecsFn",
             "empfehlungen.nightly",

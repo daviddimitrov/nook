@@ -1,50 +1,69 @@
 import json
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 import buecher
 import empfehlungen
+import werke
 from conftest import call
 
 TODAY = date(2026, 12, 19)
 
+ANALYSE = {
+    "genres": ["Fantasy/Dark Fantasy"],
+    "tempo": "rasant",
+    "laenge": "lang",
+    "ton": "duester",
+    "welt": "fantastisch",
+    "komplexitaet": "linear",
+    "spannung": "hoch",
+    "themen": ["Macht"],
+    "reihe": None,
+    "konfidenz": 0.9,
+}
 
-def vol(gid, title, author, published="2020", desc="<p>Klappentext</p>"):
-    return {
-        "id": gid,
-        "volumeInfo": {
-            "title": title,
-            "authors": [author],
-            "publishedDate": published,
-            "description": desc,
-            "imageLinks": {"thumbnail": f"http://books.google.com/{gid}"},
-        },
-    }
 
-
-def book(db, sub, gid, title, author, rating, year=2026, genre="Fantasy"):
-    db.put_item(
-        Item={
-            "PK": f"USER#{sub}",
-            "SK": f"BOOK#{gid}",
-            "title": title,
-            "author": author,
-            "status": "gelesen",
-            "rating": rating,
-            "year": year,
-            "genre": genre,
-        }
+def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy"):
+    """Ein DNB-Datensatz (MARC21-xml) wie von der SRU-Schnittstelle."""
+    field = lambda tag, code, value: (  # noqa: E731
+        f'<datafield tag="{tag}" ind1=" " ind2=" "><subfield code="{code}">{value}</subfield></datafield>'
+    )
+    return (
+        '<record xmlns="http://www.loc.gov/MARC21/slim">'
+        + field("020", "a", isbn)
+        + field("100", "a", author)
+        + field("245", "a", title)
+        + (field("240", "a", orig) if orig else "")
+        + field("264", "c", str(year))
+        + (field("300", "a", f"{pages} Seiten") if pages else "")
+        + field("655", "a", genre)
+        + "</record>"
     )
 
 
+def book(db, sub, gid, title, author, rating, year=2026, genre="Fantasy", status="gelesen"):
+    item = {"PK": f"USER#{sub}", "SK": f"BOOK#{gid}", "title": title, "author": author, "status": status}
+    if status == "gelesen":
+        item |= {"rating": rating, "year": year, "genre": genre}
+    db.put_item(Item=item)
+
+
 class Bedrock:
-    def __init__(self, answers):
-        self.answers, self.prompts = list(answers), []
+    """Antwortet je nach Prompt: Analyse (JSON-Objekt) oder Ideen (JSON-Liste)."""
+
+    def __init__(self, analyses=None, ideas="[]"):
+        self.analyses, self.ideas, self.prompts = analyses or {}, ideas, []
 
     def converse(self, **kw):
-        self.prompts.append(kw["messages"][0]["content"][0]["text"])
-        text = self.answers.pop(0)
+        prompt = kw["messages"][0]["content"][-1]["text"]
+        self.prompts.append(prompt)
+        if prompt.startswith("Analysiere"):
+            title = prompt.split("Titel: ")[1].split("\n")[0]
+            text = json.dumps(self.analyses.get(title, ANALYSE))
+        else:
+            text = self.ideas
         return {
             "output": {"message": {"content": [{"text": text}]}},
             "usage": {"inputTokens": 1000, "outputTokens": 100},
@@ -52,126 +71,329 @@ class Bedrock:
 
 
 @pytest.fixture
-def welt(db, profile, monkeypatch):
-    """david liest Fantasy, Freundin judith mag „Drachen“ (3 Herzen) und bewertet gemeinsame Bücher gleich."""
+def netz(monkeypatch):
+    """DNB, Google und Open Library ohne Netz. dnb_hits: CQL-Teil -> Datensätze."""
+    calls = {"dnb": [], "dnb_hits": {}}
+
+    def dnb(cql, n=50):
+        calls["dnb"].append(cql)
+        records = next((r for part, r in calls["dnb_hits"].items() if part in cql), [])
+        return [e for e in map(werke.edition, records) if e]
+
+    def google(q, **kw):
+        isbn = q.removeprefix("isbn:")
+        return [{"id": f"g{isbn[-4:]}", "volumeInfo": {"title": "x", "description": "<b>Klappentext</b>"}}]
+
+    monkeypatch.setattr(werke, "dnb", dnb)
+    monkeypatch.setattr(buecher, "google", google)
+    monkeypatch.setattr(
+        werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None)
+    )
+    bedrock = Bedrock()
+    monkeypatch.setattr(buecher, "bedrock", bedrock)
+    calls["bedrock"] = bedrock
+    return calls
+
+
+@pytest.fixture
+def welt(db, profile, netz):
+    """david hat 10 Fantasy-Bücher bewertet, Freundin judith mag „Drachen“; Neuheiten bei der DNB."""
     call("GET", "/api/me", sub="u2", name="judith")
     for a, b in (("u1", "u2"), ("u2", "u1")):
         db.put_item(Item={"PK": f"USER#{a}", "SK": f"FRIEND#{b}", "name": "x"})
-    book(db, "u1", "g1", "Gemeinsam", "Anna Autor", 3)
-    book(db, "u1", "g2", "Alt", "Otto Alt", 1, year=2015)
-    book(db, "u2", "j1", "Gemeinsam", "Anna Autor", 3)
-    book(db, "u2", "j2", "Drachen", "Zoe Drache", 3)
-    book(db, "u2", "j3", "Langweilig", "Max Müde", 1)
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_NO#n1", "title": "Nie wieder", "author": "Nina Nein"})
-
-    def google(q, **kw):
-        if q.startswith("intitle:"):
-            pool = {
-                "Drachen": vol("d1", "Drachen", "Zoe Drache"),
-                "Idee": vol("i1", "Idee", "Ida Idee"),
-                "Nie wieder": vol("n1", "Nie wieder", "Nina Nein"),
-                "Gemeinsam": vol("g9", "Gemeinsam", "Anna Autor"),
-            }
-            return [v for t, v in pool.items() if f'"{t}"' in q]
-        if q.startswith("subject:") or q.startswith("inauthor:"):
-            return [vol("neu1", "Ganz neu", "Nora Neu", "2026-11-02"), vol("alt1", "Uralt", "Ulf Alt", "1999-01-01")]
-        return []
-
-    monkeypatch.setattr(buecher, "google", google)
-    ideas = json.dumps(
-        [
-            {"title": t, "author": a}
-            for t, a in (("Idee", "Ida Idee"), ("Nie wieder", "Nina Nein"), ("Gemeinsam", "Anna Autor"))
-        ]
-    )
-    bedrock = Bedrock([f"Hier: {ideas}", "[1, 0, 2, 99]"])
-    monkeypatch.setattr(buecher, "bedrock", bedrock)
-    return bedrock
+    for n in range(10):
+        book(db, "u1", f"g{n}", f"Gelesen {n}", "Anna Autor", 3 if n < 8 else 0)
+        netz["dnb_hits"][f"tit=Gelesen and tit={n}"] = [marc(f"97830000000{n:02d}", f"Gelesen {n}", "Autor, Anna")]
+    book(db, "u1", "m1", "Gemerkt", "Mia Merk", None, status="merk")
+    book(db, "u2", "j1", "Drachen", "Zoe Drache", 3)
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_NO#9783000000201", "title": "Nie wieder", "author": "Nina Nein"})
+    netz["dnb_hits"]["tit=Drachen"] = [marc("9783000000100", "Drachen", "Drache, Zoe")]
+    netz["dnb_hits"]["fsw="] = [
+        marc("9783000000200", "Bestseller", "Neu, Nora"),
+        marc("9783000000201", "Nie wieder", "Nein, Nina"),
+        marc("9783000000202", "Gemerkt", "Merk, Mia"),
+        marc("9783000000203", "Das Malbuch zur Serie", "Neu, Nora"),
+    ]
+    return netz
 
 
-def test_liste_aus_freunden_ideen_und_neuheiten(welt, db):
-    assert empfehlungen.build("u1", TODAY) == 3
+def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
+    assert empfehlungen.build("u1", TODAY) == 2
     _, recs = call("GET", "/api/recs")
-    # Neuheit rutscht nach oben; Gelesenes, Abgelehntes und Altes fehlen
-    assert [r["title"] for r in recs] == ["Ganz neu", "Idee", "Drachen"]
-    assert recs[0] | {"blurb": ""} == {
-        "id": "neu1",
-        "title": "Ganz neu",
-        "author": "Nora Neu",
-        "cover": "https://books.google.com/neu1",
-        "published": "2026-11-02",
+    assert {r["title"] for r in recs} == {"Bestseller", "Drachen"}
+    drachen = next(r for r in recs if r["title"] == "Drachen")
+    assert drachen == {
+        "id": "g0100",
+        "title": "Drachen",
+        "author": "Zoe Drache",
+        "cover": None,
+        "published": None,
         "genre": "Fantasy",
-        "blurb": "",
-        "reason": "Neu erschienen",
-        "new": True,
-    }
-    assert recs[2]["reason"] == "Bei deinen Freunden beliebt" and recs[2]["blurb"] == "Klappentext"
-    assert "Gemeinsam – Anna Autor [Fantasy] ♥♥♥" in welt.prompts[0]
-    assert "(vor über 2 Jahren)" in welt.prompts[0]
-    assert float(db.get_item(Key={"PK": "COST", "SK": "2026-12"})["Item"]["usd"]) == pytest.approx(0.003)
+        "blurb": "Klappentext",
+        "reason": "Bei deinen Freunden beliebt",
+        "new": False,
+    } | {"published": "2026", "new": True}
+    # Eigene Bücher und Kandidaten je einmal analysiert, Kosten gezählt
+    analysen = [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
+    assert len(analysen) == 12
+    assert db.get_item(Key={"PK": "WORK", "SK": "9783000000100"})["Item"]["analysis"]["tempo"] == "rasant"
+    # Zweiter Lauf: Analysen werden wiederverwendet, nichts Neues bei Claude
+    welt["bedrock"].prompts.clear()
+    empfehlungen.build("u1", TODAY)
+    assert not [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
 
 
 def test_wischen_merken_und_nie_wieder(welt, db):
     empfehlungen.build("u1", TODAY)
-    status, b = call("POST", "/api/recs/d1/merk")
+    status, b = call("POST", "/api/recs/g0100/merk")
     assert status == 200 and b["status"] == "merk" and b["title"] == "Drachen"
-    assert call("POST", "/api/recs/i1/nein") == (204, None)
-    assert [r["id"] for r in call("GET", "/api/recs")[1]] == ["neu1"]
-    assert call("POST", "/api/recs/i1/nein")[0] == 404
-    assert call("POST", "/api/recs/i1/merk")[0] == 404
+    assert call("POST", "/api/recs/g0200/nein") == (204, None)
+    assert call("GET", "/api/recs")[1] == []
+    assert call("POST", "/api/recs/g0200/nein")[0] == 404
+    assert call("POST", "/api/recs/g0200/merk")[0] == 404
     # Nächste Berechnung: Gemerktes und Abgelehntes kommen nicht wieder
-    welt.answers = ["[]", "[]"]
     empfehlungen.build("u1", TODAY)
-    assert [r["id"] for r in call("GET", "/api/recs")[1]] == ["neu1"]
+    assert call("GET", "/api/recs")[1] == []
+
+
+def test_cold_start_unter_zehn_bewertungen(welt, db):
+    db.delete_item(Key={"PK": "USER#u1", "SK": "BOOK#g9"})
+    empfehlungen.build("u1", TODAY)
+    # Kein Profil: keine Analysen, Freunde und Beliebtheit entscheiden
+    assert not [p for p in welt["bedrock"].prompts if p.startswith("Analysiere")]
+    assert [r["reason"] for r in call("GET", "/api/recs")[1]] == ["Neu erschienen", "Bei deinen Freunden beliebt"]
+
+
+def test_budget_stoppt_externe_abfragen(welt, db):
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": 395, "calls_month": "2026-12"})
+    empfehlungen.build("u1", TODAY)
+    assert empfehlungen.stats["api"] <= 5
+    assert empfehlungen.stats["calls"] <= empfehlungen.API_BUDGET
 
 
 def test_kostendeckel_ohne_claude(welt, db):
-    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 1})
+    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 5})
     empfehlungen.build("u1", TODAY)
-    assert welt.prompts == []
-    assert [r["title"] for r in call("GET", "/api/recs")[1]] == ["Ganz neu", "Drachen"]
+    assert welt["bedrock"].prompts == []
+    assert not db.get_item(Key={"PK": "WORK", "SK": "9783000000100"})["Item"].get("analysis_failed")
 
 
-def test_nachts_nur_faellige(welt, db, monkeypatch):
+def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
+    empfehlungen.build("u1", TODAY)
+    before = call("GET", "/api/recs")[1]
+    tries = []
+    monkeypatch.setattr(empfehlungen, "build", lambda *a: tries.append(1) or 1 / 0)
+    assert empfehlungen.run("u1", TODAY, [], {}) is False
+    assert len(tries) == empfehlungen.ATTEMPTS
+    assert call("GET", "/api/recs")[1] == before
+    assert "division" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
+
+
+def test_lauf_protokolliert_kosten(welt, db):
+    assert empfehlungen.run("u1", TODAY, [], {})
+    meta = db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]
+    assert meta["calls_month"] == "2026-12" and meta["calls"] > 0
+    assert meta["stats"]["tokens_in"] > 0 and meta["stats"]["retries"] == 0 and meta["stats"]["profile"]
+
+
+def test_nachts_fifo_und_neue_bewertung(welt, db, monkeypatch):
     built = []
-    monkeypatch.setattr(empfehlungen, "build", lambda sub, today: built.append(sub) or 0)
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": "2026-12-01T00:00:00"})
+    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": "2026-11-01T00:00:00"})
     assert empfehlungen.nightly({}, None) == {"done": 2}
-    assert sorted(built) == ["u1", "u2"]
-    today = date.today().isoformat()
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "at": today})
-    with db.batch_writer() as batch:
-        for n in range(10):
-            batch.put_item(Item={"PK": "USER#u1", "SK": f"REC#x{n}", "rank": n, "title": "x"})
-    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "at": "2026-01-01"})
+    assert built == ["u2", "u1"]  # älteste Liste zuerst
+    # Volle, frische Listen ohne neue Bewertung: nichts zu tun
+    now = date.today().isoformat() + "T00:00:00"
+    for sub in ("u1", "u2"):
+        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_META", "done_at": now})
+        db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_LIST", "items": [{"id": str(n)} for n in range(20)]})
     built.clear()
     empfehlungen.nightly({}, None)
-    assert built == ["u2"]
+    assert built == []
+    # judith bewertet ein Buch: ihre und Davids Liste sind beim nächsten Lauf dran
+    status, _ = call("PUT", "/api/books/j1", {"status": "gelesen", "rating": 2}, sub="u2", name="judith")
+    assert status == 200
+    empfehlungen.nightly({}, None)
+    assert sorted(built) == ["u1", "u2"]
+
+
+def test_nachts_hoechstens_max_users(welt, monkeypatch):
+    monkeypatch.setattr(empfehlungen, "MAX_USERS", 1)
+    built = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    empfehlungen.nightly({}, None)
+    assert len(built) == 1
 
 
 def test_einmal_ausloeser_nur_importierte(welt, db, monkeypatch):
     built = []
-    monkeypatch.setattr(empfehlungen, "build", lambda sub, today: built.append(sub))
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
     db.put_item(Item={"PK": "USER#u1", "SK": "IMPORT#quarto"})
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "at": date.today().isoformat()})
     assert empfehlungen.nightly({"sk": "IMPORT#quarto"}, None) == {"done": 1}
     assert built == ["u1"]
 
 
-def test_google_fehler_bei_kandidat_stoppt_nicht():
-    def boom(c):
-        raise RuntimeError("429")
-
-    assert buecher.look([{"title": "X", "author": "Y"}], boom, "Empfehlung", whole=True) == []
+# ---------- Bausteine ----------
 
 
-def test_fehler_einer_person_stoppt_nicht(welt, monkeypatch):
-    monkeypatch.setattr(empfehlungen, "build", lambda sub, today: 1 / 0)
-    assert empfehlungen.nightly({}, None) == {"done": 0}
+def test_validierung():
+    assert werke.validate(ANALYSE)["konfidenz"] == Decimal("0.9")
+    for broken in ({**ANALYSE, "tempo": "schnell"}, {**ANALYSE, "genres": ["Magie"]}, {**ANALYSE, "konfidenz": 2}):
+        with pytest.raises(ValueError):
+            werke.validate(broken)
+    with pytest.raises(ValueError, match="reihe"):
+        werke.validate({**ANALYSE, "reihe": {"name": "X"}})
+    with pytest.raises(ValueError):
+        werke.validate(None)
+    assert werke.validate({**ANALYSE, "reihe": {"name": "X", "band": 2}})["reihe"] == {"name": "X", "band": 2}
+    assert set(werke.TAXONOMY) == set(buecher.GENRE_LIST)
+
+
+def test_analyse_ein_korrekturversuch():
+    work = {"SK": "1", "title": "T", "pages": 120}
+    answers = iter(["kein json", json.dumps(ANALYSE)])
+    result = werke.analyze(work, lambda prompt: next(answers))
+    assert result["laenge"] == "kurz"  # Seitenzahl der DNB geht vor Claudes Schätzung
+    with pytest.raises(ValueError):
+        werke.analyze(work, lambda prompt: "{}")
+    assert werke.analyze(work, lambda prompt: None) is None
+
+
+def test_ungueltig_wird_nicht_wieder_bezahlt(db, monkeypatch):
+    empfehlungen.stats.update(api=0, budget=0, analyses=0)
+    work = {"PK": "WORK", "SK": "1", "title": "T", "author": "A", "keys": [], "enriched": True}
+    asked = []
+    monkeypatch.setattr(empfehlungen, "converse", lambda *a, **k: asked.append(1) or ("{}", 10, 1))
+    empfehlungen.analyze_all([work], "2026-12")
+    assert len(asked) == 2 and work["analysis_failed"] and empfehlungen.stats["errors"] == 1
+    empfehlungen.analyze_all([work], "2026-12")
+    assert len(asked) == 2
+    assert db.get_item(Key={"PK": "WORK", "SK": "1"})["Item"]["analysis_failed"]
+
+
+def test_nachdruck_ist_nicht_neu():
+    assert empfehlungen.fresh({"year": 2026, "first_year": 2025}, TODAY)
+    assert not empfehlungen.fresh({"year": 2026, "first_year": 2021}, TODAY)
+
+
+def test_dnb_datensatz():
+    e = werke.edition(
+        marc("3-423-28587-X", "&#152;Die&#156; Bibliothek", "Maas, Sarah J.", orig="The Library", pages=381)
+    )
+    assert e["isbn"] == "9783423285872" and e["title"] == "Die Bibliothek" and e["author"] == "Sarah J. Maas"
+    assert e["orig_title"] == "The Library" and e["pages"] == 381 and e["year"] == 2026 and e["hints"] == ["Fantasy"]
+    assert werke.edition(marc("", "Ohne ISBN", "A, B")) is None
+    assert werke.edition(marc("9783000000001", "Fourth Wing Tarot", "A, B")) is None
+    assert werke.isbn13("123") is None
+
+
+def test_ausgaben_und_uebersetzungen_ein_werk(db):
+    de = werke.edition(marc("9783000000001", "Der Astronaut", "Weir, Andy", orig="Project Hail Mary"))
+    en = werke.edition(marc("9781000000002", "Project Hail Mary", "Weir, Andy"))
+    tb = werke.edition(marc("9783000000003", "Der Astronaut: Roman", "Weir, Andy", orig="Project Hail Mary"))
+    a, b, c = werke.from_edition(de), werke.from_edition(en), werke.from_edition(tb)
+    assert a["SK"] == b["SK"] == c["SK"] == "9783000000001"
+    assert "isbn:9783000000003" in c["keys"]
+    assert werke.find(["isbn:9783000000003"])["SK"] == "9783000000001"
+
+
+def test_pool_aufraeumen(db, monkeypatch):
+    monkeypatch.setattr(werke, "MAX_WORKS", 2)
+    for n, pop in enumerate((5, 1, 9)):
+        werke.save({"PK": "WORK", "SK": str(n), "title": "t", "pop": pop, "keys": [f"k{n}"]})
+    assert werke.prune(werke.pool(), set()) == 1
+    assert {w["SK"] for w in werke.pool()} == {"0", "2"}
+    assert "Item" not in db.get_item(Key={"PK": "WKEY", "SK": "k1"})
+
+
+def ctx(**kw):
+    base = {
+        "today": TODAY,
+        "taste": {},
+        "liked": [],
+        "liked_series": [],
+        "series_pref": 0.5,
+        "authors": set(),
+        "has_friends": False,
+        "friends": {},
+        "pop": lambda w: w.get("pop", 0),
+        "max_pop": 100,
+    }
+    return base | kw
+
+
+def work(sk, **kw):
+    return {"SK": sk, "title": sk, "author": "A B"} | kw
+
+
+def test_score_cold_start():
+    # Ohne Freunde zählt Beliebtheit mehr
+    assert empfehlungen.score(work("a", pop=100), ctx())[0] == pytest.approx(0.8)
+    assert empfehlungen.score(work("a", pop=100), ctx(has_friends=True))[0] == pytest.approx(0.35)
+    s, reason = empfehlungen.score(work("a", pop=0), ctx(has_friends=True, friends={"a": 10}))
+    assert reason == "freunde" and s > 0.45
+
+
+def test_score_profil_fortsetzung_konfidenz_und_fehlendes_genre():
+    taste = {("genre", "Fantasy"): 0.8, ("tempo", "rasant"): 0.5, ("ton", "duester"): -0.5}
+    c = ctx(taste=taste, liked=[ANALYSE])
+    sure = empfehlungen.score(work("a", analysis=ANALYSE), c)[0]
+    unsure = empfehlungen.score(work("a", analysis={**ANALYSE, "konfidenz": 0}), c)[0]
+    no_genre = empfehlungen.score(work("a", analysis={**ANALYSE, "genres": []}), c)[0]
+    assert sure > unsure > 0 and no_genre > 0.3
+    band2 = {**ANALYSE, "reihe": {"name": "R", "band": 2}}
+    s, reason = empfehlungen.score(work("a", analysis=band2), {**c, "liked_series": [("R", 1)]})
+    assert reason == "reihe" and s > sure + 0.25
+    # Deterministisch
+    assert empfehlungen.score(work("a", analysis=ANALYSE), c) == empfehlungen.score(work("a", analysis=ANALYSE), c)
 
 
 def test_hilfen():
-    assert empfehlungen.released("2026") is None
-    assert empfehlungen.released("2026-11") == date(2026, 11, 1)
-    assert empfehlungen.released("kaputt-xx") is None
     assert empfehlungen.json_part("kein json [1,", int) == []
     assert empfehlungen.json_part('{"a": [1]}', int) == [1]
+    assert empfehlungen.is_new(2026, TODAY) and not empfehlungen.is_new(2025, TODAY)
+    assert empfehlungen.is_new(2025, date(2026, 3, 1)) and not empfehlungen.is_new(None, TODAY)
+    assert empfehlungen.due({}, 0, TODAY)
+    assert empfehlungen.due({"at": "2026-12-19"}, 5, TODAY)  # fast leer
+    assert not empfehlungen.due({"done_at": "2026-12-19T01:00:00"}, 20, TODAY)
+    assert empfehlungen.due({"done_at": "2026-12-19T01:00:00", "dirty_at": "2026-12-19T09:00:00"}, 20, TODAY)
+    assert empfehlungen.weeks(date(2026, 1, 5), 2) == "wvn=26,A02 or wvn=26,A01"
+
+
+def test_wischen_waehrend_liste_sich_aendert(welt, db, monkeypatch):
+    empfehlungen.build("u1", TODAY)
+    real = empfehlungen.current
+    stale = real("u1")
+    calls = []
+
+    def first_stale(sub):  # erster Lesevorgang sieht noch das alte Bild, als hätte jemand gleichzeitig gewischt
+        calls.append(1)
+        return stale if len(calls) == 1 else real(sub)
+
+    db.update_item(
+        Key={"PK": "USER#u1", "SK": "REC_LIST"},
+        UpdateExpression="REMOVE #i[0]",
+        ExpressionAttributeNames={"#i": "items"},
+    )
+    monkeypatch.setattr(empfehlungen, "current", first_stale)
+    second = stale["items"][1]["id"]
+    assert empfehlungen.reject("u1", second)
+    assert len(calls) == 2
+    assert empfehlungen.recs("u1") == []
+
+
+def test_eigenes_buch_ueber_google_isbn(db, netz, monkeypatch):
+    """„Flammengeküsst“ heißt bei der DNB „Fourth Wing – Flammengeküsst“: über Googles ISBN trotzdem dasselbe Werk."""
+    empfehlungen.stats.update(api=0, budget=10, analyses=0)
+    monkeypatch.setattr(
+        werke, "google_isbn", lambda volume_id: "9783423220996" if volume_id == "abcdefghijkl" else None
+    )
+    netz["dnb_hits"]["num=9783423220996"] = [marc("9783423220996", "Fourth Wing – Flammengeküsst", "Yarros, Rebecca")]
+    work = empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")
+    assert work["SK"] == "9783423220996"
+    assert "t:flammengeküsst|yarros" in work["keys"]
+    # Nächstes Mal reicht der Pool, keine externe Abfrage
+    calls = empfehlungen.stats["api"]
+    assert empfehlungen.resolve("Flammengeküsst", "Rebecca Yarros", "abcdefghijkl")["SK"] == "9783423220996"
+    assert empfehlungen.stats["api"] == calls
