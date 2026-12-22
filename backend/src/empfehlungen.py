@@ -668,8 +668,9 @@ def all_users(sk):
 
 
 def nightly(event, context):
-    """EventBridge, jede Nacht: jede fällige Person bekommt einen eigenen Lauf (dieselbe Lambda mit {"sub": …}),
-    weil einer einige Minuten dauert. Einmal-Auslöser {"sk": "PROFILE"}: alle mit diesem Eintrag, auch nicht fällige.
+    """EventBridge, jede Nacht: eine fällige Person bekommt einen eigenen Lauf (dieselbe Lambda mit {"sub": …}),
+    weil einer einige Minuten dauert; alle gleichzeitig sprengten die Limits von DNB und Google (22.12.).
+    Einmal-Auslöser {"sk": "PROFILE"}: alle mit diesem Eintrag, auch nicht fällige.
     {"name": "moonboy"}: nur diese Person (Name im Profil), sofort."""
     event = event or {}
     today = date.today()
@@ -691,6 +692,14 @@ def nightly(event, context):
         for sub in all_users(only or "PROFILE")
         if (item(sub, "PROFILE").get("name", "").lower() == name if name else only or due(item(sub, "REC_META"), today))
     ]
+    if not only:  # Nachtlauf: nur eine Person je Nacht, Testkonto zuerst, dann die älteste Liste (Davids Wunsch 22.12.)
+        queue = sorted(
+            queue,
+            key=lambda sub: (
+                item(sub, "PROFILE").get("name", "").lower() not in TESTERS,
+                item(sub, "REC_META").get("done_at") or "",
+            ),
+        )[:1]
     for sub in queue:
         if context:
             lambda_client.invoke(
@@ -782,7 +791,7 @@ def to_dto(i, today=None):
         "id": i["id"],
         "title": i["title"],
         "author": i.get("author") or "",
-        "cover": i.get("cover"),
+        "cover": buecher.shown(i.get("cover")),
         "published": i.get("published"),
         "genre": i.get("genre"),
         "blurb": i.get("blurb") or "",

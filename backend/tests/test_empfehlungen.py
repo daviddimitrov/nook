@@ -296,8 +296,10 @@ def test_nachts_nur_faellige_alle_30_tage(welt, db, monkeypatch):
     old = (date.today() - timedelta(days=30)).isoformat() + "T00:00:00"
     db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": now})  # altes Verfahren: neu
     db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": old, "v": empfehlungen.REC_V})  # 30 Tage
-    assert empfehlungen.nightly({}, None) == {"done": 2}
-    assert sorted(built) == ["u1", "u2"]
+    # Eine Person je Nacht, älteste Liste zuerst (Davids Wunsch 22.12.)
+    assert empfehlungen.nightly({}, None) == {"done": 1} and built == ["u2"]
+    db.put_item(Item={"PK": "USER#u2", "SK": "REC_META", "done_at": now, "v": empfehlungen.REC_V})
+    assert empfehlungen.nightly({}, None) == {"done": 1} and built == ["u2", "u1"]
     # Frisch und aktuelles Verfahren: nichts zu tun, auch nach neuer Bewertung oder leer gewischt
     for sub in ("u1", "u2"):
         db.put_item(Item={"PK": f"USER#{sub}", "SK": "REC_META", "done_at": now, "v": empfehlungen.REC_V})
@@ -314,8 +316,8 @@ def test_nachts_je_person_eigener_lauf(welt, monkeypatch):
     monkeypatch.setattr(empfehlungen.lambda_client, "invoke", lambda **kw: invoked.append(json.loads(kw["Payload"])))
     monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
     ctx = type("Ctx", (), {"function_name": "RecsFn"})()
-    assert empfehlungen.nightly({}, ctx) == {"done": 2}
-    assert sorted(i["sub"] for i in invoked) == ["u1", "u2"] and built == []
+    assert empfehlungen.nightly({}, ctx) == {"done": 1}
+    assert len(invoked) == 1 and built == []
     assert empfehlungen.nightly({"sub": "u1"}, ctx) == {"done": 1} and built == ["u1"]
 
 
@@ -573,3 +575,17 @@ def test_cover_von_open_library_durch_dnb_ersetzen(db, monkeypatch):
     got = [i["cover"] for i in empfehlungen.current("u1")["items"]]
     assert got == ["https://dnb/9783000000001", ol, "https://books.google.com/x"]
     assert db.get_item(Key={"PK": "WORK", "SK": "W1"})["Item"]["cover"] == "https://dnb/9783000000001"
+
+
+def test_nachts_testkonto_zuerst(welt, db, monkeypatch):
+    built = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    call("GET", "/api/me", sub="u3", name="moonboy")
+    empfehlungen.nightly({}, None)
+    assert built == ["u3"]
+
+
+def test_dnb_cover_ueber_eigene_domain():
+    url = "https://portal.dnb.de/opac/mvb/cover?isbn=9783446250659&size=l"
+    assert buecher.shown(url) == "/opac/mvb/cover?isbn=9783446250659&size=l"
+    assert buecher.shown("https://books.google.com/x") == "https://books.google.com/x" and buecher.shown(None) is None
