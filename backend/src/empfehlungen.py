@@ -520,7 +520,8 @@ def build(sub, today=None):
     friends = friend_books(sub, mine, today)
     try:
         eds, blurbs = news([g for g in sorted(counts, key=lambda g: -counts[g]) if counts[g] > 0][:3], today)
-    except OutOfBudget:
+    except Exception as e:  # Budget aus oder DNB gestört: Berater wählt ohne Neuheiten
+        print(f"Neuheiten: {e!r}")
         eds, blurbs = [], {}
     by_id = {f"N{n}": e for n, e in enumerate(eds)}
     friend_of = {k: (gid, who) for t, a, gid, _, who in friends for k in werke.keys_of(t, a)}

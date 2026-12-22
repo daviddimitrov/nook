@@ -19,6 +19,8 @@ import html
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.parse
 import urllib.request
 from decimal import Decimal
@@ -296,6 +298,9 @@ def edition(record):
     }
 
 
+DNB_WAITS = (5, 20, 60, None)  # Sekunden zwischen Versuchen bei 429, None = aufgeben
+
+
 def dnb(cql, n=50):
     """Ausgaben zu einer CQL-Suche bei der DNB."""
     params = urllib.parse.urlencode(
@@ -307,8 +312,15 @@ def dnb(cql, n=50):
             "query": cql,
         }
     )
-    with urllib.request.urlopen(f"{buecher.DNB}?{params}", timeout=10) as response:  # noqa: S310 - feste https-URL
-        xml = response.read().decode()
+    for wait in DNB_WAITS:  # 429: alle Nachtläufe starten gleichzeitig, die DNB bremst dann kurz (22.12.)
+        try:
+            with urllib.request.urlopen(f"{buecher.DNB}?{params}", timeout=10) as response:  # noqa: S310 - feste https-URL
+                xml = response.read().decode()
+            break
+        except urllib.error.HTTPError as e:
+            if e.code != 429 or wait is None:
+                raise
+            time.sleep(wait)
     return [e for e in map(edition, re.findall(r"<record xmlns.*?</record>", xml, re.S)) if e]
 
 
