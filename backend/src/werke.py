@@ -448,8 +448,9 @@ def extras(work):
             out["blurb"] = dnb_blurb(work["blurb_url"]) or out.get("blurb")
         except Exception as e:
             print(f"DNB-Klappentext {work['SK']}: {e}")
-    # Erstes Cover, das wirklich lädt: Google, Open Library, Verlagscover bei der DNB (oft schon vor dem Erscheinen)
-    tries = [out.get("cover"), out.pop("ol_cover", None), lambda: buecher.dnb_cover(work["isbn"])]
+    # Erstes Cover, das wirklich lädt: Google, Verlagscover bei der DNB (oft schon vor dem Erscheinen), Open Library
+    # zuletzt: leitet auf archive.org um, lädt am Handy oft gar nicht (22.12.)
+    tries = [out.get("cover"), lambda: buecher.dnb_cover(work["isbn"]), out.pop("ol_cover", None)]
     out["cover"] = None
     for source in tries:
         try:

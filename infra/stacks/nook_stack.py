@@ -269,20 +269,20 @@ class NookStack(Stack):
             ),
             install_latest_aws_sdk=False,
         )
-        # Einmal beim Deploy (22.12.): Nachtlauf nachholen, der an DNB-429 gescheitert war (alle fälligen).
+        # Einmal beim Deploy (22.12.): Open-Library-Cover in fertigen Listen durch DNB-Cover ersetzen.
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261222a",
+            "RecsCovers20261222",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
                 parameters={
                     "FunctionName": recs_fn.function_name,
                     "InvocationType": "Event",
-                    "Payload": "{}",
+                    "Payload": '{"covers": 1}',
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261222a"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-covers-20261222"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
