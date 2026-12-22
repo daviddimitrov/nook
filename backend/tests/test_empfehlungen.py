@@ -554,3 +554,22 @@ def test_dnb_wartet_bei_429(monkeypatch):
     monkeypatch.setattr(werke, "DNB_WAITS", (None,))
     with pytest.raises(urllib.error.HTTPError):
         werke.dnb("tit=X")
+
+
+def test_cover_von_open_library_durch_dnb_ersetzen(db, monkeypatch):
+    """22.12.: Open-Library-Cover (archive.org) laden am Handy nicht. DNB-Cover rein, wo es eins gibt."""
+    ol = "https://covers.openlibrary.org/b/id/1-L.jpg"
+    db.put_item(Item={"PK": "WORK", "SK": "W1", "isbn": "9783000000001", "cover": ol})
+    db.put_item(Item={"PK": "WORK", "SK": "W2", "isbn": "9783000000002", "cover": ol})
+    items = [
+        {"id": "a", "work": "W1", "cover": ol},
+        {"id": "b", "work": "W2", "cover": ol},
+        {"id": "c", "work": "W3", "cover": "https://books.google.com/x"},
+    ]
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_LIST", "items": items})
+    monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("1") else None)
+    monkeypatch.setattr(werke, "cover_width", lambda url: 410)
+    assert empfehlungen.nightly({"covers": 1}, None) == {"done": 1}
+    got = [i["cover"] for i in empfehlungen.current("u1")["items"]]
+    assert got == ["https://dnb/9783000000001", ol, "https://books.google.com/x"]
+    assert db.get_item(Key={"PK": "WORK", "SK": "W1"})["Item"]["cover"] == "https://dnb/9783000000001"

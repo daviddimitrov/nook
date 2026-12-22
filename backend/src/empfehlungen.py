@@ -675,6 +675,8 @@ def nightly(event, context):
     today = date.today()
     if event.get("sub"):
         return {"done": int(run(event["sub"], today))}
+    if event.get("covers"):
+        return {"done": fix_covers()}
     # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
     for sub in all_users("PROFILE"):
         buecher.fill_works(buecher.books_of(sub), limit=None)
@@ -698,6 +700,38 @@ def nightly(event, context):
             run(sub, today)
     print(f"Empfehlungen: {len(queue)} Läufe gestartet")
     return {"done": len(queue)}
+
+
+def fix_covers():
+    """Einmal (22.12.): Open-Library-Cover in fertigen Listen durch das DNB-Verlagscover ersetzen, wo es eins gibt.
+    Gibt die Zahl der ersetzten Cover zurück."""
+    fixed = 0
+    for sub in all_users("REC_LIST"):
+        lst = current(sub)
+        changed = False
+        for r in lst["items"]:
+            if "openlibrary" not in (r.get("cover") or ""):
+                continue
+            work = table.get_item(Key={"PK": "WORK", "SK": r["work"]}).get("Item") or {}
+            try:
+                url = work.get("isbn") and buecher.dnb_cover(work["isbn"])
+                if not url or werke.cover_width(url) < werke.MIN_COVER_PX:
+                    continue
+            except Exception as e:  # DNB gestört: Open-Library-Cover bleibt
+                print(f"Cover {r['work']}: {e}")
+                continue
+            r["cover"] = url
+            if work:
+                table.update_item(
+                    Key={"PK": "WORK", "SK": r["work"]},
+                    UpdateExpression="SET cover = :c",
+                    ExpressionAttributeValues={":c": url},
+                )
+            changed, fixed = True, fixed + 1
+        if changed:
+            table.put_item(Item=lst)
+    print(f"Cover ersetzt: {fixed}")
+    return fixed
 
 
 def run(sub, today):
