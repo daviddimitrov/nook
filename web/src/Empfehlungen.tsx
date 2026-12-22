@@ -187,7 +187,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
         {recs.slice(from, to).map((x, k) => <i key={x.id} className={from + k === i ? "on" : ""} />)}
       </div>
       <div className="rc-info">
-        {!open && <div className="rc-head">{r.head}</div>}
+        <div className="rc-head">{r.head}</div>
         <h2 className="rc-title">{r.title}</h2>
         <div className="muted">{r.author}{r.status === "bald" ? ` · ${soonText(r.release)}` : ""}</div>
         {!open && (
