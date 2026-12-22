@@ -532,3 +532,25 @@ def test_rec_zeigt_erstausgabe_und_genre_nur_aus_der_liste():
     assert (r["published"], r["genre"]) == ("2016", "Science-Fiction")
     r = empfehlungen.rec({**work, "first_year": None}, {"genre": "Weltraumoper"}, [], date(2026, 12, 21))
     assert (r["published"], r["genre"]) == ("2017", None)
+
+
+def test_dnb_wartet_bei_429(monkeypatch):
+    """Nachtlauf 22.12.: alle Läufe gleichzeitig, DNB antwortet 429. Warten und neu fragen statt abbrechen."""
+    import io
+    import urllib.error
+
+    calls, waits = [], []
+
+    def urlopen(url, timeout):
+        calls.append(url)
+        if len(calls) < 3:
+            raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+        return io.BytesIO(b"<records></records>")
+
+    monkeypatch.setattr(werke.urllib.request, "urlopen", urlopen)
+    monkeypatch.setattr(werke.time, "sleep", waits.append)
+    assert werke.dnb("tit=X") == [] and len(calls) == 3 and waits == [5, 20]
+    calls.clear()
+    monkeypatch.setattr(werke, "DNB_WAITS", (None,))
+    with pytest.raises(urllib.error.HTTPError):
+        werke.dnb("tit=X")

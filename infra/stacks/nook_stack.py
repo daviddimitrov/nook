@@ -269,20 +269,20 @@ class NookStack(Stack):
             ),
             install_latest_aws_sdk=False,
         )
-        # Einmal beim Deploy (21.12., Leseberater mit Lese-DNA): Empfehlungen nur für moonboy.
+        # Einmal beim Deploy (22.12.): Nachtlauf nachholen, der an DNB-429 gescheitert war (alle fälligen).
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
         cr.AwsCustomResource(
             self,
-            "RecsNow20261221o",
+            "RecsNow20261222a",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
                 parameters={
                     "FunctionName": recs_fn.function_name,
                     "InvocationType": "Event",
-                    "Payload": '{"name": "moonboy"}',  # Davids Wunsch 21.12.: erst nur für ihn testen
+                    "Payload": "{}",
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261221o"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-now-20261222a"),
             ),
             policy=cr.AwsCustomResourcePolicy.from_statements(
                 [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
