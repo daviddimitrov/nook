@@ -139,6 +139,12 @@ def ol_volume(d):
     return {"id": d["key"].rsplit("/", 1)[-1], "volumeInfo": info}
 
 
+def shown(url):
+    """Cover-Adresse für den Browser: DNB-Cover über die eigene Domain (CloudFront /opac/mvb/cover), denn die DNB
+    zeigt Browsern eine Bot-Prüfung statt des Bildes (22.12.)."""
+    return url.replace("https://portal.dnb.de/", "/", 1) if url else url
+
+
 def dnb_cover(isbn):
     """Adresse des Verlagscovers bei der DNB (410 × 600 px), None wenn es keins gibt."""
     url = f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
@@ -210,7 +216,7 @@ def volume(v):
         "title": info.get("title") or "?",
         "author": ", ".join(info.get("authors") or []),
         "published": info.get("publishedDate"),
-        "cover": cover.replace("http://", "https://").replace("&edge=curl", "") if cover else None,
+        "cover": shown(cover.replace("http://", "https://").replace("&edge=curl", "")) if cover else None,
         "genre": genre_of(info.get("categories")),
         "pages": info.get("pageCount") or None,
         "blurb": blurb_of(info.get("description")),
@@ -568,7 +574,7 @@ def to_dto(item):
         "id": item["SK"].removeprefix("BOOK#"),
         "title": item["title"],
         "author": item.get("author") or "",
-        "cover": item.get("cover"),
+        "cover": shown(item.get("cover")),
         "published": item.get("published"),
         "status": item["status"],
         "rating": int(item["rating"]) if item.get("rating") is not None else None,
@@ -890,6 +896,8 @@ COVER_HOSTS = ("https://books.google.com/", "https://covers.openlibrary.org/", "
 
 def cover_data(url):
     """Cover als data-URL fürs Teilen-Bild. Google schickt keine CORS-Header, ohne Umweg bleibt das Bild leer."""
+    if isinstance(url, str) and url.startswith("/opac/mvb/cover?"):  # DNB-Cover über die eigene Domain
+        url = "https://portal.dnb.de" + url
     if not isinstance(url, str) or not url.startswith(COVER_HOSTS):
         return None
     with urllib.request.urlopen(url, timeout=6) as response:  # noqa: S310 - nur die beiden Cover-Hosts

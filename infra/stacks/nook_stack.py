@@ -420,6 +420,21 @@ class NookStack(Stack):
             origin_request_policy=cf.OriginRequestPolicy.ALL_VIEWER_EXCEPT_HOST_HEADER,
             viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
         )
+        # DNB-Cover über die eigene Domain: Browser bekommen bei der DNB eine Bot-Prüfung statt des Bildes,
+        # CloudFront fragt ohne Browser-Kennung an (22.12.)
+        distribution.add_behavior(
+            "/opac/mvb/cover*",
+            origin=origins.HttpOrigin("portal.dnb.de"),
+            cache_policy=cf.CachePolicy(
+                self,
+                "DnbCoverCache",
+                default_ttl=Duration.days(30),
+                min_ttl=Duration.days(1),
+                max_ttl=Duration.days(365),
+                query_string_behavior=cf.CacheQueryStringBehavior.allow_list("isbn", "size"),
+            ),
+            viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
+        )
         target = route53.RecordTarget.from_alias(r53targets.CloudFrontTarget(distribution))
         # Logische IDs der alten Einträge bleiben, damit nook.… beim Umstellen nicht kurz verschwindet
         route53.ARecord(self, "AliasA", zone=zone, record_name=OLD_DOMAIN, target=target)

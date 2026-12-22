@@ -27,5 +27,5 @@ def test_google_faellt_aus_open_library_springt_ein(monkeypatch):
     monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://portal.dnb.de/{isbn}")
     hit = buecher.volume(buecher.google(q='intitle:"Shining" inauthor:"Stephen King"', maxResults=5)[0])
     assert "title=Shining" in urls[1] and "author=Stephen+King" in urls[1]
-    assert hit["googleId"] == "OL81633W" and hit["title"] == "Shining" and hit["cover"] == "https://portal.dnb.de/3404"
+    assert hit["googleId"] == "OL81633W" and hit["title"] == "Shining" and hit["cover"] == "/3404"
     assert hit["published"] == "1977"
