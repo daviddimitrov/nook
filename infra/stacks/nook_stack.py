@@ -290,6 +290,26 @@ class NookStack(Stack):
             install_latest_aws_sdk=False,
         )
 
+        # Einmal beim Deploy (22.12.): Empfehlungsliste für Judith neu berechnen (David). Nur ihre Liste, nicht alle.
+        cr.AwsCustomResource(
+            self,
+            "RecsJudith20261222",
+            on_create=cr.AwsSdkCall(
+                service="Lambda",
+                action="invoke",
+                parameters={
+                    "FunctionName": recs_fn.function_name,
+                    "InvocationType": "Event",
+                    "Payload": '{"name": "judith"}',
+                },
+                physical_resource_id=cr.PhysicalResourceId.of("recs-judith-20261222"),
+            ),
+            policy=cr.AwsCustomResourcePolicy.from_statements(
+                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
+            ),
+            install_latest_aws_sdk=False,
+        )
+
         # Einmal beim Deploy (21.12.): Open-Library-Werke aller Bücher (gemeinsam gelesen bei Übersetzungen)
         cr.AwsCustomResource(
             self,
