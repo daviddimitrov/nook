@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthReview, authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -298,14 +298,6 @@ describe("Suchvorschläge", () => {
     expect(suggestions(hits, "Kammer des")).toHaveLength(2);
     const twice = [...hits, hit("Aus dem Zaubererarchiv", "J. K. Rowling")];
     expect(suggestions(twice, "Rowling").filter((s) => s.kind === "autor").map((s) => s.text)).toEqual(["J.K. Rowling"]);
-  });
-  it("Monatskarte: nur vorheriger Monat, beendet mit Herz oder angefangen, sonst null", () => {
-    const now = new Date("2026-12-02T12:00:00Z").getTime();
-    expect(monthReview([], now)).toBeNull();
-    expect(monthReview([timed("a", "2026-10-30", "2026-12-01"), timed("z", null, "2026-11-05", 0)], now)).toBeNull();
-    const m = monthReview([timed("a", "2026-10-30", "2026-11-20"), timed("b", "2026-11-25", null), timed("c", null, "2026-11-05", 0)], now);
-    expect([m?.label, m?.finished.map((b) => b.id), m?.started.map((b) => b.id)]).toEqual(["November", ["a"], ["b"]]);
-    expect(monthReview([timed("a", null, "2026-12-01")], new Date("2027-01-03T12:00:00Z").getTime())?.label).toBe("Dezember");
   });
 });
 
