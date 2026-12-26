@@ -198,6 +198,17 @@ def notes_list(me, p, q, body):
     return 200, buecher.notes(me["sub"], p["id"])
 
 
+def note_photo(me, p, q, body):
+    """Foto oder Screenshot (JPEG, base64): Haiku liest Text und Seitenzahl. Das Bild wird nicht gespeichert."""
+    image = jpeg(body.get("image"))
+    if not image:
+        return 400, {"message": "Bild fehlt oder zu groß"}
+    answer = empfehlungen.claude(buecher.QUOTE_PROMPT, buecher.today()[:7], image, max_tokens=2500)
+    if answer is None:
+        return 429, {"message": "Texterkennung gerade nicht verfügbar. Bitte später versuchen oder abtippen."}
+    return 200, buecher.read_quote(answer)
+
+
 def note_save(me, p, q, body):
     note = buecher.save_note(me["sub"], p["id"], p["note"], body)
     return (200, note) if note else (404, {"message": "Nicht gefunden"})
@@ -450,6 +461,7 @@ ROUTES = [
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
     ("GET", r"/api/notes", notes_all),
+    ("POST", r"/api/notes/foto", note_photo),
     ("GET", rf"/api/books/{ID}/notes", notes_list),
     ("PUT", rf"/api/books/{ID}/notes/{NOTE}", note_save),
     ("DELETE", rf"/api/books/{ID}/notes/{NOTE}", note_delete),

@@ -13,6 +13,24 @@ function day(added: string) {
   return `${Number(d)}.${Number(m)}.${Number(y) === now.getFullYear() ? "" : y}`;
 }
 
+/** Verkleinertes JPEG (base64). 2000 px, sonst ist eine ganze Buchseite nicht lesbar. */
+async function shrink(file: File) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = Math.min(1, 2000 / Math.max(img.naturalWidth, img.naturalHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.naturalWidth * k);
+    c.height = Math.round(img.naturalHeight * k);
+    c.getContext("2d")?.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.85).split(",")[1];
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** Notizen und Zitate auf der Buchseite, nur für die eigene Person. */
 export function Notizen({ api, bookId }: { api: NookApi; bookId: string }) {
   const [notes, setNotes] = useState<BookNote[] | "error" | null>(null);
@@ -24,6 +42,20 @@ export function Notizen({ api, bookId }: { api: NookApi; bookId: string }) {
   const old = edit && list.find((n) => n.id === edit.id);
   const without = (id: string) => (all: BookNote[] | "error" | null) => (Array.isArray(all) ? all.filter((n) => n.id !== id) : all);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false);
+
+  const read = async (file: File, noteId: string) => {
+    setReading(true);
+    try {
+      const { text, page } = await api.notePhoto(await shrink(file));
+      if (!text) notify("Kein Text erkannt. Näher ran oder mehr Licht.", "e");
+      // Anhängen statt ersetzen: Getipptes bleibt. Blatt inzwischen zu oder anderer Eintrag: nichts tun.
+      else setEdit((e) => (e?.id === noteId ? { ...e, text: [e.text.trim(), text].filter(Boolean).join(" "), page: e.page ?? page } : e));
+    } catch (err) {
+      notify(errorText(err, "Foto konnte nicht gelesen werden"), "e");
+    }
+    setReading(false);
+  };
 
   // Blatt bleibt offen, bis der Server bestätigt: bei Funkloch geht kein Text verloren
   const save = async (e: FormEvent) => {
@@ -94,10 +126,32 @@ export function Notizen({ api, bookId }: { api: NookApi; bookId: string }) {
                   </button>
                 ))}
               </div>
-              <textarea autoFocus rows={5} maxLength={4000} aria-label="Text" value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} />
+              {edit.quote && (
+                <div className="note-photo" aria-live="polite">
+                  {reading ? (
+                    <span className="note-add">Text wird gelesen …</span>
+                  ) : (
+                    [true, false].map((camera) => (
+                      <label key={String(camera)} className="note-add">
+                        <i className={`bi ${camera ? "bi-camera" : "bi-image"}`} /> {camera ? "Foto" : "Mediathek"}
+                        <input
+                          type="file"
+                          accept="image/*"
+                          capture={camera ? "environment" : undefined}
+                          onChange={(e) => {
+                            const file = e.target.files?.[0];
+                            if (file) void read(file, edit.id);
+                          }}
+                        />
+                      </label>
+                    ))
+                  )}
+                </div>
+              )}
+              <textarea autoFocus rows={edit.text.length > 200 ? 12 : 5} maxLength={4000} aria-label="Text" value={edit.text} onChange={(e) => setEdit({ ...edit, text: e.target.value })} />
               <div className="note-foot">
                 <input type="number" inputMode="numeric" min={1} max={9999} placeholder="Seite" aria-label="Seite (optional)" value={edit.page ?? ""} onChange={(e) => setEdit({ ...edit, page: Math.floor(Number(e.target.value)) || null })} />
-                <button type="submit" className="note-save" disabled={busy || !edit.text.trim()}>
+                <button type="submit" className="note-save" disabled={busy || reading || !edit.text.trim()}>
                   Speichern
                 </button>
               </div>
