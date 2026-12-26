@@ -179,10 +179,10 @@
 .rc-top span { display: inline-flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
 .rc-top i { font-style: normal; font-size: 11px; font-weight: 600; padding: 2px 9px; border-radius: 10px; background: #ffffff12; border: 1px solid #ffffff26; white-space: nowrap; }
 .rc.open .rc-acc { flex: 1 1 0; } .rc.open .rc-acc p { display: block; overflow-y: auto; flex: 1; font-size: 14px; }
-.rc-acts { display: flex; justify-content: center; gap: 22px; margin-top: 12px; flex: none; }
+.rc-acts { display: flex; justify-content: center; gap: 22px; margin-top: 12px; padding-bottom: 10px; flex: none; } /* Platz für den Schein, .rc schneidet ab */
 .rc-acts button { width: 56px; height: 56px; border-radius: 50%; font-size: 22px; display: grid; place-items: center; cursor: pointer; color: #fff; }
 .rc-acts .no { border: 1.5px solid #ffffff44; background: #1B0B30; }
-.rc-acts .yes { border: 0; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); box-shadow: 0 0 22px -4px #6BF5E0; }
+.rc-acts .yes { border: 0; background: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); box-shadow: 0 0 12px -3px #6BF5E0; }
 @keyframes rc-in { from { opacity: 0; transform: translateX(-50%) scale(.94); } }
 @media (prefers-reduced-motion: reduce) { .rc-main { animation: none; } }
 
