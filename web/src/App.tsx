@@ -24,6 +24,7 @@ export function App({ api }: { api: NookApi }) {
   const [page, setPage] = useState<Page>(() => pageOf(window.location.hash));
   const [menu, setMenu] = useState(false);
   const [requests, setRequests] = useState(0);
+  const [home, setHome] = useState(0);
   const [welcome, setWelcome] = useState(welcomeOpen);
   const [demo, setDemo] = useState(false);
   // Gerade registriert (Willkommens-Merker): erst mal Warteseite, bis /me etwas anderes sagt
@@ -65,6 +66,21 @@ export function App({ api }: { api: NookApi }) {
     };
   }, [api, page]);
 
+  // Logo/PURL: zurück auf „Heute“, neuer key schließt auch Suche, Blätter und Jahresmenü
+  const goHome = (e: React.MouseEvent) => {
+    e.preventDefault();
+    window.location.hash = "#"; // vor dem Neuaufbau, sonst liest Bücher noch das alte Jahr
+    setMenu(false);
+    setHome((n) => n + 1);
+    window.scrollTo(0, 0);
+  };
+  const brand = (cls: string) => (
+    <a className={cls} href="#" onClick={goHome} aria-label="Zu Heute">
+      <img className="topbar-mark" src="/mark.svg" alt="" />
+      <span className="logo-text">PURL</span>
+    </a>
+  );
+
   if (pending)
     return (
       <div className="shell nook">
@@ -89,14 +105,14 @@ export function App({ api }: { api: NookApi }) {
               <i className={`bi ${menu ? "bi-x-lg" : "bi-list"}`} />
               {requests + (approvals ?? 0) > 0 && !menu && <span className="menu-dot">{requests + (approvals ?? 0)}</span>}
             </button>
-            <div className="topbar-title"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
+            {brand("topbar-title")}
             <div id="topbar-slot" />
           </header>
           {(menu || wide) && (
             <>
               <button type="button" className="menu-backdrop" aria-label="Menü schließen" onClick={() => setMenu(false)} />
               <nav className="menu">
-                <div className="menu-brand"><img className="topbar-mark" src="/mark.svg" alt="" /><span className="logo-text">PURL</span></div>
+                {brand("menu-brand")}
                 <a className={`side-link${page === "buecher" ? " active" : ""}`} href="#" onClick={() => setMenu(false)}>
                   <i className="bi bi-book" />
                   <span>Bücher</span>
@@ -131,7 +147,7 @@ export function App({ api }: { api: NookApi }) {
               <h1>{TITLES[page]}</h1>
             </div>
           )}
-          {page === "buecher" ? <Buecher api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
+          {page === "buecher" ? <Buecher key={home} api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
             <Freunde api={api} />
           ) : page === "freigaben" ? (
             <Freigaben api={api} onChange={() => void loadMe()} />
