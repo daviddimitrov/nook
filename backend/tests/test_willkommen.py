@@ -1,5 +1,6 @@
 import api
 import buecher
+import suche
 import willkommen
 
 
@@ -21,7 +22,7 @@ def test_abruf_nur_mit_cover_und_weiter(monkeypatch):
     def search(q, *a):
         return [{"googleId": "g" + q, "title": q, "author": q, "cover": None if q.startswith("1984") else "https://c"}]
 
-    monkeypatch.setattr(buecher, "search", search)
+    monkeypatch.setattr(suche, "search", search)
     status, out = api.welcome_books({}, {}, {"genres": "Dystopie|Quatsch", "n": "5"}, {})
     assert status == 200 and len(out["books"]) == 5 and out["next"] == 6  # 1984 ohne Cover übersprungen
     assert all(b["cover"] and b["genre"] == "Dystopie" for b in out["books"])
@@ -42,7 +43,7 @@ def test_treffer_werden_gemerkt(monkeypatch):
         calls.append(q)
         return [] if q.startswith("1984") else [{"googleId": "g" + q, "title": q, "author": q, "cover": "https://c"}]
 
-    monkeypatch.setattr(buecher, "search", search)
+    monkeypatch.setattr(suche, "search", search)
     first = api.welcome_books({}, {}, {"genres": "Dystopie", "n": "5"}, {})[1]
     n = len(calls)
     # Treffer kommen aus dem Speicher, nur das nicht gefundene 1984 wird neu gefragt (leere nie merken)
@@ -57,7 +58,7 @@ def test_google_fehler_ueberspringt_keine_buecher(monkeypatch):
             raise OSError("HTTP Error 429")
         return [{"googleId": "g" + q, "title": q, "author": q, "cover": "https://c"}]
 
-    monkeypatch.setattr(buecher, "search", search)
+    monkeypatch.setattr(suche, "search", search)
     status, out = api.welcome_books({}, {}, {"genres": "Dystopie", "n": "5"}, {})
     assert status == 200 and len(out["books"]) == 1 and out["next"] == 1  # 1984 da, danach Fehler: dort weiter
     assert api.welcome_books({}, {}, {"genres": "Dystopie", "ab": "1", "n": "5"}, {})[0] == 503

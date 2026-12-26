@@ -16,6 +16,7 @@ import goodreads
 import push
 import regal
 import session
+import suche
 import umzug
 import werke
 import willkommen
@@ -47,21 +48,21 @@ def books_search(me, p, q, body):
     try:
         seite = q.get("seite") or "0"
         page = min(int(seite), 10) if seite.isdigit() else 0
-        return 200, buecher.search(query, q.get("ausgaben") == "1", page) if len(query) >= 2 else []
+        return 200, suche.search(query, q.get("ausgaben") == "1", page) if len(query) >= 2 else []
     except urllib.error.HTTPError as e:
         print(f"Google Books {e.code}: {e.read()[:300]!r}")
-        return 502, {"message": f"Google Books antwortet nicht (Fehler {e.code})"}
+        return 502, {"message": f"Die Büchersuche antwortet gerade nicht (Fehler {e.code})"}
     except (urllib.error.URLError, TimeoutError) as e:
         print(f"Google Books: {e}")
-        return 502, {"message": "Google Books antwortet nicht"}
+        return 502, {"message": "Die Büchersuche antwortet gerade nicht"}
 
 
 def books_isbn(me, p, q, body):
     try:
-        return 200, buecher.by_isbn(q.get("code"))
+        return 200, suche.by_isbn(q.get("code"))
     except (urllib.error.URLError, TimeoutError) as e:
         print(f"Google Books ISBN: {e}")
-        return 502, {"message": "Google Books antwortet nicht"}
+        return 502, {"message": "Die Büchersuche antwortet gerade nicht"}
 
 
 def books_scan(me, p, q, body):
@@ -90,10 +91,10 @@ def books_scan(me, p, q, body):
     if not title:
         return 200, []
     try:
-        return 200, buecher.search(f"{title} {(data.get('author') or '')}".strip())
+        return 200, suche.search(f"{title} {(data.get('author') or '')}".strip())
     except (urllib.error.URLError, TimeoutError) as e:
         print(f"Google Books: {e}")
-        return 502, {"message": "Google Books antwortet nicht"}
+        return 502, {"message": "Die Büchersuche antwortet gerade nicht"}
 
 
 def jpeg(value):
@@ -176,7 +177,7 @@ def welcome_books(me, p, q, body):
     if not (start.isdigit() and n.isdigit() and 0 < int(n) <= 40):
         return 400, {"message": "ab: Zahl, n: 1 bis 40"}
     out = willkommen.books(genres, int(start), int(n))
-    return (200, out) if out else (503, {"message": "Google Books antwortet gerade nicht, versuch es später noch mal"})
+    return (200, out) if out else (503, {"message": "Die Büchersuche antwortet gerade nicht, bitte später noch mal"})
 
 
 def books_update(me, p, q, body):

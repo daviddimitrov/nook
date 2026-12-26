@@ -1,11 +1,10 @@
 """Bücher: Lese ich gerade, Merkliste, Gelesen mit 1 bis 3 Herzen (0 = abgebrochen).
 
-Titel, Autor, Cover und Erscheinungsdatum kommen von Google Books. Ohne API-Schlüssel lehnt Google
-Anfragen aus der Cloud meist ab, deshalb setzt der Deploy GOOGLE_BOOKS_KEY aus dem gleichnamigen GitHub-Secret.
+Titel, Autor, Cover und Erscheinungsdatum kommen von der DNB und Open Library (suche.py). Google Books ist nur
+Reserve: das Tageslimit ist klein. Den Schlüssel GOOGLE_BOOKS_KEY setzt der Deploy aus dem GitHub-Secret.
 """
 
 import base64
-import contextlib
 import html
 import json
 import os
@@ -82,41 +81,32 @@ def moment(value):
 
 
 def google(**params):
-    """Google-Books-Treffer. Fällt Google aus (Tageslimit, Störung), springt Open Library ein, gleiche Form."""
+    """Google-Books-Treffer, nur als Reserve. Fehler (meist Tageslimit, 429) gehen an den Aufrufer."""
     key = os.environ.get("GOOGLE_BOOKS_KEY", "").strip()
     query = urllib.parse.urlencode({"printType": "books", **params, **({"key": key} if key else {})})
-    try:
-        with urllib.request.urlopen(f"{API}?{query}", timeout=6) as response:  # noqa: S310 - feste https-URL
-            return json.loads(response.read()).get("items") or []
-    except (urllib.error.URLError, TimeoutError) as e:
-        print(f"Google {params.get('q')}: {e}, nehme Open Library")
-        return openlibrary_volumes(**params)
+    with urllib.request.urlopen(f"{API}?{query}", timeout=6) as response:  # noqa: S310 - feste https-URL
+        return json.loads(response.read()).get("items") or []
 
 
 OL_FIELDS = "key,title,author_name,cover_i,first_publish_year,number_of_pages_median,language,ratings_count"
 OL_LANG = {"ger": "de", "eng": "en"}
 
 
-def openlibrary_volumes(q, maxResults=10, startIndex=0, langRestrict=None, **_):
-    """Open-Library-Suche in Google-Form. Titel und Cover der deutschen Ausgabe, wenn es eine gibt,
-    sonst Verlagscover der DNB über die ISBN. id = Open-Library-Werk (OL…W)."""
-    m = re.fullmatch(r'intitle:"(.+)" inauthor:"(.+)"', q)
+def openlibrary_volumes(q, maxResults=10, startIndex=0):
+    """Open-Library-Suche in Google-Form. Titel und Cover der deutschen Ausgabe, wenn es eine gibt.
+    q: Freitext oder isbn:… , id = Open-Library-Werk (OL…W)."""
     isbn = re.fullmatch(r"isbn:(\S+)", q)
-    search = {"title": m[1], "author": m[2]} if m else {"isbn": isbn[1]} if isbn else {"q": q}
     params = {
-        **search,
+        **({"isbn": isbn[1]} if isbn else {"q": q}),
         "lang": "de",
-        **({"language": "ger"} if langRestrict == "de" else {}),
         "limit": maxResults,
         "offset": startIndex,
-        "fields": f"{OL_FIELDS},editions,editions.title,editions.cover_i,editions.language,editions.isbn",
+        "fields": f"{OL_FIELDS},editions,editions.title,editions.cover_i,editions.language",
     }
     url = f"{OPENLIBRARY}?{urllib.parse.urlencode(params)}"
     request = urllib.request.Request(url, headers={"User-Agent": "Purl (privat)"})  # noqa: S310
-    with urllib.request.urlopen(request, timeout=8) as response:  # noqa: S310 - feste https-URL
-        docs = json.loads(response.read()).get("docs") or []
-    with ThreadPoolExecutor(max_workers=8) as pool:
-        return list(pool.map(ol_volume, docs))
+    with urllib.request.urlopen(request, timeout=6) as response:  # noqa: S310 - feste https-URL
+        return [ol_volume(d) for d in json.loads(response.read()).get("docs") or []]
 
 
 def ol_volume(d):
@@ -124,9 +114,6 @@ def ol_volume(d):
     langs = ed.get("language") or d.get("language") or []
     cover_i = ed.get("cover_i") or d.get("cover_i")
     cover = f"https://covers.openlibrary.org/b/id/{int(cover_i)}-M.jpg" if cover_i else None
-    if not cover and ed.get("isbn"):
-        with contextlib.suppress(Exception):  # 404: kein Cover, dann eben Platzhalter
-            cover = dnb_cover(ed["isbn"][0])
     info = {
         "title": re.sub(r"(\.\s*Roman)?\.?\s*$", "", ed.get("title") or d.get("title") or ""),  # „Shining. Roman.“
         "authors": d.get("author_name") or [],
@@ -145,10 +132,14 @@ def shown(url):
     return url.replace("https://portal.dnb.de/", "/", 1) if url else url
 
 
+def dnb_cover_url(isbn):
+    return f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
+
+
 def dnb_cover(isbn):
     """Adresse des Verlagscovers bei der DNB (410 × 600 px), None wenn es keins gibt."""
-    url = f"https://portal.dnb.de/opac/mvb/cover?isbn={isbn}&size=l"
-    with urllib.request.urlopen(url, timeout=6) as response:
+    url = dnb_cover_url(isbn)
+    with urllib.request.urlopen(url, timeout=6) as response:  # noqa: S310 - feste https-URL
         return url if response.headers.get_content_type() == "image/jpeg" else None
 
 
@@ -232,89 +223,15 @@ def fold(text):
 # Keine eigenen Werke: Sekundärliteratur, Hörbücher, Sammelboxen
 JUNK = re.compile(
     r"interpretation|lektüreschlüssel|erläuterung|analyse|studien|forschung|unterricht|lesetagebuch"
-    r"|hörbuch|audio|\bcd\b|mp3|band 1\s*[-–]|schuber|box ?set|sammelband|study guide",
+    r"|hörbuch|audio|\bcd\b|mp3|band 1\s*[-–]|schuber|box ?set|sammelband|study guide"
+    r"|inoffiziell|unofficial|\bsummary\b|kopiervorlage|sonderband|collection set",
     re.I,
 )
-
-
-def by_isbn(code):
-    """Strichcode-Scan: ein Treffer über die ISBN (Google Books), sonst []."""
-    isbn = re.sub(r"[\s-]", "", code or "")
-    if not re.fullmatch(r"\d{9}[\dXx]|\d{13}", isbn):
-        return []
-    items = google(q=f"isbn:{isbn}", maxResults=5)
-    return [volume(v) for v in items[:1]]
 
 
 def clean_title(title):
     """„Kammer des Schreckens (Schmuckausgabe) (Harry Potter 2)“ wird „Kammer des Schreckens“."""
     return re.sub(r"\s*\([^)]*\)", "", title).strip() or title
-
-
-def search(q, editions=False, page=0):
-    """Ein Treffer je Werk (Titel ohne Zusatz + Autor-Nachname), nur Deutsch und Englisch.
-
-    shortcut: 2 Google-Abfragen je Suche (4 mit Akzenten), bei Quota-Problemen die Englisch-Abfrage sparen.
-
-    Gezeigt wird die beste Ausgabe (Deutsch, Cover, Seitenzahl, Bewertungen) mit dem frühesten Jahr aller Ausgaben.
-    Zuerst Werke, deren Titel alle Suchwörter enthält, dann die mit mehr Ausgaben und Bewertungen.
-    editions=True: alle Ausgaben einzeln (Cover tauschen im Buch-Menü).
-    page: Blättern, je Seite die nächsten 40 Google-Treffer (leer = Ende).
-    """
-    hits = {}
-    for query in dict.fromkeys([q, fold(q)]):
-        # Einmal nur Deutsch (sonst verdrängen englische Ausgaben die deutschen), einmal alles
-        for lang in ({"langRestrict": "de"}, {}):
-            for v in google(q=query, maxResults=40, startIndex=page * 40, **lang):
-                info = v.get("volumeInfo") or {}
-                hit = volume(v)
-                hit["lang"] = info.get("language")
-                hit["junk"] = f"{hit['title']} {info.get('subtitle') or ''}"
-                hits.setdefault(hit["googleId"], hit)
-    if editions:
-        ranked = sorted(hits.values(), key=lambda h: -h["votes"])
-        return [public(h) for h in ranked[:10]]
-    found = [h for h in hits.values() if h["lang"] in ("de", "en")]
-    by = re.fullmatch(r'inauthor:"(.+)"', q)
-    if by:
-        # Google sucht unscharf: nur Werke dieser Person, nicht Biografien über sie
-        surname = norm(by[1].split()[-1])
-        found = [h for h in found if surname in norm(h["author"])]
-
-    works = {}
-    for i, h in enumerate(found):
-        if h["title"] == "?" or not h["author"] or JUNK.search(h["junk"]):
-            continue
-        surname = norm(h["author"].split(",")[0].split()[-1])
-        works.setdefault((norm(h["title"]), surname), []).append((i, h))
-    words = [norm(w) for w in fold(q).split()]
-
-    def best(group):
-        _, h = min(
-            group, key=lambda x: (x[1]["lang"] != "de", not x[1]["cover"], not x[1]["pages"], -x[1]["votes"], x[0])
-        )
-        years = [p[:4] for _, x in group if (p := x.get("published")) and p[:4].isdigit()]
-        title, author = norm(fold(h["title"])), norm(fold(h["author"]))
-        return {
-            **public(h),
-            "title": clean_title(h["title"]),
-            "published": min(years) if years else None,
-            # Suchwort im Autor zählt wie im Titel; Bücher VON der Person vor Büchern ÜBER sie
-            "_rank": (
-                not all(w in title + author for w in words),
-                not any(w in author for w in words),
-                -len(group),
-                -sum(x["votes"] for _, x in group),
-                group[0][0],
-            ),
-        }
-
-    ranked = sorted(map(best, works.values()), key=lambda w: w.pop("_rank"))
-    return ranked
-
-
-def public(hit):
-    return {k: v for k, v in hit.items() if k not in ("votes", "lang", "junk")}
 
 
 def matches(hit, title, author):
@@ -327,17 +244,14 @@ def matches(hit, title, author):
 
 def lookup(title, author):
     """Cover einer passenden Ausgabe, sonst None (dann lieber Platzhalter als ein falsches Bild).
+    Verlagscover der DNB, sonst Open Library, zuletzt Google."""
+    import werke  # werke baut auf diesem Modul auf
 
-    Viele deutsche Ausgaben haben bei Google kein Bild, oft aber eine andere Ausgabe desselben Buchs.
-    Deshalb erst genau (Titel in Anführungszeichen), dann locker suchen, je 20 Treffer.
-    """
-    for q in (f'intitle:"{title}" inauthor:"{author}"', f"{title} {author}"):
-        hits = [volume(v) for v in google(q=q, maxResults=20)]
-        match = next((h for h in hits if h["cover"] and matches(h, title, author)), None)
-        if match:
-            return match
-    cover = openlibrary(title, author)
-    return {"cover": cover, "published": None} if cover else None
+    cover = werke.publisher_cover(title, author) or openlibrary(title, author)
+    if cover:
+        return {"cover": cover, "published": None}
+    hits = [volume(v) for v in google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=20)]
+    return next((h for h in hits if h["cover"] and matches(h, title, author)), None)
 
 
 def openlibrary_docs(title, author, field):
@@ -354,7 +268,7 @@ def openlibrary_docs(title, author, field):
 
 
 def openlibrary(title, author):
-    """Ersatzquelle, wenn Google kein passendes Bild hat. Cover über covers.openlibrary.org."""
+    """Ersatzquelle, wenn die DNB kein passendes Bild hat. Cover über covers.openlibrary.org."""
     docs = openlibrary_docs(title, author, "cover_i")
     return f"https://covers.openlibrary.org/b/id/{int(docs[0]['cover_i'])}-M.jpg" if docs else None
 
@@ -495,14 +409,9 @@ def ask(model, prompt):
 
 
 def genre_for(item):
-    """Top-3-Genres eines Buchs: Hinweise von DNB, Google und alter Roman/Sachbuch-Wahl, dann Claude."""
+    """Top-3-Genres eines Buchs: Hinweise von DNB, früherem Google-Genre und alter Roman/Sachbuch-Wahl, dann Claude."""
     hints = dnb_hints(item["title"], item.get("author") or "")
     google_genre = item.get("genre") if item.get("genre_v") == 1 else None  # vor GENRE_V roh von Google
-    if not google_genre:
-        try:
-            google_genre = lookup_genre(item["title"], item.get("author") or "")
-        except Exception as e:  # Google-Limit: dann eben ohne diesen Hinweis
-            print(f"Google-Genre {item['SK']}: {e}")
     if google_genre:
         hints.append(f"Google: {google_genre}")
     if item.get("kind_manual") or item["SK"].startswith("BOOK#judith-"):
@@ -524,22 +433,15 @@ def dnb_pages(title, author):
 
 
 def page_count(title, author):
-    """Seitenzahl: DNB (deutsche Ausgaben, am verlässlichsten), sonst Google, sonst Open Library (oft englisch)."""
+    """Seitenzahl: DNB (deutsche Ausgaben, am verlässlichsten), sonst Open Library (oft englisch), sonst Google."""
     pages = dnb_pages(title, author)
     if pages:
         return pages
-    hit = next(
-        (
-            h
-            for h in map(volume, google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=10))
-            if h["pages"] and matches(h, title, author)
-        ),
-        None,
-    )
-    if hit:
-        return hit["pages"]
     docs = openlibrary_docs(title, author, "number_of_pages_median")
-    return int(docs[0]["number_of_pages_median"]) if docs else None
+    if docs:
+        return int(docs[0]["number_of_pages_median"])
+    hits = map(volume, google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=10))
+    return next((h["pages"] for h in hits if h["pages"] and matches(h, title, author)), None)
 
 
 def first_year(title, author):
@@ -623,6 +525,19 @@ def again(item):
     item["started"] = now()
 
 
+def stored_cover(url):
+    """Cover-Adresse vom Gerät prüfen. DNB-Cover kommen über die eigene Domain und werden mit der echten Adresse
+    gespeichert, None wenn es das Bild nicht gibt (dann sucht fill_covers ein anderes)."""
+    found = re.fullmatch(r"/opac/mvb/cover\?isbn=(\w+)&size=l", url) if isinstance(url, str) else None
+    if found:
+        try:
+            return dnb_cover(found[1])
+        except (urllib.error.URLError, TimeoutError) as e:
+            print(f"DNB-Cover {found[1]}: {e}")
+            return None
+    return url if isinstance(url, str) and url.startswith("https://") else None
+
+
 def add(user_id, body):
     book_id = str(body.get("googleId") or "")
     if not re.fullmatch(r"[\w-]{1,40}", book_id) or body.get("status") not in ("merk", "lese"):
@@ -633,13 +548,13 @@ def add(user_id, body):
         if body["status"] == "lese":
             return update(user_id, book_id, {"again": True} if old["status"] == "gelesen" else {"status": "lese"})
         return to_dto(old)
-    cover = body.get("cover")
+    cover = stored_cover(body.get("cover"))
     item = {
         **key(user_id, book_id),
         "title": str(body.get("title") or "?")[:200],
         "author": str(body.get("author") or "")[:200],
         "published": str(body.get("published") or "")[:10] or None,
-        "cover": cover if isinstance(cover, str) and cover.startswith("https://") else None,
+        "cover": cover,
         "genre": str(body["genre"])[:40] if body.get("genre") else None,
         "genre_v": 1,
         "status": body["status"],
@@ -665,8 +580,8 @@ def update(user_id, book_id, body):
     if status not in STATUS or (status == "gelesen" and rating not in (0, 1, 2, 3)):
         raise ValueError("status merk, lese oder gelesen, gelesen braucht rating 0 bis 3")
     item["status"] = status
-    if isinstance(body.get("cover"), str) and body["cover"].startswith("https://"):
-        item["cover"] = body["cover"]
+    if cover := stored_cover(body.get("cover")):
+        item["cover"] = cover
         item["cover_manual"] = True  # selbst gewählt, nie automatisch ersetzen
     elif "cover" in body and body["cover"] is None:
         item.pop("cover", None)
@@ -764,13 +679,6 @@ def crown(user_id, item, on, year=None):
         if crowned and not mine:
             table.put_item(Item=other)
     target["crown"] = True
-
-
-def lookup_genre(title, author):
-    for hit in [volume(v) for v in google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=10)]:
-        if hit["genre"] and matches(hit, title, author):
-            return hit["genre"]
-    return None
 
 
 def look(items, find, label, whole=False):

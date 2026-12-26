@@ -4,6 +4,7 @@ import api
 import buecher
 import empfehlungen
 import regal
+import suche
 from conftest import USER, call
 
 FOTO = base64.b64encode(b"jpeg").decode()
@@ -17,7 +18,7 @@ def test_foto_liest_titel_und_schlaegt_nach(monkeypatch):
     )
     monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: answer)
     monkeypatch.setattr(
-        buecher,
+        suche,
         "search",
         lambda q, *a: [{**HIT, "title": "Ganz anderes Buch"}, HIT] if "Dark" in q else [{**HIT, "title": "Alphabet"}],
     )

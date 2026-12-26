@@ -11,7 +11,7 @@ die Titel-Schlüssel beim selben Werk. Bücher ohne ISBN kommen nicht in den Poo
 
 Quellen je Feld (erste mit Wert gewinnt; Claude entscheidet nie über Metadaten):
 - ISBN, Titel, Autor:in, Originaltitel, Jahr, Seiten, Verlag, Gattung: DNB
-- Cover, Klappentext, Google-ID: Google Books, Cover sonst Open Library
+- Cover, Klappentext: DNB (alle Ausgaben), Cover sonst Open Library, beides zuletzt Google Books
 - Beliebtheit, Jahr der Erstausgabe: Open Library („will lesen“ + Bewertungen), dazu Herzen in Purl
 """
 
@@ -28,8 +28,10 @@ from decimal import Decimal
 import buecher
 from db import query_all, table
 
-ENRICH_V = 5  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
+ENRICH_V = 6  # Version der Anreicherung; 2: große Cover, Open-Library-Werk (ol_key); 3: Erscheinungstag, DNB-Cover;
 # 4: Klappentext vom Verlag (DNB); 5: Cover geprüft (lädt, kein Platzhalter), ganzer Klappentext von Google
+# 6: Klappentext und Cover aus allen DNB-Ausgaben, Google nur Reserve
+BLURB_V = 2  # Version der gemerkten Klappentexte; 2: ohne Hörbuch-, Schmuckausgaben- und Werbetexte
 MIN_COVER_PX = 150  # schmaler ist ein Platzhalter (Google „kein Bild“: 128 px) oder unbrauchbar
 MAX_WORKS = 10_000  # shortcut: Richtwert aus dem Konzept, bei ~3 KB je Werk ~30 MB; nach echten Größen anpassen
 
@@ -273,13 +275,14 @@ def release_of(projected, published):
     return f"{m.group(2)}-{MONTHS.index(m.group(1)) + 1:02d}" if m and m.group(1) in MONTHS else None
 
 
-def edition(record):
-    """Eine Ausgabe aus einem DNB-Datensatz, None ohne ISBN, Titel, Autor:in oder bei Merch/Sekundärliteratur."""
+def edition(record, merch=False):
+    """Eine Ausgabe aus einem DNB-Datensatz, None ohne ISBN, Titel, Autor:in oder bei Merch/Sekundärliteratur.
+    merch=True lässt Merch durch (Suche: auch Kochbücher und Kalender sind Bücher)."""
     first = lambda tag, code: next(iter(buecher.marc(record, tag, code)), "")  # noqa: E731
     isbn = next((i for i in map(isbn13, buecher.marc(record, "020", "a")) if i), None)
     title = text(first("245", "a"))
     author = person(text(first("100", "a")))
-    if not (isbn and title and author) or buecher.JUNK.search(title) or MERCH.search(title):
+    if not (isbn and title and author) or buecher.JUNK.search(title) or (not merch and MERCH.search(title)):
         return None
     year = re.search(r"\d{4}", first("264", "c") or first("260", "c"))
     pages = re.search(r"(\d+) Seiten", first("300", "a"))
@@ -301,18 +304,19 @@ def edition(record):
 DNB_WAITS = (5, 20, 60, None)  # Sekunden zwischen Versuchen bei 429, None = aufgeben
 
 
-def dnb(cql, n=50):
-    """Ausgaben zu einer CQL-Suche bei der DNB."""
+def dnb(cql, n=50, start=1, waits=None, merch=False):
+    """Ausgaben zu einer CQL-Suche bei der DNB. waits: Pausen bei 429, sonst DNB_WAITS."""
     params = urllib.parse.urlencode(
         {
             "version": "1.1",
             "operation": "searchRetrieve",
             "recordSchema": "MARC21-xml",
             "maximumRecords": n,
+            "startRecord": start,
             "query": cql,
         }
     )
-    for wait in DNB_WAITS:  # 429: alle Nachtläufe starten gleichzeitig, die DNB bremst dann kurz (22.12.)
+    for wait in waits or DNB_WAITS:  # 429: alle Nachtläufe starten gleichzeitig, die DNB bremst dann kurz (22.12.)
         try:
             with urllib.request.urlopen(f"{buecher.DNB}?{params}", timeout=10) as response:  # noqa: S310 - feste https-URL
                 xml = response.read().decode()
@@ -321,7 +325,7 @@ def dnb(cql, n=50):
             if e.code != 429 or wait is None:
                 raise
             time.sleep(wait)
-    return [e for e in map(edition, re.findall(r"<record xmlns.*?</record>", xml, re.S)) if e]
+    return [e for r in re.findall(r"<record xmlns.*?</record>", xml, re.S) if (e := edition(r, merch))]
 
 
 def google_isbn(volume_id):
@@ -416,50 +420,49 @@ def from_edition(ed, alias=()):
 
 
 def extras(work):
-    """Nur Netz (läuft parallel): Cover, Klappentext, Google-ID (Google Books), Beliebtheit und Erstausgabe
+    """Nur Netz (läuft parallel): Cover, Klappentext (DNB, Reserve Google), Beliebtheit und Erstausgabe
     (Open Library). Gibt die neuen Felder zurück, speichern muss der Aufrufer."""
-    out = {"enriched": ENRICH_V}
-    try:
-        hits = buecher.google(q=f"isbn:{work['isbn']}", maxResults=1)
-    except Exception as e:  # Google-Limit: dann ohne Cover und Klappentext
-        print(f"Google {work['SK']}: {e}")
-        hits = []
-    if hits:
-        v = buecher.volume(hits[0])
-        # fife=w600: Google liefert das Cover 600 px breit statt 128 (groß in der Empfehlungskarte)
-        cover = f"{v['cover']}&fife=w600" if v["cover"] else None
-        # Empfehlungen zeigen den ganzen Klappentext (aufklappbar), nicht die 400 Zeichen der Suche
-        full = buecher.blurb_of((hits[0].get("volumeInfo") or {}).get("description"), 2000)
-        out.update(googleId=v["googleId"], cover=cover, blurb=full)
-        day = v["published"] or ""
-        # Genauer Tag von Google, wenn er zum DNB-Monat passt (Countdown für bald erscheinende Bücher)
-        if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day[:7] == (work.get("release") or day[:7]):
-            out["release"] = day
-    try:
-        out["pop"], cover, first, out["ol_key"] = openlibrary_pop(
-            work.get("orig_title") or work["title"], work["author"]
-        )
-        out["ol_cover"] = cover
-        out["first_year"] = first
-    except Exception as e:
-        print(f"Open Library {work['SK']}: {e}")
-    if work.get("blurb_url"):  # Klappentext vom Verlag (deutsch, vollständig) vor dem gekürzten von Google
+    out, failed = {}, []
+
+    def attempt(label, fn):
         try:
-            out["blurb"] = dnb_blurb(work["blurb_url"]) or out.get("blurb")
+            return fn()
         except Exception as e:
-            print(f"DNB-Klappentext {work['SK']}: {e}")
-    # Erstes Cover, das wirklich lädt: Google, Verlagscover bei der DNB (oft schon vor dem Erscheinen), Open Library
-    # zuletzt: leitet auf archive.org um, lädt am Handy oft gar nicht (22.12.)
-    tries = [out.get("cover"), lambda: buecher.dnb_cover(work["isbn"]), out.pop("ol_cover", None)]
-    out["cover"] = None
-    for source in tries:
-        try:
-            url = source() if callable(source) else source
-            if url and cover_width(url) >= MIN_COVER_PX:
-                out["cover"] = url
-                break
-        except Exception as e:  # 404, Zeitüberschreitung: nächste Quelle
-            print(f"Cover {work['SK']}: {e}")
+            print(f"{label} {work['SK']}: {e}")
+            failed.append(label)
+            return None
+
+    pop = attempt("Open Library", lambda: openlibrary_pop(work.get("orig_title") or work["title"], work["author"]))
+    ol_cover = None
+    if pop:
+        out["pop"], ol_cover, out["first_year"], out["ol_key"] = pop
+    eds = attempt("DNB", lambda: editions(work["title"], work["author"])) or []
+    if not any(e["isbn"] == work["isbn"] for e in eds):
+        eds = [{**work, "year": work.get("year"), "pages": work.get("pages"), "blurb_url": work.get("blurb_url")}, *eds]
+    out["blurb"] = attempt("DNB-Klappentext", lambda: best_blurb(eds))
+    out["cover"] = attempt("DNB-Cover", lambda: best_cover(eds, work["isbn"]))
+    if not out["cover"] and ol_cover:
+        out["cover"] = attempt(
+            "Open-Library-Cover", lambda: ol_cover if cover_width(ol_cover) >= MIN_COVER_PX else None
+        )
+    # Google nur für Lücken und den genauen Erscheinungstag bald erscheinender Bücher (Countdown)
+    soon = (work.get("release") or "")[:7] >= buecher.today()[:7]
+    if not out["cover"] or not out["blurb"] or soon:
+        hits = attempt("Google", lambda: buecher.google(q=f"isbn:{work['isbn']}", maxResults=1))
+        if hits:
+            v = buecher.volume(hits[0])
+            out["blurb"] = out["blurb"] or clean_blurb((hits[0].get("volumeInfo") or {}).get("description"))
+            if not out["cover"] and v["cover"]:
+                # fife=w600: Google liefert das Cover 600 px breit statt 128 (groß in der Empfehlungskarte)
+                url = f"{v['cover']}&fife=w600"
+                out["cover"] = attempt("Google-Cover", lambda: url if cover_width(url) >= MIN_COVER_PX else None)
+            day = v["published"] or ""
+            # Genauer Tag von Google, wenn er zum DNB-Monat passt
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", day) and day[:7] == (work.get("release") or day[:7]):
+                out["release"] = day
+    # Lücke wegen einer gestörten Quelle: nächstes Mal noch einmal versuchen, nicht für immer leer lassen
+    if not failed or (out["cover"] and out["blurb"]):
+        out["enriched"] = ENRICH_V
     return out
 
 
@@ -499,15 +502,130 @@ def blurb_text(page):
     return "\n".join(line for line in lines if line)[:2000] or None
 
 
-def publisher_blurb(title, author):
-    """Verlagstext der DNB, neueste Ausgabe mit Text zuerst."""
-    eds = [e for e in map(edition, buecher.dnb_records(title, author)) if e and e["blurb_url"]]
-    eds = [e for e in eds if buecher.norm(e["title"]) == buecher.norm(title)]
-    for ed in sorted(eds, key=lambda e: -(e["year"] or 0))[:2]:
-        text = dnb_blurb(ed["blurb_url"])
-        if text:
-            return text
+# Sätze über die Ausgabe statt über die Geschichte
+EDITION_AD = re.compile(
+    r"hörbuch|hörspiel|lesung\b|gelesen von|gelesen vom|interpretiert von|gesprochen von|\bsprecher|\bmp3|\bcds?\b"
+    r"|download|audio|luxus|schmuckausgabe|sonderausgabe|jubiläums|geschenkbuch|farbschnitt|limitiert|prägung"
+    r"|lesebändchen|schuber|ausstattung|\w*ausgabe\b|lizenz|unterricht|graphic novel|workbook|taschenbuch"
+    r"|edition\b|€|motive f\w+ |ausmalen|farbillustrationen|zusatzmaterial"
+    r"|zum verschenken|leinen\b|vorsatz|farbtafeln|großformat|\be-?books?\b|laufzeit",
+    re.I,
+)
+# Werbezeilen, nur in kurzen Zeilen gelöscht: im Fließtext kann „Bestseller“ zur Handlung gehören
+SLOGAN = re.compile(
+    r"bestseller|best-seller|megaseller|millionenseller|weltbestseller|blockbuster|netflix|kinofilm|zum film|verfilm"
+    r"|kino\b|leinwand|tv-serie|serienevent|booktok|sensation|erfolgsreihe|erfolgsroman|der neue (?:große )?roman"
+    r"|platz 1|auftakt|teil der|band der|preisgekrönt|ausgezeichnet mit|buch des jahres|ereignis des jahres"
+    r"|der (?:große |neue )*(?:\w+)?roman (?:von|vom|zu|zum)\b|für (?:alle )?(?:fans|leser)",
+    re.I,
+)
+QUOTE_OPEN, QUOTE_CLOSE = '»„“"›«‚', '«“”"‹»‘'
+# Pressestimme mit Quelle in der nächsten Zeile
+QUOTE_BLOCK = re.compile(r"^\s*[»„\"][^«“”\"]{3,300}[«“”\"]\s*\n[^\n.!?]{2,50}$", re.M)
+MIN_BLURB = 120  # kürzer ist nur noch ein Rest
+
+
+def is_quote(line):
+    """Pressestimme: »Unverschämt unterhaltsam!« DEUTSCHLANDFUNK KULTUR. Kein Zitat: „Was denkst du?“ Diese Frage …"""
+    if line[:1] not in QUOTE_OPEN:
+        return False
+    end = max(line.rfind(c) for c in QUOTE_CLOSE)
+    source = line[end + 1 :].strip(" .,-–—()")
+    return end > 0 and bool(source) and len(source) <= 70 and not re.search(r"[.!?]\s", source)
+
+
+def clean_blurb(text):
+    """Nur die Handlung: ohne Pressestimmen, Werbezeilen und Sätze über die Ausgabe. None, wenn zu wenig bleibt."""
+    text = html.unescape(re.sub(r"<br\s*/?>|</p>", "\n", text or ""))
+    text = QUOTE_BLOCK.sub("", re.sub(r"<[^>]+>", " ", text))
+    out = []
+    for raw in text.split("\n"):
+        line = re.sub(r"\s+", " ", raw).strip()
+        if not line or is_quote(line) or (len(line) <= 160 and SLOGAN.search(line)):
+            continue
+        if EDITION_AD.search(line):
+            # Satzende: nicht nach „J.“ oder „Dr.“
+            parts = re.split(r"(?<=[^\W\d_]{3}[.!?])\s+(?=[»„\"A-ZÄÖÜ])", line)
+            line = " ".join(p for p in parts if not EDITION_AD.search(p))
+        if line:
+            out.append(line)
+    text = "\n".join(out)
+    if len(text) > 2000:
+        text = text[:2000].rsplit(" ", 1)[0] + " …"
+    return text if len(text) >= MIN_BLURB else None
+
+
+def full(title):
+    """Ganzer Titel zum Vergleich: norm() kappt Untertitel, sonst teilten sich Bände einer Reihe einen Text."""
+    return re.sub(r"\W+", "", buecher.fold(buecher.clean_title(title)).replace("ß", "ss").lower())
+
+
+def editions(title, author):
+    """Deutsche Ausgaben eines Buchs bei der DNB, passendste zuerst: gleicher Titel, dann mit Zusatz.
+    Gedruckte vor Hörbüchern (die nur, wenn es sonst nichts gibt)."""
+    words = re.findall(r"\w+", re.split(r"[:(\u2013]", title)[0])[:4]
+    if not words:
+        return []
+    last = [f"per={(author or '').split(',')[0].split()[-1]}"] if (author or "").strip() else []
+    cql = " and ".join([*(f"tit={w}" for w in words), *last, "spr=ger"])
+    want = full(title)
+    for books in (" and mat=books", ""):
+        found = []
+        for e in dnb(cql + books, waits=(3, None)):
+            got = full(e["title"])
+            fit = 0 if got == want else 1 if got.startswith(want) else 2 if want.startswith(got) else None
+            if fit is not None and (not last or surname(e["author"]) == surname(author)):
+                found.append((fit, e))
+        if any(e["blurb_url"] for _, e in found):
+            break
+    # Gleicher Titel: neueste zuerst. Mit Zusatz (oft Bände einer Reihe): ältester, also erster Band zuerst
+    found.sort(key=lambda x: (x[0], not x[1]["pages"], (x[1]["year"] or 0) * (-1 if x[0] == 0 else 1)))
+    return [e for _, e in found]
+
+
+def best_blurb(eds):
+    """Klappentext der Ausgabe, deren Text am wenigsten von der Ausgabe selbst handelt. Tote Links überspringen."""
+    best, broken = None, None
+    for e in [e for e in eds if e.get("blurb_url")][:6]:
+        try:
+            raw = dnb_blurb(e["blurb_url"])
+        except Exception as err:
+            broken = err
+            continue
+        text = clean_blurb(raw)
+        ads = len(EDITION_AD.findall(raw or ""))
+        if text and (best is None or ads < best[0]):
+            best = (ads, text)
+        if best and best[0] == 0:
+            break
+    if best is None and broken:
+        raise broken
+    return best[1] if best else None
+
+
+def best_cover(eds, isbn=None):
+    """Erstes Verlagscover der DNB, das wirklich lädt, eigene Ausgabe zuerst."""
+    order = sorted((e for e in eds if e.get("blurb_url") or e["isbn"] == isbn), key=lambda e: e["isbn"] != isbn)
+    broken = None
+    for e in order[:4]:
+        try:
+            url = buecher.dnb_cover(e["isbn"])
+            if url and cover_width(url) >= MIN_COVER_PX:
+                return url
+        except urllib.error.HTTPError as err:
+            if err.code != 404:  # 404: zu dieser Ausgabe gibt es keins
+                broken = err
+    if broken:
+        raise broken
     return None
+
+
+def publisher_blurb(title, author):
+    return best_blurb(editions(title, author))
+
+
+def publisher_cover(title, author):
+    return best_cover(editions(title, author))
 
 
 def google_blurb(book_id, title, author):
@@ -516,9 +634,10 @@ def google_blurb(book_id, title, author):
     hits = []
     for v in buecher.google(q=f'intitle:"{title}" inauthor:"{surname}"', maxResults=20):
         info = v.get("volumeInfo") or {}
-        if info.get("description") and (v.get("id") == book_id or buecher.matches(buecher.volume(v), title, author)):
-            hits.append((v.get("id") != book_id, info.get("language") != "de", len(hits), info["description"]))
-    return buecher.blurb_of(min(hits)[3], 2000) if hits else None
+        text = clean_blurb(info.get("description"))
+        if text and (v.get("id") == book_id or buecher.matches(buecher.volume(v), title, author)):
+            hits.append((v.get("id") != book_id, info.get("language") != "de", len(hits), text))
+    return min(hits)[3] if hits else None
 
 
 def blurb_for(book_id, title, author):
@@ -526,7 +645,7 @@ def blurb_for(book_id, title, author):
     # Voller Titel im Schlüssel: norm() kappt Untertitel, sonst teilten sich Bände einer Reihe einen Text
     key = {"PK": "BLURB", "SK": re.sub(r"\W+", "", f"{title}{author}".lower())[:500]}
     hit = table.get_item(Key=key).get("Item")
-    if hit:
+    if hit and hit.get("v") == BLURB_V:
         return hit["text"]
     text = None
     for source in (lambda: publisher_blurb(title, author), lambda: google_blurb(book_id, title, author)):
@@ -535,7 +654,7 @@ def blurb_for(book_id, title, author):
         except Exception as e:  # DNB oder Google weg: nächste Quelle, sonst eben kein Text
             print(f"Klappentext {title}: {e}")
         if text:
-            table.put_item(Item={**key, "text": text})
+            table.put_item(Item={**key, "text": text, "v": BLURB_V})
             break
     return text
 

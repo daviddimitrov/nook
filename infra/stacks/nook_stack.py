@@ -269,46 +269,43 @@ class NookStack(Stack):
             ),
             install_latest_aws_sdk=False,
         )
-        # Einmal beim Deploy (22.12.): Open-Library-Cover in fertigen Listen durch DNB-Cover ersetzen.
+        # Einmal beim Deploy (26.12.): Klappentexte in fertigen Listen ersetzen, danach Judiths Liste neu (David).
         # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
+        invoke_recs = cr.AwsCustomResourcePolicy.from_statements(
+            [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
+        )
         cr.AwsCustomResource(
             self,
-            "RecsCovers20261222",
+            "RecsTexte20261226",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
                 parameters={
                     "FunctionName": recs_fn.function_name,
                     "InvocationType": "Event",
-                    "Payload": '{"covers": 1}',
+                    "Payload": '{"texte": 1, "name": "judith"}',
                 },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-covers-20261222"),
+                physical_resource_id=cr.PhysicalResourceId.of("recs-texte-20261226"),
             ),
-            policy=cr.AwsCustomResourcePolicy.from_statements(
-                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
-            ),
+            policy=invoke_recs,
             install_latest_aws_sdk=False,
         )
-
-        # Einmal beim Deploy (23.12.): Empfehlungsliste für Judith neu berechnen (David). Nur ihre Liste, nicht alle.
-        cr.AwsCustomResource(
+        # Bei jedem Deploy: wie viele Bücher haben die seit gestern neuen Listen? Nur Zahlen, das Log ist öffentlich.
+        run_id = os.environ.get("GITHUB_RUN_ID", "lokal")
+        stand = cr.AwsCustomResource(
             self,
-            "RecsJudith20261223",
-            on_create=cr.AwsSdkCall(
+            "RecsStand",
+            on_update=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
-                parameters={
-                    "FunctionName": recs_fn.function_name,
-                    "InvocationType": "Event",
-                    "Payload": '{"name": "judith"}',
-                },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-judith-20261223"),
+                parameters={"FunctionName": recs_fn.function_name, "Payload": '{"stand": 1}'},
+                physical_resource_id=cr.PhysicalResourceId.of(f"recs-stand-{run_id}"),
+                output_paths=["Payload"],
             ),
-            policy=cr.AwsCustomResourcePolicy.from_statements(
-                [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
-            ),
+            policy=invoke_recs,
             install_latest_aws_sdk=False,
         )
+        CfnOutput(self, "RecsStandOutput", value=stand.get_response_field("Payload"))
 
         # Einmal beim Deploy (21.12.): Open-Library-Werke aller Bücher (gemeinsam gelesen bei Übersetzungen)
         cr.AwsCustomResource(

@@ -1,31 +1,31 @@
 import io
 import json
-import urllib.error
+
+import pytest
 
 import buecher
 
+VOLUMES = buecher.openlibrary_volumes  # echte Funktion, die Fixture ersetzt sie sonst
 
-def test_google_faellt_aus_open_library_springt_ein(monkeypatch):
+
+@pytest.mark.parametrize("q, param", [("Shining King", "q=Shining+King"), ("isbn:3404", "isbn=3404")])
+def test_open_library_treffer_in_google_form(monkeypatch, q, param):
     doc = {
         "key": "/works/OL81633W",
         "title": "The Shining",
         "author_name": ["Stephen King"],
         "first_publish_year": 1977,
         "language": ["eng", "ger"],
-        "editions": {"docs": [{"title": "Shining. Roman.", "language": ["ger"], "isbn": ["3404"]}]},
+        "editions": {"docs": [{"title": "Shining. Roman.", "language": ["ger"], "cover_i": 7}]},
     }
     urls = []
 
     def urlopen(req, timeout):
-        url = getattr(req, "full_url", req)
-        urls.append(url)
-        if url.startswith(buecher.API):
-            raise urllib.error.HTTPError(url, 429, "Too Many Requests", {}, None)
+        urls.append(req.full_url)
         return io.BytesIO(json.dumps({"docs": [doc]}).encode())
 
     monkeypatch.setattr(buecher.urllib.request, "urlopen", urlopen)
-    monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://portal.dnb.de/{isbn}")
-    hit = buecher.volume(buecher.google(q='intitle:"Shining" inauthor:"Stephen King"', maxResults=5)[0])
-    assert "title=Shining" in urls[1] and "author=Stephen+King" in urls[1]
-    assert hit["googleId"] == "OL81633W" and hit["title"] == "Shining" and hit["cover"] == "/3404"
-    assert hit["published"] == "1977"
+    hit = buecher.volume(VOLUMES(q=q)[0])
+    assert param in urls[0]
+    assert hit["googleId"] == "OL81633W" and hit["title"] == "Shining" and hit["published"] == "1977"
+    assert hit["cover"] == "https://covers.openlibrary.org/b/id/7-M.jpg"

@@ -18,8 +18,10 @@ _mock.start()
 
 import api
 import db as dbmod
+import werke
 
 USER = "u1"
+DNB = werke.dnb  # echte Funktion, die Fixture ersetzt sie sonst
 
 
 def create(name):
@@ -35,10 +37,16 @@ def create(name):
 
 
 @pytest.fixture(autouse=True)
-def no_open_library(monkeypatch):
+def no_sources(monkeypatch):
+    """DNB und Open Library antworten leer, bis ein Test etwas anderes einsetzt."""
     import buecher
+    import suche
 
     monkeypatch.setattr(buecher, "work_key", lambda title, author: None)
+    monkeypatch.setattr(buecher, "openlibrary_volumes", lambda **kw: [])
+    monkeypatch.setattr(werke, "dnb", lambda cql, *a, **kw: [])
+    suche.dnb.cache_clear()
+    suche.openlibrary.cache_clear()
 
 
 @pytest.fixture(autouse=True)

@@ -12,6 +12,7 @@ import time
 
 import buecher
 import empfehlungen
+import suche
 from db import query_all, table
 
 MAX_BOOKS = 30  # Bücher je Foto
@@ -33,7 +34,7 @@ def key(user_id, item_id):
 
 def first_hit(entry):
     """Erster Treffer, dessen Titel zum gelesenen passt. Sonst None: lieber „nicht erkannt“ als ein falsches Buch."""
-    hits = buecher.search(f"{entry['title']} {entry.get('author') or ''}".strip())
+    hits = suche.search(f"{entry['title']} {entry.get('author') or ''}".strip())
     title, author = entry["title"], entry.get("author")
     surname = buecher.norm((author or "").split(",")[0].split()[-1]) if author else ""
 
