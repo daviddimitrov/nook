@@ -2,7 +2,7 @@ import aws_cdk as cdk
 import pytest
 from aws_cdk.assertions import Match, Template
 
-from stacks.nook_stack import DOMAIN, OLD_DOMAIN, NookStack
+from stacks.nook_stack import DOMAIN, OLD_DOMAINS, NookStack
 
 
 @pytest.fixture(scope="module")
@@ -49,12 +49,18 @@ def test_api_hat_crypto_layer_fuer_web_push(template):
     )
 
 
-def test_alte_domain_leitet_um(template):
-    template.has_resource_properties(
-        "AWS::CloudFront::Distribution", {"DistributionConfig": Match.object_like({"Aliases": [DOMAIN, OLD_DOMAIN]})}
-    )
+def test_alte_domains_leiten_um(template):
+    dists = template.find_resources("AWS::CloudFront::Distribution").values()
+    by_alias = {tuple(d["Properties"]["DistributionConfig"]["Aliases"]): d for d in dists}
+    assert set(by_alias) == {(DOMAIN,), tuple(OLD_DOMAINS)}
+
+    def functions(aliases):
+        config = by_alias[aliases]["Properties"]["DistributionConfig"]
+        return config["DefaultCacheBehavior"].get("FunctionAssociations", [])
+
+    assert not functions((DOMAIN,)) and functions(tuple(OLD_DOMAINS))
     code = next(iter(template.find_resources("AWS::CloudFront::Function").values()))["Properties"]["FunctionCode"]
-    assert OLD_DOMAIN in code and f"https://{DOMAIN}" in code and "301" in code
+    assert f"https://{DOMAIN}" in code and "301" in code
 
 
 def test_empfehlungen_jede_nacht(template):

@@ -5,7 +5,7 @@ from botocore.exceptions import ClientError
 
 import session
 
-ORIGIN = "https://purl.daviddimitrov.de"
+ORIGIN = "https://purl-club.de"
 
 
 def event(path, body=None, cookies=None, headers=None, method="POST"):
