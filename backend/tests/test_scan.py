@@ -36,3 +36,23 @@ def test_cover_foto_deckel_erreicht(monkeypatch):
 
 def test_cover_foto_ohne_bild():
     assert api.books_scan({}, {}, {}, {})[0] == 400
+
+
+def test_zitat_foto_liest_text_und_seite(monkeypatch):
+    answers = iter(
+        ['SEITE: 117\nSie sagte: "Warten."\n\nDann ging sie.', "SEITE: -\nNur Text", "SEITE: -", "Tut mir leid."]
+    )
+    monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: next(answers))
+    got = [api.note_photo({}, {}, {}, {"image": FOTO}) for _ in range(4)]
+    assert got == [
+        (200, {"text": 'Sie sagte: "Warten."\n\nDann ging sie.', "page": 117}),
+        (200, {"text": "Nur Text", "page": None}),
+        (200, {"text": "", "page": None}),
+        (200, {"text": "", "page": None}),
+    ]
+
+
+def test_zitat_foto_ohne_bild_oder_deckel_erreicht(monkeypatch):
+    monkeypatch.setattr(empfehlungen, "claude", lambda *a, **k: None)
+    assert api.note_photo({}, {}, {}, {})[0] == 400
+    assert api.note_photo({}, {}, {}, {"image": FOTO})[0] == 429

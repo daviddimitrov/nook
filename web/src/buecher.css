@@ -418,6 +418,10 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .notes { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; }
 .notes-head { display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; }
 .note-add { padding: 13px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--glow) 60%, transparent); background: none; color: var(--glow); font: inherit; font-weight: 700; }
+.note-photo { display: flex; gap: 8px; width: 100%; }
+.note-photo .note-add { position: relative; flex: 1; box-sizing: border-box; text-align: center; cursor: pointer; }
+.note-photo .note-add:focus-within { outline: 2px solid #fff; }
+.note-sheet .note-photo input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
 .note { display: block; width: 100%; margin: 0; padding: 12px 14px; border-radius: 16px; background: #1B0B30; border: 1.5px solid rgba(255,255,255,.1); color: var(--text); font: inherit; text-align: left; }
 .note.quote { border-color: transparent; background: linear-gradient(#1B0B30,#1B0B30) padding-box, var(--gr) border-box; }
 .note-text { display: block; color: var(--text, #FDF2FF); font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }

@@ -801,6 +801,27 @@ def list_books(user_id):
 # Eigene Einträge statt Feld am Buch: so überschreibt kein Speichern des Buchs eine Notiz. Nur für die eigene Person.
 
 
+# Kein JSON: Anführungszeichen im Buchtext würden es zerbrechen
+QUOTE_PROMPT = (
+    "Das Bild zeigt eine Buchseite oder einen Screenshot, daraus soll ein persönliches Zitat werden. "
+    "Schreibe den Text wortgetreu ab, in der Sprache des Bilds. "
+    "Ist eine Stelle markiert, unterstrichen oder ausgewählt, dann nur diese Stelle. "
+    "Zeilenumbrüche und Trennstriche am Zeilenende auflösen, eine Leerzeile nur zwischen Absätzen. "
+    "Kopfzeile, Seitenzahl, Uhrzeit und Bedienelemente gehören nicht zum Text. "
+    "Antworte in der ersten Zeile nur mit SEITE: und der gedruckten Seitenzahl, oder SEITE: - wenn keine zu sehen ist. "
+    "Ab der zweiten Zeile nur der Text, ohne Kommentar. Ohne lesbaren Text bleibt es bei der ersten Zeile."
+)
+
+
+def read_quote(answer):
+    """Antwort auf QUOTE_PROMPT zerlegen. Ohne SEITE-Zeile ist es kein abgeschriebener Text."""
+    m = re.match(r"\s*SEITE:[ \t]*(\S*)[^\n]*(.*)", answer, re.S)
+    if not m:
+        return {"text": "", "page": None}
+    page = int(m[1]) if re.fullmatch(r"[1-9][0-9]{0,3}", m[1]) else None
+    return {"text": m[2].strip(), "page": page}
+
+
 def note_dto(item):
     book_id, note_id = item["SK"].removeprefix("NOTE#").split("#")
     page = item.get("page")

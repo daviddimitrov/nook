@@ -75,6 +75,7 @@ export class NookApi {
     this.request<BookHit[]>("GET", `/books/search?q=${id(q)}${editions ? "&ausgaben=1" : ""}${page ? `&seite=${page}` : ""}`);
   bookByIsbn = (code: string) => this.request<BookHit[]>("GET", `/books/isbn?code=${id(code)}`);
   scanCover = (image: string) => this.request<BookHit[]>("POST", "/books/scan", { image });
+  notePhoto = (image: string) => this.request<{ text: string; page: number | null }>("POST", "/notes/foto", { image });
   regalFoto = (image: string) => this.request<Reading[]>("POST", "/regal/foto", { image });
   regal = () => this.request<RegalItem[]>("GET", "/regal");
   regalAdd = (items: { title: string; author: string; hit: BookHit | null }[]) => this.request<RegalItem[]>("POST", "/regal", { items });
