@@ -671,8 +671,8 @@ def nightly(event, context):
         return {"done": int(run(event["sub"], today))}
     if event.get("stand"):
         return {"stand": counts(today)}
-    if event.get("texte"):  # dazu {"name": …}: danach deren Liste neu, nacheinander wegen der DNB
-        fix_blurbs()
+    if event.get("texte"):
+        return {"texte": fix_blurbs()}
     # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
     for sub in all_users("PROFILE"):
         buecher.fill_works(buecher.books_of(sub), limit=None)
@@ -707,10 +707,28 @@ def nightly(event, context):
 
 
 def counts(today):
-    """Für den Deploy: Zahl der Empfehlungen je Liste, die seit gestern neu ist, ohne Namen (das Log ist öffentlich)."""
+    """Für den Deploy: Läufe seit gestern, Bücher und Dauer oder Fehler. Ohne Namen: das Log ist öffentlich."""
     since = (today - timedelta(days=1)).isoformat()
-    lists = [current(sub) for sub in all_users("REC_LIST")]
-    return " ".join(str(len(x["items"])) for x in lists if x.get("at", "") >= since) or "keine"
+    out = []
+    for sub in all_users("REC_META"):
+        meta = table.get_item(Key={"PK": f"USER#{sub}", "SK": "REC_META"})["Item"]
+        started, done = meta.get("started_at") or "", meta.get("done_at") or ""
+        if max(started, done) < since:
+            continue
+        stats_ = meta.get("stats") or {}
+        out.append(
+            f"Start {started[11:16]}: "
+            + (
+                f"{len((current(sub) or {}).get('items', []))} Bücher in {stats_.get('seconds')} s"
+                if done >= started
+                else f"Fehler {meta['error'][:300]}"
+                if meta.get("error")
+                else "läuft oder abgebrochen"
+            )
+        )
+    lists = [bool(current(sub).get("texte")) for sub in all_users("REC_LIST")]
+    out.append(f"Texte ersetzt in {sum(lists)} von {len(lists)} Listen")
+    return "; ".join(out)
 
 
 def fix_blurbs():
@@ -727,7 +745,10 @@ def fix_blurbs():
 
     fixed = 0
     for sub in all_users("REC_LIST"):
-        items = current(sub)["items"]
+        liste = current(sub)
+        if liste.get("texte"):  # nach einem Zeitlimit startet Lambda neu: fertige Listen überspringen
+            continue
+        items = liste["items"]
         for n, (r, text) in enumerate(zip(items, parallel(fetched, items, 5), strict=True)):
             if not text or text == r.get("blurb"):
                 continue
@@ -742,6 +763,11 @@ def fix_blurbs():
                     ExpressionAttributeValues={":b": text, ":id": r["id"]},
                 )
                 fixed += 1
+        table.update_item(
+            Key={"PK": f"USER#{sub}", "SK": "REC_LIST"},
+            UpdateExpression="SET texte = :b",
+            ExpressionAttributeValues={":b": True},
+        )
     print(f"Klappentexte ersetzt: {fixed}")
     return fixed
 

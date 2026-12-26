@@ -548,20 +548,35 @@ def test_dnb_wartet_bei_429(monkeypatch):
 
 
 def test_klappentexte_in_fertigen_listen_ersetzen(welt, db, monkeypatch):
-    """26.12.: Texte von Hörbüchern und Sonderausgaben raus, Auswahl und Cover bleiben. Danach Judiths Liste neu."""
+    """26.12.: Texte von Hörbüchern und Sonderausgaben raus, Auswahl und Cover bleiben."""
     neu = "Eine Handlung. " * 10
     alt = f"Ungekürzte Lesung mit 2 CDs.\n{neu}"
     items = [{"id": t, "title": t, "author": "X", "cover": "https://c", "blurb": alt} for t in "ABC"]
     monkeypatch.setattr(werke, "publisher_blurb", lambda t, a: {"A": neu, "B": None}[t])  # C: Störung
     db.put_item(Item={"PK": "USER#u1", "SK": "REC_LIST", "items": items, "at": date.today().isoformat()})
-    built = []
-    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
-    assert empfehlungen.nightly({"texte": 1, "name": "judith"}, None) == {"done": 1} and built == ["u2"]
+    assert empfehlungen.nightly({"texte": 1}, None) == {"texte": 3}
     got = empfehlungen.current("u1")["items"]
     assert [i["blurb"].strip() for i in got] == [neu.strip()] * 3
     assert [(i["id"], i["cover"]) for i in got] == [(t, "https://c") for t in "ABC"]
-    assert empfehlungen.nightly({"stand": 1}, None) == {"stand": "3"}
-    assert empfehlungen.counts(date.today() + timedelta(days=5)) == "keine"
+    monkeypatch.setattr(werke, "publisher_blurb", lambda t, a: pytest.fail("schon fertig"))
+    assert empfehlungen.nightly({"texte": 1}, None) == {"texte": 0}
+    assert empfehlungen.counts(TODAY) == "Texte ersetzt in 1 von 1 Listen"
+
+
+def test_stand_ohne_namen(welt, db, monkeypatch):
+    stand = lambda: empfehlungen.nightly({"stand": 1}, None)["stand"]  # noqa: E731
+    assert stand() == "Texte ersetzt in 0 von 0 Listen"
+    assert empfehlungen.run("u1", TODAY)
+    assert re.fullmatch(r"Start \d\d:\d\d: 2 Bücher in [\d.]+ s; Texte .+", stand())
+    monkeypatch.setattr(empfehlungen, "build", lambda *a: 1 / 0)
+    done = "2026-12-01T00:00:00"
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": done})
+    empfehlungen.run("u1", TODAY)
+    assert "Fehler division by zero" in stand()
+    now = date.today().isoformat() + "T10:00:00"
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "done_at": done, "started_at": now})
+    assert "Start 10:00: läuft oder abgebrochen" in stand()
+    assert "Start" not in empfehlungen.counts(date.today() + timedelta(days=5))
 
 
 def test_nachts_testkonto_zuerst(welt, db, monkeypatch):

@@ -269,28 +269,29 @@ class NookStack(Stack):
             ),
             install_latest_aws_sdk=False,
         )
-        # Einmal beim Deploy (26.12.): Klappentexte in fertigen Listen ersetzen, danach Judiths Liste neu (David).
-        # Läuft nur beim Anlegen; für einen neuen Lauf die ID ändern.
+        # Einmal beim Deploy (26.12., David): Judiths Liste neu, dazu Klappentexte in fertigen Listen ersetzen.
+        # Getrennte Läufe: zusammen kam ihre Liste nicht dran. Für einen neuen Lauf die ID ändern.
         invoke_recs = cr.AwsCustomResourcePolicy.from_statements(
             [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
         )
-        cr.AwsCustomResource(
-            self,
-            "RecsTexte20261226",
-            on_create=cr.AwsSdkCall(
-                service="Lambda",
-                action="invoke",
-                parameters={
-                    "FunctionName": recs_fn.function_name,
-                    "InvocationType": "Event",
-                    "Payload": '{"texte": 1, "name": "judith"}',
-                },
-                physical_resource_id=cr.PhysicalResourceId.of("recs-texte-20261226"),
-            ),
-            policy=invoke_recs,
-            install_latest_aws_sdk=False,
-        )
-        # Bei jedem Deploy: wie viele Bücher haben die seit gestern neuen Listen? Nur Zahlen, das Log ist öffentlich.
+        for name, payload in (("RecsJudith20261226", '{"name": "judith"}'), ("RecsTexte20261226b", '{"texte": 1}')):
+            cr.AwsCustomResource(
+                self,
+                name,
+                on_create=cr.AwsSdkCall(
+                    service="Lambda",
+                    action="invoke",
+                    parameters={
+                        "FunctionName": recs_fn.function_name,
+                        "InvocationType": "Event",
+                        "Payload": payload,
+                    },
+                    physical_resource_id=cr.PhysicalResourceId.of(name),
+                ),
+                policy=invoke_recs,
+                install_latest_aws_sdk=False,
+            )
+        # Bei jedem Deploy: Läufe seit gestern mit Zahl der Bücher oder Fehler, ohne Namen (das Log ist öffentlich).
         run_id = os.environ.get("GITHUB_RUN_ID", "lokal")
         stand = cr.AwsCustomResource(
             self,
