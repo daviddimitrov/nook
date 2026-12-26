@@ -17,6 +17,7 @@ import push
 import regal
 import session
 import umzug
+import werke
 import willkommen
 from db import table
 
@@ -137,6 +138,13 @@ def goodreads_import(me, p, q, body):
 
 def regal_finish(me, p, q, body):
     return 200, {"imported": regal.finish(me["sub"])}
+
+
+def books_blurb(me, p, q, body):
+    title, author = (q.get("title") or "").strip()[:200], (q.get("author") or "").strip()[:200]
+    if not title:
+        return 400, {"message": "title nötig"}
+    return 200, {"blurb": werke.blurb_for(q.get("id"), title, author)}
 
 
 def books_cover(me, p, q, body):
@@ -427,6 +435,7 @@ ROUTES = [
     ("GET", r"/api/books/isbn", books_isbn),
     ("POST", r"/api/books/scan", books_scan),
     ("GET", r"/api/books/cover", books_cover),
+    ("GET", r"/api/blurb", books_blurb),
     ("POST", r"/api/regal/foto", regal_foto),
     ("POST", r"/api/regal/fertig", regal_finish),
     ("POST", r"/api/goodreads", goodreads_import),

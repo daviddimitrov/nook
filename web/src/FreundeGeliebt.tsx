@@ -4,37 +4,22 @@ import { cache, type NookApi } from "./api";
 import { BuchKnoepfe } from "./BuchKnoepfe";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
+import { Klappentext } from "./Klappentext";
 import { notify } from "./meldungen";
 import type { Book, BookHit, LovedBook } from "./types";
 
-const hitOf = (b: LovedBook, blurb?: string | null): BookHit => ({ googleId: b.id, title: b.title, author: b.author, cover: b.cover, published: b.published, genre: b.genre, pages: b.pages, blurb });
+const hitOf = (b: LovedBook): BookHit => ({ googleId: b.id, title: b.title, author: b.author, cover: b.cover, published: b.published, genre: b.genre, pages: b.pages });
 
 /** Freundesprofil: Bücher, die der Freund mit 3 Herzen bewertet hat und die du nicht kennst. */
 export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: string; name: string }) {
   const [books, setBooks] = useState<LovedBook[]>([]);
   const [open, setOpen] = useState<LovedBook | null>(null);
-  const [blurb, setBlurb] = useState<string | null>(null);
-
   useEffect(() => {
     api.loved(friend).then(setBooks, () => undefined);
   }, [api, friend]);
 
-  // Klappentext steht nicht im Regal des Freundes, also beim Öffnen bei Google Books holen
-  useEffect(() => {
-    setBlurb(null);
-    if (!open) return;
-    let stale = false;
-    api.searchBooks(`${open.title} ${open.author}`).then(
-      (hits) => !stale && setBlurb((hits.find((h) => h.googleId === open.id) ?? hits.find((h) => h.blurb))?.blurb ?? null),
-      () => undefined,
-    );
-    return () => {
-      stale = true;
-    };
-  }, [api, open]);
-
   const keep = (b: LovedBook) =>
-    api.addBook(hitOf(b, blurb), "merk").then(
+    api.addBook(hitOf(b), "merk").then(
       (added: Book) => {
         cache.set("books", [...(cache.get<Book[]>("books") ?? []).filter((x) => x.id !== added.id), added]);
         setBooks((all) => all.filter((x) => x.id !== b.id));
@@ -83,10 +68,10 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
               </div>
             )}
             <Hearts rating={3} big />
-            {blurb && <p className="ti-blurb">{blurb}</p>}
+            <Klappentext api={api} id={open.id} title={open.title} author={open.author} />
             <BuchKnoepfe
               api={api}
-              hit={hitOf(open, blurb)}
+              hit={hitOf(open)}
               onDone={() => {
                 setBooks((all) => all.filter((x) => x.id !== open.id));
                 setOpen(null);

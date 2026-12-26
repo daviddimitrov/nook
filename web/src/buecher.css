@@ -292,7 +292,12 @@
 /* Buch aus der Suche antippen: Infos + drei Knöpfe im Pop-up */
 .ti-meta { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
 .ti-meta span { padding: 4px 10px; border-radius: 12px; font-size: 12px; font-weight: 600; color: var(--muted); border: 1px solid rgba(255,255,255,.14); }
-.ti-blurb { font-size: 14px; line-height: 1.45; color: var(--muted); margin: 0; text-align: left; }
+.blurb { width: 100%; box-sizing: border-box; display: block; padding: 13px 15px; border-radius: 18px; font: inherit; color: var(--text); text-align: left; cursor: pointer;
+  border: 1.5px solid transparent; background: linear-gradient(#1B0B30, #1B0B30) padding-box, var(--gr) border-box; }
+.blurb b { display: block; font-size: 13px; margin-bottom: 5px; }
+.blurb-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; white-space: pre-line; font-size: 14px; line-height: 1.5; color: var(--muted); }
+.blurb.open .blurb-text { display: block; }
+.blurb-more { display: block; margin-top: 7px; font-size: 13px; font-weight: 700; color: var(--glow); }
 .ti-btns { display: flex; flex-direction: column; gap: 8px; width: 100%; }
 .chip-btn.big { padding: 12px; font-size: 15px; width: 100%; display: flex; gap: 8px; align-items: center; justify-content: center; margin-left: 0; }
 .sheet-x { position: absolute; top: 12px; right: 12px; font-size: 16px; color: var(--muted); padding: 6px; }

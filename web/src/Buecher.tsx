@@ -10,6 +10,7 @@ import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
+import { Klappentext } from "./Klappentext";
 import { Scanner } from "./Scan";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit, FriendRating } from "./types";
@@ -551,7 +552,7 @@ export function Buecher({ api }: { api: NookApi }) {
             {detail.pages && <span>{detail.pages} Seiten</span>}
           </div>
         )}
-        {detail.blurb && <p className="ti-blurb">{detail.blurb}</p>}
+        <Klappentext api={api} id={detail.googleId} title={detail.title} author={detail.author} fallback={detail.blurb} />
         {detailOld && (
           <span className="read-before">
             <i className="bi bi-arrow-repeat" /> schon gelesen {detailOld.year ?? "früher"} <Hearts rating={detailOld.rating ?? 0} />
@@ -835,6 +836,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             )}
+            {edit !== "rate" && <Klappentext api={api} id={rate.id} title={rate.title} author={rate.author} />}
             {edit === null || edit === "dur" || edit === "pages" || edit === "year" ? (
               <div className="rate-tiles">
                 {rate.status !== "merk" && (

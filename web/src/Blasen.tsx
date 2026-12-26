@@ -5,6 +5,7 @@ import type { NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { BuchKnoepfe } from "./BuchKnoepfe";
 import { Hearts } from "./Buecher";
+import { Klappentext } from "./Klappentext";
 import { Cover } from "./BuecherRueckblick";
 import { dropGoodreads, goodreadsBubble } from "./goodreads";
 import { Goodreads } from "./Goodreads";
@@ -134,6 +135,7 @@ export function Blasen({ api }: { api: NookApi }) {
             <div className="rate-title">{share.book.title}</div>
             <div className="media-where mono">{share.book.author}</div>
             {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big />}
+            <Klappentext api={api} id={share.bookId} title={share.book.title} author={share.book.author ?? ""} />
             <BuchKnoepfe
               api={api}
               hit={{ googleId: share.bookId, title: share.book.title, author: share.book.author ?? "", cover: share.book.cover, published: share.book.published, genre: share.book.genre }}
