@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { monthReview, authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { monthReview, authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -306,5 +306,16 @@ describe("Suchvorschläge", () => {
     const m = monthReview([timed("a", "2026-10-30", "2026-11-20"), timed("b", "2026-11-25", null), timed("c", null, "2026-11-05", 0)], now);
     expect([m?.label, m?.finished.map((b) => b.id), m?.started.map((b) => b.id)]).toEqual(["November", ["a"], ["b"]]);
     expect(monthReview([timed("a", null, "2026-12-01")], new Date("2027-01-03T12:00:00Z").getTime())?.label).toBe("Dezember");
+  });
+});
+
+describe("myCopy", () => {
+  it("findet andere Ausgabe, gelesen gewinnt, fremdes Buch bleibt frei", () => {
+    const mine = [
+      { id: "a", title: "Yellowface", author: "R. F. Kuang", status: "merk" },
+      { id: "b", title: "Yellowface", author: "Rebecca F. Kuang", status: "gelesen" },
+    ] as Book[];
+    expect(myCopy(mine, { googleId: "x", title: "Yellowface", author: "Kuang" })?.id).toBe("b");
+    expect(myCopy(mine, { googleId: "x", title: "Babel", author: "Kuang" })).toBeUndefined();
   });
 });

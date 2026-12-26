@@ -10,3 +10,17 @@ export const REGAL_CHANGED = "purl-regal";
 export const REGAL_OPEN = "purl-regal-open";
 export const BOOKS_CHANGED = "purl-books";
 export const fire = (name: string) => window.dispatchEvent(new Event(name));
+
+/** Buch gleich bewerten: auf die Bücherseite wechseln, dort öffnet sich seine Buchseite mit den Herzen. */
+export const RATE_BOOK = "purl-rate";
+let toRate: string | null = null;
+export const takeRate = () => {
+  const id = toRate;
+  toRate = null;
+  return id;
+};
+export const rateLater = (id: string) => {
+  toRate = id;
+  window.location.hash = "#";
+  fire(RATE_BOOK);
+};

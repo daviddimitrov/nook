@@ -319,6 +319,12 @@ export function sameBook(a: Ident, b: Ident): boolean {
   return !sa.length || !sb.length || sa.some((n) => sb.includes(n));
 }
 
+/** Mein Eintrag zu einem fremden Buch (auch andere Ausgabe). Gelesen gewinnt. */
+export function myCopy(books: Book[], hit: Ident): Book | undefined {
+  const same = books.filter((b) => sameBook(b, hit));
+  return same.find((b) => b.status === "gelesen") ?? same[0];
+}
+
 /** Bücher, die ihr beide im Jahr gelesen habt (gleicher Titel), und das mit den verschiedensten Herzen (ab 2 Unterschied). */
 export function bothRead(mine: Book[], theirs: { title: string; rating?: number | null }[]): { both: Shared[]; apart: Shared | null } {
   const both = mine.flatMap((m) => {
