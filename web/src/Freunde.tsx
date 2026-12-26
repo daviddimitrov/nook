@@ -157,20 +157,6 @@ export function Freunde({ api }: { api: NookApi }) {
           <button type="button" className="chip-btn" onClick={() => setOpen(null)}>
             <i className="bi bi-chevron-left" /> Freunde
           </button>
-          <button
-            type="button"
-            className="icon-btn"
-            aria-label={`${gross(open.name)} entfernen`}
-            onClick={() => {
-              void ask({ title: `${gross(open.name)} entfernen?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Entfernen" }).then((yes) => {
-                if (!yes) return;
-                setOpen(null);
-                void act(api.removeFriend(open.id), "Getrennte Wege");
-              });
-            }}
-          >
-            <i className="bi bi-three-dots" />
-          </button>
         </div>
         <div className="friend-pair">
           {me && <Avatar id={me} size="l" ring="me" />}
@@ -179,6 +165,19 @@ export function Freunde({ api }: { api: NookApi }) {
         </div>
         <div className="friend-name">Du &amp; {gross(open.name)}</div>
         <Profil api={api} friend={open} common={common} />
+        <button
+          type="button"
+          className="btn end-btn"
+          onClick={() => {
+            void ask({ title: `Freundschaft mit ${gross(open.name)} beenden?`, text: "Ihr seht dann nichts mehr voneinander. Die Person bekommt keine Nachricht.", ok: "Beenden" }).then((yes) => {
+              if (!yes) return;
+              setOpen(null);
+              void act(api.removeFriend(open.id), "Getrennte Wege");
+            });
+          }}
+        >
+          Freundschaft beenden
+        </button>
       </section>
     );
 
