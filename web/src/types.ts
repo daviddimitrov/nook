@@ -65,6 +65,16 @@ export interface Book {
   n?: number;
 }
 
+export interface BookNote {
+  id: string;
+  bookId: string;
+  quote: boolean;
+  text: string;
+  page: number | null;
+  /** Angelegt am (JJJJ-MM-TT) */
+  added: string;
+}
+
 export interface BookRead {
   year: number | null;
   started?: string | null;

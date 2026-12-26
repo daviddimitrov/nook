@@ -264,10 +264,15 @@ describe("CSV-Export", () => {
     ]);
     const lines = csv.split("\r\n");
     expect(csv.startsWith("\uFEFFTitel;Autor;Status")).toBe(true);
-    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;ja;;2019`);
-    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;");
-    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;");
+    expect(lines[1]).toBe(`"Momo; ""Zeit""";'=Ende;Gelesen;3;2025;;;;;;ja;;2019;`);
+    expect(lines[2]).toBe("Weg;X;Abgebrochen;;;;;;;;;;;");
+    expect(lines[3]).toBe("Bald;Y;Merkliste;;;;;;;;;;;");
     expect(lines).toHaveLength(5);
+  });
+  it("CSV mit Notizen, nach Seite sortiert, ohne Seite ans Ende", () => {
+    const n = (text: string, page: number | null, quote = false) => ({ id: text, bookId: "1", quote, text, page, added: "2026-12-26" });
+    const csv = booksCsv([{ id: "1", title: "T", author: "A", status: "lese" }], [n("ohne", null), n("spät", 90, true), n("früh", 3)]);
+    expect(csv).toContain('"S. 3: früh\nS. 90: „spät“\nohne"');
   });
 });
 

@@ -13,8 +13,8 @@ import type { Book, RecGenres } from "./types";
 
 /** Bücher als CSV-Datei herunterladen. */
 async function downloadCsv(api: NookApi): Promise<void> {
-  const books = await api.books();
-  const url = URL.createObjectURL(new Blob([booksCsv(books)], { type: "text/csv;charset=utf-8" }));
+  const [books, notes] = await Promise.all([api.books(), api.allNotes()]);
+  const url = URL.createObjectURL(new Blob([booksCsv(books, notes)], { type: "text/csv;charset=utf-8" }));
   const a = document.createElement("a");
   a.href = url;
   a.download = `purl-buecher-${new Date().toISOString().slice(0, 10)}.csv`;

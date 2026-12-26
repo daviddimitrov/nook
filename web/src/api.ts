@@ -1,6 +1,6 @@
 import { idToken, logout } from "./auth";
 import type { GoodreadsResult, GoodreadsRow } from "./goodreads";
-import type { Book, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecGenres, RecsRun, Share, ShareKind, Reading } from "./types";
+import type { Book, BookNote, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecGenres, RecsRun, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -89,6 +89,11 @@ export class NookApi {
     this.request<{ books: BookHit[]; next: number | null }>("GET", `/willkommen?genres=${id(genres.join("|"))}&ab=${start}&n=${n}`);
   updateBook = (bookId: string, patch: BookPatch) => this.request<Book>("PUT", `/books/${id(bookId)}`, patch);
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
+  notes = (bookId: string) => this.request<BookNote[]>("GET", `/books/${id(bookId)}/notes`);
+  allNotes = () => this.request<BookNote[]>("GET", "/notes");
+  saveNote = ({ bookId, id: noteId, quote, text, page }: BookNote) =>
+    this.request<BookNote>("PUT", `/books/${id(bookId)}/notes/${id(noteId)}`, { quote, text, page });
+  deleteNote = (bookId: string, noteId: string) => this.request<null>("DELETE", `/books/${id(bookId)}/notes/${id(noteId)}`);
   booksTogether = (year: number | "alle") => this.request<Partner[]>("GET", `/books/together?year=${year}`);
   bookCover = async (url: string) => (await this.request<{ data: string }>("GET", `/books/cover?url=${id(url)}`)).data;
 

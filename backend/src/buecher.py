@@ -889,6 +889,61 @@ def list_books(user_id):
     return [to_dto(i) for i in books]
 
 
+# ---------- Notizen und Zitate ----------
+# Eigene Einträge statt Feld am Buch: so überschreibt kein Speichern des Buchs eine Notiz. Nur für die eigene Person.
+
+
+def note_dto(item):
+    book_id, note_id = item["SK"].removeprefix("NOTE#").split("#")
+    page = item.get("page")
+    return {
+        "id": note_id,
+        "bookId": book_id,
+        "quote": bool(item.get("quote")),
+        "text": item["text"],
+        "page": int(page) if page else None,
+        "added": item["added"],
+    }
+
+
+def notes(user_id, book_id=None):
+    prefix = f"NOTE#{book_id}#" if book_id else "NOTE#"
+    return [note_dto(i) for i in query_all(f"USER#{user_id}", prefix)]
+
+
+def save_note(user_id, book_id, note_id, body):
+    """Anlegen oder ändern (Id vom Gerät, so ist doppeltes Senden harmlos)."""
+    text = str(body.get("text") or "").strip()
+    page = body.get("page")
+    if not text or len(text) > 4000:
+        raise ValueError("text: 1 bis 4000 Zeichen")
+    if page is not None and not (isinstance(page, int) and not isinstance(page, bool) and 0 < page < 10000):
+        raise ValueError("page: ganze Zahl von 1 bis 9999")
+    if "Item" not in table.get_item(Key=key(user_id, book_id)):
+        return None
+    note_key = {"PK": f"USER#{user_id}", "SK": f"NOTE#{book_id}#{note_id}"}
+    old = table.get_item(Key=note_key).get("Item") or {}
+    item = {
+        **note_key,
+        "quote": bool(body.get("quote")),
+        "text": text,
+        "page": page,
+        "added": old.get("added") or today(),
+    }
+    save(item)
+    return note_dto(item)
+
+
+def delete_note(user_id, book_id, note_id):
+    table.delete_item(Key={"PK": f"USER#{user_id}", "SK": f"NOTE#{book_id}#{note_id}"})
+
+
+def delete_book(user_id, book_id):
+    for note in notes(user_id, book_id):
+        delete_note(user_id, book_id, note["id"])
+    table.delete_item(Key=key(user_id, book_id))
+
+
 # ---------- Jahresrückblick und Erscheinungstag ----------
 
 COVER_HOSTS = ("https://books.google.com/", "https://covers.openlibrary.org/", "https://portal.dnb.de/")
