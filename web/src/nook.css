@@ -2,6 +2,11 @@
 :root { --pink: #EC4FA8; --pink-gr: linear-gradient(120deg, #EC4FA8, #FF8CCB); --logo-gr: linear-gradient(120deg, #6BF5E0, #7B6CF6, #EC4FA8); }
 .nook .main { max-width: 640px; margin: 0 auto; }
 .topbar-mark { width: 18px; height: 20px; flex: none; }
+/* Logo als Knopf zu „Heute“: leuchtet beim Antippen und klingt weich aus */
+.nook .topbar-title, .nook .menu-brand { text-decoration: none; color: inherit; -webkit-tap-highlight-color: transparent; }
+.nook .topbar-title { flex: none; min-height: 44px; }
+.nook .topbar-title > *, .nook .menu-brand > * { transition: filter .5s; }
+.nook .topbar-title:active > *, .nook .menu-brand:active > * { transition: none; filter: drop-shadow(0 0 10px #ec4fa8) drop-shadow(0 0 3px #fff8); }
 .topbar-title .logo-text { font-weight: 900; font-style: italic; letter-spacing: .04em; padding-right: .1em; background: var(--logo-gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
 .icon-btn { position: relative; }
 .menu-dot { position: absolute; top: -4px; right: -6px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--pink); color: #fff; font: 700 11px/18px var(--font); box-shadow: 0 0 10px var(--pink); }
