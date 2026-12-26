@@ -637,13 +637,12 @@ export function Buecher({ api }: { api: NookApi }) {
               </div>
               <div className="shelf-grid">
                 {[...s.books].sort((a, c) => Number(isKing(c)) - Number(isKing(a))).map((b) => (
-                  <button key={b.id} type="button" className={`shelf-book${isKing(b) ? " king" : ""}`} onClick={() => open(b)}>
+                  <button key={b.id} type="button" className={`shelf-book${isKing(b) ? " king" : ""}`} aria-label={`${b.title}${isKing(b) ? ", Buch des Jahres" : ""}${(b.n ?? 0) > 1 ? `, ${b.n}. Lesung` : ""} öffnen`} onClick={() => open(b)}>
                     <span className="again-wrap">
                       {isKing(b) && <i className="bi bi-award-fill br-crown" aria-label="Buch des Jahres" />}
                       <Cover src={b.cover} title={b.title} />
                       <Again n={b.n} />
                     </span>
-                    <span className="shelf-title">{b.title}</span>
                   </button>
                 ))}
               </div>
