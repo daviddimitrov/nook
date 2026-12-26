@@ -41,6 +41,7 @@
 .friend-row .btn { padding: 6px 12px; }
 .friend-out { margin: 6px 2px 0; }
 .invite-btn { width: 100%; margin-top: 22px; }
+.btn.end-btn { width: 100%; min-height: 48px; justify-content: center; margin-top: 28px; border-color: var(--pink); color: var(--pink); background: transparent; }
 .link-muted, .link-danger { display: block; margin: 14px auto 0; background: none; border: 0; color: var(--glow); font: inherit; font-size: 13px; cursor: pointer; }
 .link-danger { color: #FF6B9A; }
 .friend-page { text-align: center; }
