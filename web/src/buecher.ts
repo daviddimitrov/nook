@@ -206,16 +206,6 @@ export function lifetime(books: Book[]): BookYear {
   };
 }
 
-/** Vorigen Monat: beendete (mit Herz, Enddatum) und begonnene Bücher. null, wenn beides leer ist: dann gibt es keine Monatskarte. */
-export function monthReview(books: Book[], now: number = Date.now()): { key: string; label: string; finished: Book[]; started: Book[] } | null {
-  const d = new Date(now);
-  const prev = new Date(d.getFullYear(), d.getMonth() - 1, 1);
-  const key = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
-  const finished = books.filter((b) => (b.rating ?? 0) > 0 && b.finished?.startsWith(key));
-  const started = books.filter((b) => b.started?.startsWith(key));
-  return finished.length || started.length ? { key, label: MONTHS[prev.getMonth()], finished, started } : null;
-}
-
 /** Im Januar das Vorjahr, sonst null: dann zeigt die Startseite den Rückblick. */
 export function reviewYear(now: number = Date.now()): number | null {
   const d = new Date(now);

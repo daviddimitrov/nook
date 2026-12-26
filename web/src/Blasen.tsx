@@ -5,17 +5,15 @@ import type { NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { BuchKnoepfe } from "./BuchKnoepfe";
 import { Hearts } from "./Buecher";
-import { Cover, MonatsRueckblick } from "./BuecherRueckblick";
-import { monthReview } from "./buecher";
+import { Cover } from "./BuecherRueckblick";
 import { dropGoodreads, goodreadsBubble } from "./goodreads";
 import { Goodreads } from "./Goodreads";
 import { FRIENDS_CHANGED, friendsChanged, POLL_MS, REGAL_CHANGED, REGAL_OPEN } from "./poll";
 import { Regal } from "./Regal";
 import { decided } from "./regal";
-import type { Book, Person, RegalItem, Share } from "./types";
+import type { Person, RegalItem, Share } from "./types";
 
 const MAX = 3;
-const MONAT_KEY = "nook.monat-gesehen";
 const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerkt", herz: "mag, dass du es geteilt hast" } as const;
 
 type Request = Person;
@@ -28,22 +26,9 @@ export function Blasen({ api }: { api: NookApi }) {
   const [all, setAll] = useState(false);
   const [regal, setRegal] = useState<RegalItem[]>([]);
   const [wizard, setWizard] = useState(false);
-  const [books, setBooks] = useState<Book[]>([]);
-  const [monatSeen, setMonatSeen] = useState(() => localStorage.getItem(MONAT_KEY));
-  const [monat, setMonat] = useState(false);
   const [grOffer, setGrOffer] = useState(goodreadsBubble);
   const [gr, setGr] = useState(false);
   const closeGr = () => (dropGoodreads(), setGrOffer(false));
-  useEffect(() => {
-    api.books().then(setBooks, () => undefined);
-  }, [api]);
-  const m = monthReview(books);
-  const monatNew = m && monatSeen !== m.key ? m : null;
-  const seenMonat = () => {
-    if (!m) return;
-    localStorage.setItem(MONAT_KEY, m.key);
-    setMonatSeen(m.key);
-  };
   // Neue Blasen sofort: alle 15 s, beim Zurückkehren in die App und wenn eine Mitteilung ankommt (sw.js meldet sie)
   useEffect(() => {
     const load = () => {
@@ -84,8 +69,7 @@ export function Blasen({ api }: { api: NookApi }) {
     <>
       {wizard && <Regal api={api} onClose={() => setWizard(false)} />}
       {gr && <Goodreads api={api} onClose={() => setGr(false)} />}
-      {monat && m && <MonatsRueckblick api={api} m={m} onClose={() => setMonat(false)} />}
-      {(items.length > 0 || monatNew || grOffer || (regal.length > 0 && !wizard)) && (
+      {(items.length > 0 || grOffer || (regal.length > 0 && !wizard)) && (
         <div className="bubbles">
           {grOffer && (
             <div className="bubble gr-bubble">
@@ -100,15 +84,6 @@ export function Blasen({ api }: { api: NookApi }) {
                 <i className="bi bi-x" />
               </button>
             </div>
-          )}
-          {monatNew && (
-            <button type="button" className="bubble" onClick={() => { seenMonat(); setMonat(true); }}>
-              <span className="bubble-icon"><i className="bi bi-calendar2-heart" /></span>
-              <span>
-                <b>Dein {monatNew.label}</b>
-                <small>Monatsrückblick ist fertig</small>
-              </span>
-            </button>
           )}
           {regal.length > 0 && !wizard && (
             <button type="button" className="bubble" onClick={() => setWizard(true)}>

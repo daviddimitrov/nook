@@ -4,7 +4,7 @@ import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { monthReview, authorOfYear, bestMonth, crownChoices, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { authorOfYear, bestMonth, crownChoices, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
@@ -624,58 +624,4 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
       onClose={onClose}
     />
   );
-}
-
-type Month = NonNullable<ReturnType<typeof monthReview>>;
-
-function MonthSlide({ m, books, label }: { m: Month; books: Book[]; label: string }) {
-  return (
-    <>
-      <div className="br-s-eyebrow">{m.label} {m.key.slice(0, 4)}</div>
-      <div className="br-s-num">
-        <Count to={books.length} />
-      </div>
-      <div className="br-s-label">{label}</div>
-      <Fan books={books} />
-    </>
-  );
-}
-
-/** Monatsrückblick wie der Jahresrückblick: beendete, begonnene, Teilen-Bild. Leere Seiten fehlen, es gibt keine Nullen. */
-export function MonatsRueckblick({ api, m, onClose }: { api: NookApi; m: Month; onClose: () => void }) {
-  const fan = (m.finished.length ? shareFan(m.finished) : m.started).slice(0, 3);
-  const [data, setData] = useState<Record<string, string>>({});
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    void Promise.all(fan.filter((b) => b.cover).map((b) => api.bookCover(b.cover as string).then((d) => [b.id, d] as const, () => [b.id, ""] as const))).then((pairs) =>
-      setData(Object.fromEntries(pairs.filter(([, d]) => d))),
-    );
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, m.key]);
-  const pages = [
-    ...(m.finished.length ? [<MonthSlide key="f" m={m} books={m.finished} label={m.finished.length === 1 ? "Buch beendet" : "Bücher beendet"} />] : []),
-    ...(m.started.length ? [<MonthSlide key="s" m={m} books={m.started} label={m.started.length === 1 ? "Buch angefangen" : "Bücher angefangen"} />] : []),
-    <Fragment key="share">
-      <div ref={ref} className="br-share">
-        <div className="br-s-eyebrow">Mein Lesemonat</div>
-        <div className="br-share-year">{m.label}</div>
-        <div className="br-share-fan">
-          {fan.map((b, i) => (
-            <span key={b.id} className="br-share-book" style={{ transform: `rotate(${(i - (fan.length - 1) / 2) * 9}deg)`, zIndex: 10 - Math.abs(i - 1) }}>
-              {data[b.id] || b.cover ? <img src={data[b.id] || b.cover || ""} alt="" /> : <Cover title={b.title} />}
-            </span>
-          ))}
-        </div>
-        <div className="br-share-stats">
-          {m.finished.length > 0 && <div><b>{m.finished.length}</b>beendet</div>}
-          {m.started.length > 0 && <div><b>{m.started.length}</b>angefangen</div>}
-        </div>
-        <div className="br-share-brand">PURL</div>
-      </div>
-      <span onClick={(e) => e.stopPropagation()}>
-        <ShareImageButton target={ref} filename={`lesemonat-${m.key}.png`} version={Object.keys(data).join()} />
-      </span>
-    </Fragment>,
-  ];
-  return <Rueckblick label={`Monatsrückblick ${m.label}`} intro={pages[0]} entries={[]} steps={[]} extra={pages.slice(1)} hold={1} onClose={onClose} />;
 }
