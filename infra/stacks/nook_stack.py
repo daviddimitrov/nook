@@ -274,7 +274,7 @@ class NookStack(Stack):
         invoke_recs = cr.AwsCustomResourcePolicy.from_statements(
             [iam.PolicyStatement(actions=["lambda:InvokeFunction"], resources=[recs_fn.function_arn])]
         )
-        for name, payload in (("RecsJudith20261226", '{"name": "judith"}'), ("RecsTexte20261226b", '{"texte": 1}')):
+        for name, payload in (("RecsJudith20261226b", '{"name": "judith"}'), ("RecsTexte20261226b", '{"texte": 1}')):
             cr.AwsCustomResource(
                 self,
                 name,
