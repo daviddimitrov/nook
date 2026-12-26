@@ -316,6 +316,7 @@ def dnb(cql, n=50, start=1, waits=None, merch=False):
             "query": cql,
         }
     )
+    xml = ""
     for wait in waits or DNB_WAITS:  # 429: alle Nachtläufe starten gleichzeitig, die DNB bremst dann kurz (22.12.)
         try:
             with urllib.request.urlopen(f"{buecher.DNB}?{params}", timeout=10) as response:  # noqa: S310 - feste https-URL
