@@ -17,9 +17,9 @@
 .hearts.broken i { background: none; color: #EC4FA8; filter: drop-shadow(0 0 6px #EC4FA8); }
 .hearts.big { font-size: 26px; gap: 6px; }
 .book-cover { display: block; object-fit: cover; }
-/* Ohne Cover: Fläche im Bereichsverlauf mit dem Titel, Schrift wächst mit der Breite */
-.book-cover.empty { display: flex; align-items: center; justify-content: center; background: var(--gr); color: #fff; overflow: hidden; text-align: center; padding: 0; box-sizing: border-box; }
-.book-cover.empty span { font-size: 9px; font-weight: 800; line-height: 1.15; overflow-wrap: break-word; hyphens: auto; display: block; text-shadow: 0 1px 4px rgba(0,0,0,.35); }
+/* Ohne Cover: Fläche im Bereichsverlauf mit dem Titel, klein und höchstens 4 Zeilen. div davor, damit Größen-Regeln das Zentrieren nicht überschreiben. */
+div.no-cover.empty { container-type: inline-size; display: flex; align-items: center; justify-content: center; background: var(--gr); color: #fff; overflow: hidden; text-align: center; padding: 0; box-sizing: border-box; }
+div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-height: 1.15; padding: 0 9cqw; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; overflow-wrap: break-word; hyphens: auto; text-shadow: 0 1px 4px rgba(0,0,0,.35); }
 .book-line { display: flex !important; align-items: center; gap: 12px; padding: 8px 10px 8px 12px !important; margin-bottom: 14px; }
 .book-line .book-cover { width: 40px; height: 60px; border-radius: 6px; flex: none; }
 .book-line-main { flex: 1; min-width: 0; }
@@ -109,7 +109,7 @@
 .read-cover .book-cover { width: 120px; height: 180px; border-radius: 14px; border: 2px solid var(--glow); box-shadow: 0 0 34px -4px var(--glow), 0 20px 40px -16px #000; }
 .read-since { margin-top: 2px; padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #06201c; background: var(--gr); box-shadow: 0 0 14px -2px var(--glow); }
 /* Merkliste: Erscheint bald mit Countdown */
-.book-mini-cover { position: relative; display: block; padding: 0; }
+.book-mini-cover { position: relative; display: block; width: 100%; padding: 0; }
 .soon-pill { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 800; color: #06201c; background: var(--gr); box-shadow: 0 0 12px var(--glow); }
 .book-mini.soon .book-cover { border: 2px solid var(--glow); box-shadow: 0 0 22px -2px var(--glow); }
 .soon-head > span:first-child { color: var(--glow); }

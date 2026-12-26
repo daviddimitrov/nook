@@ -52,43 +52,8 @@ export function Cover({ src, title, className = "book-cover", eager = false }: {
   return src && failed !== src ? (
     <img className={className} src={src} alt="" loading={eager ? "eager" : "lazy"} onError={() => setFailed(src)} />
   ) : (
-    <EmptyCover className={className} title={title} />
-  );
-}
-
-/** Türkise Fläche mit Titel: Schrift so groß wie möglich, ohne den Rand zu berühren. */
-function EmptyCover({ className, title }: { className: string; title?: string }) {
-  const box = useRef<HTMLDivElement>(null);
-  const text = useRef<HTMLSpanElement>(null);
-  useLayoutEffect(() => {
-    const b = box.current;
-    const t = text.current;
-    if (!b || !t) return;
-    const fit = () => {
-      const w = b.clientWidth;
-      const h = b.clientHeight;
-      if (!w || !h) return;
-      const pad = Math.round(Math.min(w, h) * 0.14);
-      t.style.maxWidth = `${w - 2 * pad}px`;
-      let lo = 6;
-      let hi = Math.min(w / 3, 60);
-      while (hi - lo > 0.5) {
-        const mid = (lo + hi) / 2;
-        t.style.fontSize = `${mid}px`;
-        if (t.scrollHeight <= h - 2 * pad && t.scrollWidth <= w - 2 * pad + 1) lo = mid;
-        else hi = mid;
-      }
-      t.style.fontSize = `${lo}px`;
-    };
-    fit();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(fit);
-    ro.observe(b);
-    return () => ro.disconnect();
-  }, [title]);
-  return (
-    <div ref={box} className={`${className} empty`}>
-      <span ref={text}>{title}</span>
+    <div className={`${className} empty no-cover`}>
+      <span>{title}</span>
     </div>
   );
 }
