@@ -249,7 +249,7 @@ def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     empfehlungen.build("u1", TODAY)
     before = call("GET", "/api/recs")[1]
     welt["bedrock"].prompts.clear()
-    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 5})
+    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 10})
     assert empfehlungen.run("u1", TODAY) is False
     assert welt["bedrock"].prompts == [] and call("GET", "/api/recs")[1] == before
     db.delete_item(Key={"PK": "COST", "SK": "2026-12"})

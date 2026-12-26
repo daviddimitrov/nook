@@ -45,7 +45,7 @@ RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500
 TESTERS = {"moonboy"}  # Davids Testkonto: kommt nachts zuerst dran
 ATTEMPTS = 2
-MAX_USD = 5.0
+MAX_USD = 10.0  # je Monat (David, 26.12.; vorher 5 $, im Dezember durch Einmal-Läufe verbraucht)
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
 # Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
