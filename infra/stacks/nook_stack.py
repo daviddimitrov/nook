@@ -1,4 +1,4 @@
-"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter purl.daviddimitrov.de."""
+"""Nook: Tabelle, Cognito (Registrieren nur per Einladungslink), API und Web-App unter purl-club.de."""
 
 from __future__ import annotations
 
@@ -48,17 +48,16 @@ class CryptoBundling:
         return True
 
 
-ZONE_NAME = "daviddimitrov.de"
-DOMAIN = f"purl.{ZONE_NAME}"
-# Alter Name der App: leitet dauerhaft auf DOMAIN weiter
-OLD_DOMAIN = f"nook.{ZONE_NAME}"
+DOMAIN = "purl-club.de"  # über Route 53 gekauft, die Zone legt AWS beim Kauf an
+OLD_ZONE = "daviddimitrov.de"
+# Alte Adressen der App: leiten dauerhaft auf DOMAIN weiter
+OLD_DOMAINS = [f"purl.{OLD_ZONE}", f"nook.{OLD_ZONE}"]
 # Quarto im selben Konto: Bücher einmalig umziehen (nur lesen), Höhenvergleich vom KI-Assistenten
 QUARTO_TABLE = "quarto"
 
-# CloudFront-Funktion: nook.… leitet mit Pfad und Query dauerhaft auf purl.… um
+# CloudFront-Funktion der alten Adressen: leitet mit Pfad und Query dauerhaft auf DOMAIN um
 OLD_DOMAIN_REDIRECT = f"""function handler(event) {{
   var r = event.request;
-  if (r.headers.host.value !== "{OLD_DOMAIN}") return r;
   var q = Object.keys(r.querystring).map(function (k) {{
     var v = r.querystring[k];
     return v.multiValue ? v.multiValue.map(function (m) {{ return k + "=" + m.value; }}).join("&") : k + "=" + v.value;
@@ -357,19 +356,17 @@ class NookStack(Stack):
         )
 
         # ---------- Web-App ----------
-        zone_id = os.environ.get("HOSTED_ZONE_ID")
-        zone = (
-            route53.HostedZone.from_hosted_zone_attributes(self, "Zone", hosted_zone_id=zone_id, zone_name=ZONE_NAME)
-            if zone_id
-            else route53.HostedZone.from_lookup(self, "Zone", domain_name=ZONE_NAME)
-        )
+        def hosted_zone(name: str, domain: str) -> route53.IHostedZone:
+            zone_id = os.environ.get("HOSTED_ZONE_ID")  # nur für Tests und CI ohne AWS-Zugang
+            if zone_id:
+                return route53.HostedZone.from_hosted_zone_attributes(
+                    self, name, hosted_zone_id=zone_id, zone_name=domain
+                )
+            return route53.HostedZone.from_lookup(self, name, domain_name=domain)
+
+        zone = hosted_zone("ClubZone", DOMAIN)
         certificate = acm.DnsValidatedCertificate(
-            self,
-            "Certificate",
-            domain_name=DOMAIN,
-            subject_alternative_names=[OLD_DOMAIN],
-            hosted_zone=zone,
-            region="us-east-1",
+            self, "ClubCertificate", domain_name=DOMAIN, hosted_zone=zone, region="us-east-1"
         )
         site_bucket = s3.Bucket(
             self,
@@ -399,25 +396,14 @@ class NookStack(Stack):
         )
         distribution = cf.Distribution(
             self,
-            "Distribution",
-            domain_names=[DOMAIN, OLD_DOMAIN],
+            "ClubDistribution",
+            domain_names=[DOMAIN],
             certificate=certificate,
             default_root_object="index.html",
             default_behavior=cf.BehaviorOptions(
                 origin=origins.S3BucketOrigin.with_origin_access_control(site_bucket),
                 viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
                 response_headers_policy=security_headers,
-                function_associations=[
-                    cf.FunctionAssociation(
-                        event_type=cf.FunctionEventType.VIEWER_REQUEST,
-                        function=cf.Function(
-                            self,
-                            "OldDomainRedirect",
-                            runtime=cf.FunctionRuntime.JS_2_0,
-                            code=cf.FunctionCode.from_inline(OLD_DOMAIN_REDIRECT),
-                        ),
-                    )
-                ],
             ),
         )
         # Authorization muss im Cache-Key stehen, sonst leitet CloudFront ihn nicht weiter. TTL 0.
@@ -454,11 +440,50 @@ class NookStack(Stack):
             viewer_protocol_policy=cf.ViewerProtocolPolicy.HTTPS_ONLY,
         )
         target = route53.RecordTarget.from_alias(r53targets.CloudFrontTarget(distribution))
-        # Logische IDs der alten Einträge bleiben, damit nook.… beim Umstellen nicht kurz verschwindet
-        route53.ARecord(self, "AliasA", zone=zone, record_name=OLD_DOMAIN, target=target)
-        route53.AaaaRecord(self, "AliasAaaa", zone=zone, record_name=OLD_DOMAIN, target=target)
-        route53.ARecord(self, "PurlA", zone=zone, record_name=DOMAIN, target=target)
-        route53.AaaaRecord(self, "PurlAaaa", zone=zone, record_name=DOMAIN, target=target)
+        club_records = [
+            route53.ARecord(self, "ClubA", zone=zone, target=target),
+            route53.AaaaRecord(self, "ClubAaaa", zone=zone, target=target),
+        ]
+
+        # ---------- Alte Adressen ----------
+        # Eigene Distribution, weil DnsValidatedCertificate nur eine Zone kann. Logische IDs bleiben wie vor dem Umzug,
+        # damit Zertifikat, Distribution und DNS der alten Adressen nur geändert statt neu angelegt werden.
+        old_zone = hosted_zone("Zone", OLD_ZONE)
+        old_certificate = acm.DnsValidatedCertificate(
+            self,
+            "Certificate",
+            domain_name=OLD_DOMAINS[0],
+            subject_alternative_names=OLD_DOMAINS[1:],
+            hosted_zone=old_zone,
+            region="us-east-1",
+        )
+        old_distribution = cf.Distribution(
+            self,
+            "Distribution",
+            domain_names=OLD_DOMAINS,
+            certificate=old_certificate,
+            default_behavior=cf.BehaviorOptions(
+                origin=origins.S3BucketOrigin.with_origin_access_control(site_bucket),
+                viewer_protocol_policy=cf.ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
+                function_associations=[
+                    cf.FunctionAssociation(
+                        event_type=cf.FunctionEventType.VIEWER_REQUEST,
+                        function=cf.Function(
+                            self,
+                            "OldDomainRedirect",
+                            runtime=cf.FunctionRuntime.JS_2_0,
+                            code=cf.FunctionCode.from_inline(OLD_DOMAIN_REDIRECT),
+                        ),
+                    )
+                ],
+            ),
+        )
+        # Erst umleiten, wenn die neue Adresse erreichbar ist
+        old_distribution.node.add_dependency(*club_records)
+        old_target = route53.RecordTarget.from_alias(r53targets.CloudFrontTarget(old_distribution))
+        for prefix, name in zip(["Purl", "Alias"], OLD_DOMAINS, strict=True):
+            route53.ARecord(self, f"{prefix}A", zone=old_zone, record_name=name, target=old_target)
+            route53.AaaaRecord(self, f"{prefix}Aaaa", zone=old_zone, record_name=name, target=old_target)
 
         dist = ROOT / "web" / "dist"
         site = (
