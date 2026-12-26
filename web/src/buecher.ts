@@ -1,7 +1,7 @@
 /** Fachlogik für Bücher ohne React. */
 
 import { fmtDate } from "./dates";
-import type { Book, BookHit } from "./types";
+import type { BookNote, Book, BookHit } from "./types";
 
 /** Feste Genre-Liste, gleich wie GENRE_LIST im Backend: jedes Buch hat genau eins. */
 export const GENRES = [
@@ -425,9 +425,12 @@ export function yearKing(books: Book[]): Book | undefined {
 
 const STATUS_TEXT: Record<Book["status"], string> = { merk: "Merkliste", lese: "Lese ich", gelesen: "Gelesen" };
 
+/** Nach Seite; Einträge ohne Seite ans Ende, dort und bei gleicher Seite nach Datum. */
+export const sortNotes = (notes: BookNote[]) => [...notes].sort((a, b) => (a.page ?? 1e5) - (b.page ?? 1e5) || a.added.localeCompare(b.added));
+
 /** Alle Bücher als CSV für Excel (Semikolon, BOM). Zellen mit = + - @ am Anfang bekommen ' davor (keine Formeln). */
-export function booksCsv(books: Book[]): string {
-  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen"];
+export function booksCsv(books: Book[], notes: BookNote[] = []): string {
+  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen", "Notizen und Zitate"];
   const cell = (v: unknown) => {
     const s = v === null || v === undefined ? "" : String(v);
     const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
@@ -447,6 +450,9 @@ export function booksCsv(books: Book[]): string {
     b.crown ? "ja" : "",
     b.published,
     (b.reads ?? []).map((r) => r.year ?? "?").join(", "),
+    sortNotes(notes.filter((n) => n.bookId === b.id))
+      .map((n) => `${n.page ? `S. ${n.page}: ` : ""}${n.quote ? `„${n.text}“` : n.text}`)
+      .join("\n"),
   ]);
   return "\uFEFF" + [head, ...rows].map((r) => r.map(cell).join(";")).join("\r\n") + "\r\n";
 }

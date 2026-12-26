@@ -409,3 +409,23 @@
 .rec-genre { display: inline-flex; align-items: center; gap: 5px; padding: 6px 11px; border-radius: 16px; font-size: 13px; color: var(--muted); background: rgba(255,255,255,.04); border: 1.5px solid rgba(255,255,255,.14); }
 .rec-genre.love { border-color: #3DE0C8; color: #6BF5E0; box-shadow: 0 0 12px -5px #3DE0C8; }
 .rec-genre.no { border-color: #EC4FA8; color: #FF8CCB; text-decoration: line-through; }
+/* Notizen und Zitate auf der Buchseite */
+.notes { width: 100%; display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.notes-head { display: flex; justify-content: space-between; font-weight: 800; font-size: 15px; }
+.note-add { padding: 13px; border-radius: 16px; border: 1.5px dashed color-mix(in srgb, var(--glow) 60%, transparent); background: none; color: var(--glow); font: inherit; font-weight: 700; }
+.note { display: block; width: 100%; margin: 0; padding: 12px 14px; border-radius: 16px; background: #1B0B30; border: 1.5px solid rgba(255,255,255,.1); color: var(--text); font: inherit; text-align: left; }
+.note.quote { border-color: transparent; background: linear-gradient(#1B0B30,#1B0B30) padding-box, var(--gr) border-box; }
+.note-text { display: block; color: var(--text, #FDF2FF); font-size: 14.5px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+.note.quote .note-text { font-size: 16px; font-style: italic; font-weight: 600; }
+.note-meta { display: flex; justify-content: space-between; margin-top: 8px; font-size: 12px; color: var(--muted); }
+.note-back { align-items: flex-end; }
+.note-sheet { width: min(480px, 100%); box-sizing: border-box; border-radius: 26px 26px 0 0; padding-top: 52px; max-height: 100%; overflow-y: auto; }
+.note-kind { display: flex; gap: 4px; padding: 4px; border-radius: 99px; background: rgba(255,255,255,.06); width: 100%; box-sizing: border-box; }
+.note-kind button { flex: 1; padding: 8px; border: 0; border-radius: 99px; background: none; color: var(--muted); font: inherit; font-size: 14px; font-weight: 700; }
+.note-kind button.on { background: var(--gr); color: #fff; }
+.note-sheet textarea, .note-sheet input { box-sizing: border-box; padding: 12px; font: inherit; font-size: 16px; color: var(--text); background: rgba(255,255,255,.05); border: 1px solid rgba(255,255,255,.12); }
+.note-sheet textarea { width: 100%; resize: none; line-height: 1.45; }
+.note-foot { display: flex; justify-content: space-between; gap: 8px; width: 100%; }
+.note-foot input { width: 120px; }
+.note-save { padding: 12px 20px; border: 0; border-radius: 99px; background: var(--gr); color: #fff; font: inherit; font-weight: 800; }
+.note-save:disabled { opacity: .5; }

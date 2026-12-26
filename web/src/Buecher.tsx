@@ -5,6 +5,7 @@ import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { Blasen } from "./Blasen";
+import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
@@ -372,7 +373,7 @@ export function Buecher({ api }: { api: NookApi }) {
   const allReads = readings(items ?? []);
 
   const remove = async (b: Book) => {
-    if (!(await ask({ title: `${b.title} entfernen?`, text: "Bewertung und Lesejahr sind dann weg.", ok: "Entfernen" }))) return;
+    if (!(await ask({ title: `${b.title} entfernen?`, text: "Bewertung, Lesejahr, Notizen und Zitate sind dann weg.", ok: "Entfernen" }))) return;
     setRate(null);
     keep((items ?? []).filter((x) => x.id !== b.id));
     notify("Entfernt");
@@ -952,6 +953,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 ))}
               </div>
             ) : null}
+            {rate.status !== "merk" && <Notizen key={rate.id} api={api} bookId={rate.id} />}
             <div className="rate-links">
               <button type="button" className="danger" onClick={() => remove(rate)}>
                 Entfernen

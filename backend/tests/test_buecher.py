@@ -598,3 +598,21 @@ def test_werk_per_freier_suche_mit_nachname(monkeypatch):
     assert WORK_KEY("Der Report der Magd: Roman", "Margaret Atwood") == "/works/OL675783W"
     assert "q=Der+Report+der+Magd+Margaret+Atwood" in seen[0]
     assert WORK_KEY("Unbekannt", "Niemand Hier") is None
+
+
+def test_notizen_je_buch_nur_fuer_mich_und_weg_mit_dem_buch():
+    seed_sheet()
+    url = "/api/books/sheet-0/notes"
+    code, note = call("PUT", f"{url}/n1", {"quote": True, "text": " Satz ", "page": 42})
+    assert (code, note["text"], note["page"], note["quote"]) == (200, "Satz", 42, True)
+    assert call("PUT", f"{url}/n1", {"text": "neu"})[1]["added"] == note["added"]
+    assert [n["text"] for n in call("GET", url)[1]] == ["neu"]
+    assert call("GET", url, sub="u2", name="judith")[1] == []
+    for bad in ({"text": " "}, {"text": "x", "page": 0}, {"text": "x" * 4001}):
+        assert call("PUT", f"{url}/n2", bad)[0] == 400
+    assert call("PUT", "/api/books/fehlt/notes/n1", {"text": "x"})[0] == 404
+    call("PUT", f"{url}/n2", {"text": "zwei"})
+    assert call("DELETE", f"{url}/n2")[0] == 204
+    assert len(call("GET", "/api/notes")[1]) == 1
+    call("DELETE", "/api/books/sheet-0")
+    assert call("GET", "/api/notes")[1] == []

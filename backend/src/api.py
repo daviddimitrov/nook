@@ -177,7 +177,25 @@ def books_update(me, p, q, body):
 
 
 def books_delete(me, p, q, body):
-    table.delete_item(Key=buecher.key(me["sub"], p["id"]))
+    buecher.delete_book(me["sub"], p["id"])
+    return 204, None
+
+
+def notes_all(me, p, q, body):
+    return 200, buecher.notes(me["sub"])
+
+
+def notes_list(me, p, q, body):
+    return 200, buecher.notes(me["sub"], p["id"])
+
+
+def note_save(me, p, q, body):
+    note = buecher.save_note(me["sub"], p["id"], p["note"], body)
+    return (200, note) if note else (404, {"message": "Nicht gefunden"})
+
+
+def note_delete(me, p, q, body):
+    buecher.delete_note(me["sub"], p["id"], p["note"])
     return 204, None
 
 
@@ -401,6 +419,7 @@ def push_test(me, p, q, body):
 
 
 ID = r"(?P<id>[\w.-]{1,100})"
+NOTE = r"(?P<note>[\w-]{1,40})"
 ROUTES = [
     ("GET", r"/api/books", books_list),
     ("POST", r"/api/books", books_add),
@@ -420,6 +439,10 @@ ROUTES = [
     ("GET", rf"/api/books/{ID}/friends", book_friends),
     ("PUT", rf"/api/books/{ID}", books_update),
     ("DELETE", rf"/api/books/{ID}", books_delete),
+    ("GET", r"/api/notes", notes_all),
+    ("GET", rf"/api/books/{ID}/notes", notes_list),
+    ("PUT", rf"/api/books/{ID}/notes/{NOTE}", note_save),
+    ("DELETE", rf"/api/books/{ID}/notes/{NOTE}", note_delete),
     ("GET", r"/api/recs", recs_list),
     ("GET", r"/api/recs/lauf", recs_run),
     ("POST", rf"/api/recs/{ID}/merk", rec_take),
