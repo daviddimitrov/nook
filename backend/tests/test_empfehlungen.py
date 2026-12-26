@@ -249,7 +249,7 @@ def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     empfehlungen.build("u1", TODAY)
     before = call("GET", "/api/recs")[1]
     welt["bedrock"].prompts.clear()
-    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 6})
+    db.put_item(Item={"PK": "COST", "SK": "2026-12", "usd": 10})
     assert empfehlungen.run("u1", TODAY) is False
     assert welt["bedrock"].prompts == [] and call("GET", "/api/recs")[1] == before
     db.delete_item(Key={"PK": "COST", "SK": "2026-12"})
@@ -257,10 +257,6 @@ def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
     assert empfehlungen.run("u1", TODAY) is False
     assert call("GET", "/api/recs")[1] == before
     assert "nicht freigeschaltet" in db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]["error"]
-
-
-def test_kostendeckel_ausnahme_nur_im_dezember():
-    assert empfehlungen.cap("2026-12") == 6 and empfehlungen.cap("2027-01") == 5
 
 
 def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):

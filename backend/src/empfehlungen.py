@@ -45,8 +45,7 @@ RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
 API_BUDGET = 2500
 TESTERS = {"moonboy"}  # Davids Testkonto: kommt nachts zuerst dran
 ATTEMPTS = 2
-MAX_USD = 5.0
-MAX_USD_MONTH = {"2026-12": 6.0}  # Ausnahme (David, 26.12.): viele Einmal-Läufe hatten die 5 $ verbraucht
+MAX_USD = 10.0  # je Monat (David, 26.12.; vorher 5 $, im Dezember durch Einmal-Läufe verbraucht)
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
 USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
 # Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
@@ -166,10 +165,6 @@ def status(release, today):
 # ---------- Claude ----------
 
 
-def cap(month):
-    return MAX_USD_MONTH.get(month, MAX_USD)
-
-
 def spent(month):
     return float((table.get_item(Key={"PK": "COST", "SK": month}).get("Item") or {}).get("usd", 0))
 
@@ -218,7 +213,7 @@ def claude(prompt, month, image=None, max_tokens=150):
 
     None, wenn der Monatsdeckel erreicht ist oder alles scheitert.
     """
-    if spent(month) >= cap(month):
+    if spent(month) >= MAX_USD:
         return None
     text, tokens_in, tokens_out = converse(prompt, image, max_tokens)
     if text is not None:
@@ -378,8 +373,8 @@ def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
     RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
     month = today.isoformat()[:7]
-    if spent(month) >= cap(month):
-        raise RuntimeError(f"Kostendeckel {cap(month)} $ im Monat erreicht ({spent(month):.2f} $)")
+    if spent(month) >= MAX_USD:
+        raise RuntimeError(f"Kostendeckel {MAX_USD} $ im Monat erreicht ({spent(month):.2f} $)")
     ratings = [
         f"{line(b['title'], b.get('author'))}: {'abgebrochen' if int(b['rating']) == 0 else '♥' * int(b['rating'])}"
         for b in sorted(taste(mine), key=lambda b: b.get("finished") or "", reverse=True)
