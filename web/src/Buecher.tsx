@@ -77,7 +77,7 @@ export function Hearts({ rating, big = false }: { rating: number; big?: boolean 
   );
 }
 
-/** Bücher: Lese ich gerade, Merkliste, Regal nach Herzen. Suche über Google Books. */
+/** Bücher: Lese ich gerade, Merkliste, Regal nach Herzen. Suche über DNB und Open Library. */
 type YearView = number | "alle" | "frueher" | null;
 const yearOfHash = (): YearView => {
   const m = /^#jahr-(\d{4}|alle|frueher)$/.exec(window.location.hash);

@@ -13,6 +13,7 @@ import urllib.request
 
 import buecher
 import regal
+import suche
 
 MAX = 8  # Bücher je Aufruf, damit das API-Gateway (29 s) reicht
 SHELF = {"read": "gelesen", "currently-reading": "lese", "to-read": "merk"}
@@ -53,17 +54,17 @@ def find(row):
     de = german(title, author)
     if de:
         for isbn in de[1][:2]:
-            hit = next(iter(buecher.by_isbn(isbn)), None)
+            hit = next(iter(suche.by_isbn(isbn)), None)
             if hit:
                 return hit
-        hit = next((h for h in buecher.search(f"{de[0]} {author}") if buecher.matches(h, de[0], author)), None)
+        hit = next((h for h in suche.search(f"{de[0]} {author}") if buecher.matches(h, de[0], author)), None)
         if hit:
             return hit
     for isbn in (row.get("isbn13"), row.get("isbn")):
-        hit = next(iter(buecher.by_isbn(isbn)), None)
+        hit = next(iter(suche.by_isbn(isbn)), None)
         if hit:
             return hit
-    return next((h for h in buecher.search(f"{title} {author}") if buecher.matches(h, title, author)), None)
+    return next((h for h in suche.search(f"{title} {author}") if buecher.matches(h, title, author)), None)
 
 
 def year_of(date):

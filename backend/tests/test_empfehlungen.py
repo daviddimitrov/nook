@@ -9,7 +9,7 @@ import buecher
 import empfehlungen
 import freunde
 import werke
-from conftest import call
+from conftest import DNB, call
 
 TODAY = date(2026, 12, 19)
 
@@ -87,7 +87,7 @@ def netz(monkeypatch):
     calls = {"dnb": [], "dnb_hits": {}, "ol": {}}
     ol = calls["ol"]  # Titel -> Open-Library-Werk
 
-    def dnb(cql, n=50):
+    def dnb(cql, n=50, **kw):
         calls["dnb"].append(cql)
         records = next((r for part, r in calls["dnb_hits"].items() if part in cql), [])
         return [e for e in map(werke.edition, records) if e]
@@ -98,9 +98,7 @@ def netz(monkeypatch):
             return [{"id": "g9999", "volumeInfo": {"title": "x"}}]
         info = {
             "title": "x",
-            "description": ""
-            if isbn.endswith("6666")
-            else "<b>Klappentext</b>" + (" lang" * 100 if "0200" in isbn else ""),
+            "description": "" if isbn.endswith("6666") else "<b>Klappentext</b>" + " lang" * 100,
             "imageLinks": {"thumbnail": f"http://c/{isbn}?zoom=1"},
         }
         return [{"id": f"g{isbn[-4:]}", "volumeInfo": info}]
@@ -108,7 +106,7 @@ def netz(monkeypatch):
     monkeypatch.setattr(werke, "dnb", dnb)
     monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("8888") else None)
-    monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlagstext")
+    monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlagstext" + " lang" * 100)
     monkeypatch.setattr(werke, "cover_width", lambda url: 128 if "5555" in url else 600)  # 5555: Google-Platzhalter
     monkeypatch.setattr(
         werke, "openlibrary_pop", lambda title, author: (100 if "Bestseller" in title else 1, None, None, ol.get(title))
@@ -162,17 +160,16 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
         "status": None,
     }
     assert drachen == {
-        "id": "g0100",
+        "id": "9783000000100",
         "title": "Drachen",
         "author": "Zoe Drache",
         "cover": "https://c/9783000000100?zoom=1&fife=w600",
         "published": "2026",
         "genre": None,
-        "blurb": "Klappentext",
+        "blurb": "Klappentext" + " lang" * 100,  # ganz, nicht nach 400 Zeichen gekürzt
         "reason": "Bei deinen Freunden beliebt",
         "new": True,
     }
-    assert bestseller["blurb"].endswith("lang lang")  # ganzer Klappentext, nicht nach 400 Zeichen gekürzt
     assert bestseller["head"] == "Grund Bestseller" and bestseller["band"] == 4 and bestseller["bars"] == []
     # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
     (prompt,) = welt["bedrock"].prompts
@@ -193,12 +190,12 @@ def test_freunde_nur_mit_drei_herzen(welt, db):
 
 def test_wischen_merken_und_nie_wieder(welt, db):
     empfehlungen.build("u1", TODAY)
-    status, b = call("POST", "/api/recs/g0100/merk")
+    status, b = call("POST", "/api/recs/9783000000100/merk")
     assert status == 200 and b["status"] == "merk" and b["title"] == "Drachen"
-    assert call("POST", "/api/recs/g0200/nein") == (204, None)
+    assert call("POST", "/api/recs/9783000000200/nein") == (204, None)
     assert call("GET", "/api/recs")[1] == []
-    assert call("POST", "/api/recs/g0200/nein")[0] == 404
-    assert call("POST", "/api/recs/g0200/merk")[0] == 404
+    assert call("POST", "/api/recs/9783000000200/nein")[0] == 404
+    assert call("POST", "/api/recs/9783000000200/merk")[0] == 404
     # Nächste Berechnung: Gemerktes und Abgelehntes kommen nicht wieder
     empfehlungen.build("u1", TODAY)
     assert call("GET", "/api/recs")[1] == []
@@ -225,34 +222,27 @@ def test_ausweichmodell(welt, db):
     assert empfehlungen.stats["usd"] == pytest.approx(1000 * usd_in / 1e6 + 100 * usd_out / 1e6)
 
 
-def test_budget_stoppt_externe_abfragen(welt, db):
-    empfehlungen.build("u1", TODAY)
-    before = call("GET", "/api/recs")[1]
-    assert before
+def test_budget_je_lauf(welt, db, monkeypatch):
+    """26.12.: Das Budget galt je Monat. Nach mehreren Läufen war es leer, die neue Liste hatte nur 2 bis 3 Bücher."""
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": 2500, "calls_month": "2026-12"})
+    assert empfehlungen.build("u1", TODAY) == 2
+    full = call("GET", "/api/recs")[1]
     # Neue Anreicherung (Version), aber Budget fast aus: alte Anreicherung reicht, Liste bleibt voll
     for w in empfehlungen.werke.pool():
         db.update_item(
             Key={"PK": "WORK", "SK": w["SK"]}, UpdateExpression="SET enriched = :v", ExpressionAttributeValues={":v": 1}
         )
-    budget = empfehlungen.API_BUDGET - 5
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": budget, "calls_month": "2026-12"})
+    monkeypatch.setattr(empfehlungen, "API_BUDGET", 5)
     empfehlungen.build("u1", TODAY)
     assert empfehlungen.stats["api"] <= 5
-    assert empfehlungen.stats["calls"] <= empfehlungen.API_BUDGET
     kept = call("GET", "/api/recs")[1]
-    assert kept and {r["id"] for r in kept} <= {r["id"] for r in before}
+    assert kept and {r["id"] for r in kept} <= {r["id"] for r in full}
     # Gar nichts gefunden: leere Liste überschreibt die volle nicht
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": empfehlungen.API_BUDGET, "calls_month": "2026-12"})
+    monkeypatch.setattr(empfehlungen, "API_BUDGET", 0)
     for w in empfehlungen.werke.pool():
         db.delete_item(Key={"PK": "WORK", "SK": w["SK"]})
     empfehlungen.build("u1", TODAY)
     assert call("GET", "/api/recs")[1] == kept
-
-
-def test_testkonto_mehr_budget(welt, db):
-    db.put_item(Item={"PK": "USER#u1", "SK": "PROFILE", "name": "Moonboy"})
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_META", "calls": empfehlungen.API_BUDGET, "calls_month": "2026-12"})
-    assert empfehlungen.build("u1", TODAY) == 2
 
 
 def test_kostendeckel_oder_kein_modell_alte_liste_bleibt(welt, db):
@@ -283,7 +273,6 @@ def test_fehler_alte_liste_bleibt_zwei_versuche(welt, db, monkeypatch):
 def test_lauf_protokolliert_kosten(welt, db):
     assert empfehlungen.run("u1", TODAY)
     meta = db.get_item(Key={"PK": "USER#u1", "SK": "REC_META"})["Item"]
-    assert meta["calls_month"] == "2026-12" and meta["calls"] > 0
     assert meta["stats"]["tokens_in"] == 1000 and meta["stats"]["retries"] == 0 and meta["stats"]["count"] == 2
     _, lauf = call("GET", "/api/recs/lauf")
     assert lauf["stats"]["model"] == empfehlungen.ADVISORS[0][0] and float(lauf["stats"]["usd"]) > 0 and lauf["at"]
@@ -438,7 +427,7 @@ def test_bald_erscheinend_mit_verlagscover(welt, db):
     assert (
         empfehlungen.stats["no_cover"] >= 1 and empfehlungen.stats["no_blurb"] == 1 and empfehlungen.stats["later"] == 1
     )
-    assert items["Bald da"]["blurb"] == "Verlagstext"  # Klappentext vom Verlag (DNB)
+    assert items["Bald da"]["blurb"].startswith("Verlagstext ")  # Klappentext vom Verlag (DNB)
     bald = empfehlungen.to_dto(items["Bald da"], TODAY)
     assert bald["status"] == "bald" and bald["release"] == "2027-02" and bald["cover"] == "https://dnb/9783000008888"
     assert bald["head"] and 1 <= bald["band"] <= 5
@@ -551,30 +540,28 @@ def test_dnb_wartet_bei_429(monkeypatch):
 
     monkeypatch.setattr(werke.urllib.request, "urlopen", urlopen)
     monkeypatch.setattr(werke.time, "sleep", waits.append)
-    assert werke.dnb("tit=X") == [] and len(calls) == 3 and waits == [5, 20]
+    assert DNB("tit=X") == [] and len(calls) == 3 and waits == [5, 20]
     calls.clear()
     monkeypatch.setattr(werke, "DNB_WAITS", (None,))
     with pytest.raises(urllib.error.HTTPError):
-        werke.dnb("tit=X")
+        DNB("tit=X")
 
 
-def test_cover_von_open_library_durch_dnb_ersetzen(db, monkeypatch):
-    """22.12.: Open-Library-Cover (archive.org) laden am Handy nicht. DNB-Cover rein, wo es eins gibt."""
-    ol = "https://covers.openlibrary.org/b/id/1-L.jpg"
-    db.put_item(Item={"PK": "WORK", "SK": "W1", "isbn": "9783000000001", "cover": ol})
-    db.put_item(Item={"PK": "WORK", "SK": "W2", "isbn": "9783000000002", "cover": ol})
-    items = [
-        {"id": "a", "work": "W1", "cover": ol},
-        {"id": "b", "work": "W2", "cover": ol},
-        {"id": "c", "work": "W3", "cover": "https://books.google.com/x"},
-    ]
-    db.put_item(Item={"PK": "USER#u1", "SK": "REC_LIST", "items": items})
-    monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: f"https://dnb/{isbn}" if isbn.endswith("1") else None)
-    monkeypatch.setattr(werke, "cover_width", lambda url: 410)
-    assert empfehlungen.nightly({"covers": 1}, None) == {"done": 1}
-    got = [i["cover"] for i in empfehlungen.current("u1")["items"]]
-    assert got == ["https://dnb/9783000000001", ol, "https://books.google.com/x"]
-    assert db.get_item(Key={"PK": "WORK", "SK": "W1"})["Item"]["cover"] == "https://dnb/9783000000001"
+def test_klappentexte_in_fertigen_listen_ersetzen(welt, db, monkeypatch):
+    """26.12.: Texte von Hörbüchern und Sonderausgaben raus, Auswahl und Cover bleiben. Danach Judiths Liste neu."""
+    neu = "Eine Handlung. " * 10
+    alt = f"Ungekürzte Lesung mit 2 CDs.\n{neu}"
+    items = [{"id": t, "title": t, "author": "X", "cover": "https://c", "blurb": alt} for t in "ABC"]
+    monkeypatch.setattr(werke, "publisher_blurb", lambda t, a: {"A": neu, "B": None}[t])  # C: Störung
+    db.put_item(Item={"PK": "USER#u1", "SK": "REC_LIST", "items": items, "at": date.today().isoformat()})
+    built = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, *a: built.append(sub) or True)
+    assert empfehlungen.nightly({"texte": 1, "name": "judith"}, None) == {"done": 1} and built == ["u2"]
+    got = empfehlungen.current("u1")["items"]
+    assert [i["blurb"].strip() for i in got] == [neu.strip()] * 3
+    assert [(i["id"], i["cover"]) for i in got] == [(t, "https://c") for t in "ABC"]
+    assert empfehlungen.nightly({"stand": 1}, None) == {"stand": "3"}
+    assert empfehlungen.counts(date.today() + timedelta(days=5)) == "keine"
 
 
 def test_nachts_testkonto_zuerst(welt, db, monkeypatch):

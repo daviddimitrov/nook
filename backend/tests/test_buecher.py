@@ -56,78 +56,6 @@ def fake_google(monkeypatch):
     return calls
 
 
-def test_suche_liefert_https_cover():
-    r = buecher.search("crouch")
-    assert r[0] == {
-        "googleId": "x1",
-        "title": "Dark Matter",
-        "author": "Blake Crouch",
-        "published": "2016",
-        "cover": "https://books.google.com/c?id=x1",
-        "genre": None,
-        "pages": None,
-        "blurb": None,
-    }
-
-
-def test_suche_ohne_akzente_ein_treffer_je_werk(monkeypatch):
-    asked = []
-
-    def google(**kw):
-        asked.append((kw["q"], kw.get("langRestrict")))
-        return [
-            vol("a", "Wenig", "Saša Stanišić", votes=1),
-            vol("b", "Viel", "Saša Stanišić", votes=50),
-        ]
-
-    monkeypatch.setattr(buecher, "google", google)
-    hits = buecher.search("Saša Stanišić")
-    assert asked == [("Saša Stanišić", "de"), ("Saša Stanišić", None), ("Sasa Stanisic", "de"), ("Sasa Stanisic", None)]
-    assert [h["title"] for h in hits] == ["Viel", "Wenig"]
-    assert "votes" not in hits[0] and "lang" not in hits[0]
-    assert buecher.fold("Čapek") == "Capek"
-
-
-def test_suche_gruppiert_ausgaben_und_wirft_muell_raus(monkeypatch):
-    rowling = "J.K. Rowling"
-    monkeypatch.setattr(
-        buecher,
-        "google",
-        lambda **kw: [
-            vol("box", "Harry Potter", "J. K. Rowling", "2018", votes=900),
-            vol("e15", "Harry Potter und die Kammer des Schreckens", rowling, "2015", cover=False),
-            vol("stud", "Harry Potter - Forschung", "Christine Garbe", "2006"),
-            {"id": "leer", "volumeInfo": {"language": "de"}},
-            vol("en", "Harry Potter and the Chamber of Secrets", rowling, "1999", lang="en"),
-            vol("fr", "Harry Potter et la Chambre des Secrets", rowling, "1999", lang="fr"),
-            vol("s16", "Harry Potter und die Kammer des Schreckens (Schmuckausgabe) (Harry Potter 2)", rowling, "2016"),
-            vol("e00", "Harry Potter und die Kammer des Schreckens", rowling, "2000", cover=False),
-            vol("hb", "Harry Potter und die Kammer des Schreckens - Hörbuch", rowling, "2010"),
-        ],
-    )
-    hits_all = buecher.google()
-    hits = buecher.search("Harry Potter Schreckens")
-    assert [(h["googleId"], h["title"], h["published"]) for h in hits] == [
-        ("s16", "Harry Potter und die Kammer des Schreckens", "2000"),
-        ("box", "Harry Potter", "2018"),
-        ("en", "Harry Potter and the Chamber of Secrets", "1999"),
-    ]
-    assert len(buecher.search("Harry Potter", editions=True)) == 9
-    # Nur Nachname: ihre Bücher vor der Studie, die „Rowling“ im Titel trägt
-    monkeypatch.setattr(
-        buecher,
-        "google",
-        lambda **kw: [
-            vol("bio", "J. K. Rowling", "Colleen Sexton", "2005", votes=50),
-            vol("hp1", "Harry Potter und der Stein der Weisen", rowling, "1998"),
-        ],
-    )
-    assert [h["googleId"] for h in buecher.search("Rowling")] == ["hp1", "bio"]
-    monkeypatch.setattr(buecher, "google", lambda **kw: hits_all)
-    by_author = buecher.search('inauthor:"J. K. Rowling"')
-    assert [h["googleId"] for h in by_author] == ["s16", "box", "en"]  # meiste Ausgaben zuerst, ohne Garbe
-
-
 def test_cover_entfernen_bleibt_leer(profile, monkeypatch):
     buecher.add(USER, {"googleId": "c1", "title": "Mit Cover", "status": "merk", "cover": "https://x/c.jpg"})
     assert buecher.update(USER, "c1", {"cover": None})["cover"] is None
@@ -203,7 +131,7 @@ def test_routen(profile):
     assert status == 204
 
 
-def test_suche_meldet_google_fehler(profile, monkeypatch):
+def test_suche_meldet_fehler_wenn_alle_quellen_fehlen(profile, monkeypatch):
     import io
     import urllib.error
 
@@ -219,17 +147,38 @@ def test_suche_meldet_google_fehler(profile, monkeypatch):
     assert not any(i.get("cover_lookup") for i in buecher.query_all(f"USER#{USER}"))  # nach Fehler erneut versuchen
 
 
-def test_cover_aus_anderer_ausgabe(monkeypatch):
-    def google(q, **params):
-        if q.startswith("intitle"):
-            return [vol("a", "Eva", "Verena Kessler", cover=False), vol("w", "8 Wochen", "Eva Lohmann")]
-        return [vol("x", "Evangelium", "Jemand"), vol("b", "Eva: Roman", "Verena Kessler")]
-
-    monkeypatch.setattr(buecher, "google", google)
+def test_cover_verlag_dann_open_library_dann_google(monkeypatch):
+    monkeypatch.setattr(werke, "publisher_cover", lambda t, a: "https://dnb")
+    monkeypatch.setattr(buecher, "google", lambda **kw: pytest.fail("Google nur als Reserve"))
+    assert buecher.lookup("Eva", "Verena Kessler")["cover"] == "https://dnb"
+    monkeypatch.setattr(werke, "publisher_cover", lambda t, a: None)
+    monkeypatch.setattr(buecher, "openlibrary", lambda t, a: "https://ol")
+    assert buecher.lookup("Eva", "Verena Kessler")["cover"] == "https://ol"
+    monkeypatch.setattr(buecher, "openlibrary", lambda t, a: None)
+    hits = [
+        vol("a", "Eva", "Verena Kessler", cover=False),
+        vol("w", "8 Wochen", "Eva Lohmann"),
+        vol("b", "Eva: Roman", "Verena Kessler"),
+    ]
+    monkeypatch.setattr(buecher, "google", lambda **kw: hits)
     assert buecher.lookup("Eva", "Verena Kessler")["googleId"] == "b"
     assert buecher.lookup("Kuckuckskind", "Eva Lohmann") is None  # lieber Platzhalter als falsches Cover
     panem = buecher.volume(vol("p", "Die Tribute von Panem X. Das Lied von Vogel und Schlange", "Suzanne Collins"))
     assert buecher.matches(panem, "Die Tribute von Panem X \u2013 Das Lied von Vogel und Schlange", "Suzanne Collins")
+
+
+def test_dnb_cover_vom_geraet_mit_echter_adresse_speichern(monkeypatch):
+    """Die Suche zeigt DNB-Cover über die eigene Domain. Gespeichert wird die echte Adresse, wenn es das Bild gibt."""
+    monkeypatch.setattr(buecher, "dnb_cover", lambda isbn: buecher.dnb_cover_url(isbn) if isbn == "978" else None)
+    hit = {"googleId": "978", "title": "Eva", "status": "merk", "cover": "/opac/mvb/cover?isbn=978&size=l"}
+    assert buecher.add(USER, hit)["cover"] == hit["cover"]
+    stored = buecher.table.get_item(Key=buecher.key(USER, "978"))["Item"]["cover"]
+    assert stored == "https://portal.dnb.de/opac/mvb/cover?isbn=978&size=l"
+    fehlt = "/opac/mvb/cover?isbn=979&size=l"
+    assert buecher.add(USER, {**hit, "googleId": "979", "cover": fehlt})["cover"] is None
+    assert buecher.update(USER, "979", {"cover": hit["cover"]})["cover"] == hit["cover"]
+    assert buecher.update(USER, "979", {"cover": fehlt})["cover"] == hit["cover"]  # kein Bild: altes bleibt
+    assert buecher.stored_cover("/opac/../geheim") is None
 
 
 def test_falsche_importcover_neu_pruefen_und_selbst_waehlen(monkeypatch):
@@ -288,18 +237,13 @@ def test_genre_deutsch_und_genaueste_stufe():
 
 
 def test_genre_einmal_einordnen_selbst_gewaehlt_bleibt(monkeypatch):
-    def google(**params):
-        info = {"title": "Dark Matter", "authors": ["Blake Crouch"], "categories": ["Fiction / Thrillers / General"]}
-        return [{"id": "d", "volumeInfo": info}]
-
     seen = []
-    monkeypatch.setattr(buecher, "google", google)
     monkeypatch.setattr(buecher, "dnb_hints", lambda t, a: ["Krimis, Thriller, Spionage", "B"])
     top3 = ["Krimi & Thriller", "Science-Fiction", "Gegenwartsroman"]
     monkeypatch.setattr(buecher, "classify", lambda t, a, hints: seen.append(hints) or top3)
     buecher.add(USER, {"googleId": "d1", "title": "Dark Matter", "author": "Blake Crouch", "status": "merk"})
     assert [(b["genre"], b["genres"]) for b in buecher.list_books(USER)] == [("Krimi & Thriller", top3)]
-    assert seen == [["Krimis, Thriller, Spionage", "B", "Google: Thriller"]]
+    assert seen == [["Krimis, Thriller, Spionage", "B"]]
     monkeypatch.setattr(buecher, "classify", lambda *a: pytest.fail("schon eingeordnet"))
     buecher.list_books(USER)
     assert buecher.update(USER, "d1", {"genre": "Horror"})["genre"] == "Horror"
@@ -455,7 +399,7 @@ def page_marc(title, umfang):
     return f'<record xmlns="x">{head}<datafield tag="300"><subfield code="a">{umfang}</subfield></datafield></record>'
 
 
-def test_seitenzahl_dnb_dann_google_dann_open_library(monkeypatch):
+def test_seitenzahl_dnb_dann_open_library_dann_google(monkeypatch):
     xml = {"v": ""}
     monkeypatch.setattr(buecher.urllib.request, "urlopen", lambda url, timeout: io.BytesIO(xml["v"].encode()))
     xml["v"] = "".join(
@@ -474,18 +418,13 @@ def test_seitenzahl_dnb_dann_google_dann_open_library(monkeypatch):
     xml["v"] = page_marc("Eltern werden", "207 S.") + page_marc("Eltern werden", "50 S.")
     assert PAGE_COUNT("Eltern werden", "") == 207  # bei zwei Ausgaben die größere
     xml["v"] = ""
-    monkeypatch.setattr(
-        buecher,
-        "google",
-        lambda **p: [
-            {"id": "g", "volumeInfo": {"title": "Kuckuckskind", "authors": ["Eva Lohmann"], "pageCount": 240}}
-        ],
-    )
-    assert PAGE_COUNT("Kuckuckskind", "Eva Lohmann") == 240
-    monkeypatch.setattr(buecher, "google", lambda **p: [])
     monkeypatch.setattr(buecher, "openlibrary_docs", lambda t, a, f: [{"number_of_pages_median": 300}])
     assert PAGE_COUNT("Kuckuckskind", "Eva Lohmann") == 300
     monkeypatch.setattr(buecher, "openlibrary_docs", lambda t, a, f: [])
+    info = {"title": "Kuckuckskind", "authors": ["Eva Lohmann"], "pageCount": 240}
+    monkeypatch.setattr(buecher, "google", lambda **p: [{"id": "g", "volumeInfo": info}])
+    assert PAGE_COUNT("Kuckuckskind", "Eva Lohmann") == 240
+    monkeypatch.setattr(buecher, "google", lambda **p: [])
     assert PAGE_COUNT("Kuckuckskind", "Eva Lohmann") is None
 
 
@@ -570,13 +509,6 @@ def test_klappentext_ohne_html_gekuerzt():
     assert len(lang) <= 404 and lang.endswith(" …")
 
 
-def test_suche_blaettert_per_startindex(monkeypatch):
-    seen = []
-    monkeypatch.setattr(buecher, "google", lambda **kw: seen.append(kw.get("startIndex")) or [])
-    assert buecher.search("crouch", page=2) == []
-    assert set(seen) == {80}
-
-
 def test_werk_per_freier_suche_mit_nachname(monkeypatch):
     docs = [
         {"key": "/works/OL1W", "author_name": ["Jemand Anders"]},
@@ -617,29 +549,3 @@ def test_notizen_je_buch_nur_fuer_mich_und_weg_mit_dem_buch():
     assert len(call("GET", "/api/notes")[1]) == 1
     call("DELETE", "/api/books/sheet-0")
     assert call("GET", "/api/notes")[1] == []
-
-
-def test_klappentext_verlag_vor_google_und_gemerkt(monkeypatch):
-    google = [
-        {
-            "id": "g1",
-            "volumeInfo": {"title": "Dark Matter", "authors": ["Blake Crouch"], "description": "<p>Google</p>"},
-        }
-    ]
-    monkeypatch.setattr(buecher, "google", lambda **kw: google)
-    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: [])
-
-    def get(title, book_id="g1"):
-        return call("GET", "/api/blurb", query={"id": book_id, "title": title, "author": "Blake Crouch"})
-
-    assert get("Dark Matter") == (200, {"blurb": "Google"})
-    assert get("Recursion", "r9") == (200, {"blurb": None})  # fremder Treffer zählt nicht
-    google[0]["id"] = "neu"
-    google[0]["volumeInfo"]["description"] = "anders"
-    assert get("Dark Matter") == (200, {"blurb": "Google"})  # aus der Tabelle
-
-    ed = {"title": "Recursion", "year": 2020, "blurb_url": "https://services.dnb.de/plus/x"}
-    monkeypatch.setattr(werke, "edition", lambda record: ed)
-    monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlag")
-    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: ["marc"])
-    assert get("Recursion", "r9") == (200, {"blurb": "Verlag"})

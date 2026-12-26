@@ -6,16 +6,17 @@ Ablauf je Person (nachts, siehe nightly), alles oder nichts („KI als Leseberat
 3. Ein Aufruf an Sonnet: alle Bewertungen (auch abgebrochen), Merkliste, Abgelehntes, Freundes-Lieblinge,
    Neuheiten -> PICKS Bücher mit persönlichem Grund und Passung 1–5.
 4. Purl prüft jeden Vorschlag: DNB-Ausgabe mit ISBN, Cover, Klappentext, nicht schon bekannt, nicht später als
-   3 Monate. Beste SIZE in EINEM Eintrag schreiben (atomar). Externe Abfragen gegen ein Monatsbudget.
+   3 Monate. Beste SIZE in EINEM Eintrag schreiben (atomar). Externe Abfragen gegen ein Budget je Lauf.
 
 Datenmodell (PK USER#<sub>):
 - REC_LIST: items (Liste der Empfehlungen, beste zuerst), at
 - REC_META: done_at (letzte erfolgreiche Berechnung), v (Verfahren, REC_V),
-  calls/calls_month (externe Abfragen im Monat), stats (letzter Lauf), error
+  stats (letzter Lauf), error
 - REC_NO#<id>: title, author (nach links gewischt, kommt nie wieder)
 - PK COST / SK <JJJJ-MM>: usd (Bedrock-Kosten im Monat, Deckel MAX_USD)
 """
 
+import contextlib
 import json
 import re
 import time
@@ -39,9 +40,10 @@ NEWS_MAX = 150  # so viele Neuheiten bekommt der Leseberater zur Auswahl
 EVERY_DAYS = 30
 REC_V = 3  # Verfahren der Liste; ältere rechnet der nächste Nachtlauf neu (3: alle in der Nacht 22.12.)
 RECENT_DAYS = 730  # Bewertungen der letzten 24 Monate zählen voll
-API_BUDGET = 2500  # externe Abfragen (DNB, Google, Open Library) je Person und Monat; ein Lauf ~350
-TESTERS = {"moonboy"}  # Davids Testkonto: höheres Abfrage-Budget zum Ausprobieren (Davids Wunsch 21.12.)
-TEST_BUDGET = 20_000
+# Externe Abfragen (DNB, Google, Open Library) je Lauf. Früher je Monat: nach mehreren Läufen war es leer und die
+# Liste hatte nur noch 2 bis 3 Bücher (26.12.)
+API_BUDGET = 2500
+TESTERS = {"moonboy"}  # Davids Testkonto: kommt nachts zuerst dran
 ATTEMPTS = 2
 MAX_USD = 5.0
 # shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
@@ -76,7 +78,7 @@ lambda_client = boto3.client("lambda")
 
 
 class OutOfBudget(Exception):
-    """Monatsbudget für externe Abfragen erreicht: mit dem weiterrechnen, was schon da ist."""
+    """Budget für externe Abfragen erreicht: mit dem weiterrechnen, was schon da ist."""
 
 
 def day(value):
@@ -239,7 +241,7 @@ def json_part(text, opener):
 
 
 def fetch(fn, *args):
-    """Eine externe Abfrage, gezählt gegen das Monatsbudget."""
+    """Eine externe Abfrage, gezählt gegen das Budget des Laufs."""
     if stats["api"] >= stats["budget"]:
         raise OutOfBudget
     stats["api"] += 1
@@ -247,25 +249,21 @@ def fetch(fn, *args):
 
 
 def resolve(title, author, book_id=None):
-    """Werk zu einem Buch aus Purl: aus dem Pool, sonst über die ISBN des Google-Bands oder Titel und Autor:in
+    """Werk zu einem Buch aus Purl: aus dem Pool, sonst über Titel und Autor:in oder die ISBN des Google-Bands
     bei der DNB. None, wenn die DNB keine passende Ausgabe mit ISBN hat. Der Purl-Titel wird Schlüssel des Werks,
     damit das nächste Mal der Pool reicht."""
     keys = werke.keys_of(title, author)
     work = werke.find(keys)
     if work:
         return work
-    isbn = fetch(werke.google_isbn, book_id) if book_id and re.fullmatch(r"[\w-]{12}", book_id) else None
-    if isbn:
-        ed = next(iter(fetch(werke.dnb, f"num={isbn}", 1)), None)
-        if ed:
-            return werke.from_edition(ed, keys)
     want, words = buecher.norm(title), re.findall(r"\w+", title)[:4]
-    if not want or not words or not surname(author):
-        return None
-    eds = fetch(werke.dnb, f"tit={' and tit='.join(words)} and per={author.split(',')[0].split()[-1]}", 20)
-    ed = next(
-        (e for e in eds if buecher.norm(e["title"]).startswith(want) and surname(e["author"]) == surname(author)), None
-    )
+    if want and words and surname(author):
+        eds = fetch(werke.dnb, f"tit={' and tit='.join(words)} and per={author.split(',')[0].split()[-1]}", 20)
+        fits = [e for e in eds if buecher.norm(e["title"]).startswith(want) and surname(e["author"]) == surname(author)]
+        if fits:  # gedruckte Ausgabe mit Verlagsdaten vor E-Book und Hörbuch
+            return werke.from_edition(min(fits, key=lambda e: (not e["blurb_url"], not e["pages"])), keys)
+    isbn = fetch(werke.google_isbn, book_id) if book_id and re.fullmatch(r"[\w-]{12}", book_id) else None
+    ed = next(iter(fetch(werke.dnb, f"num={isbn}", 1)), None) if isbn else None
     return werke.from_edition(ed, keys) if ed else None
 
 
@@ -468,14 +466,9 @@ Antworte nur mit JSON, beste zuerst:
 def build(sub, today=None):
     """Neue Liste für eine Person, erst am Ende geschrieben (ein Eintrag). Gibt die Anzahl zurück."""
     today = today or date.today()
-    month = today.isoformat()[:7]
     items = query_all(f"USER#{sub}")
-    meta = next((i for i in items if i["SK"] == "REC_META"), {})
-    used = int(meta.get("calls", 0)) if meta.get("calls_month") == month else 0
     stats.clear()
-    name = next((i.get("name", "") for i in items if i["SK"] == "PROFILE"), "").lower()
-    budget = TEST_BUDGET if name in TESTERS else API_BUDGET
-    stats.update(api=0, budget=max(budget - used, 0))
+    stats.update(api=0, budget=API_BUDGET)
     mine = [i for i in items if i["SK"].startswith("BOOK#")]
     own_keys = {k for b in mine for k in werke.keys_of(b["title"], b.get("author"))}
     nope = [i for i in items if i["SK"].startswith("REC_NO#")]
@@ -494,7 +487,8 @@ def build(sub, today=None):
             continue
         if work:
             same.setdefault(work["SK"], work)
-    enrich_all(list(same.values()))  # Open-Library-Werk zum Abgleich
+    # Nur das Open-Library-Werk zum Abgleich, dafür reicht auch ein älterer Stand
+    enrich_all([w for w in same.values() if not w.get("enriched")])
     own_keys |= {k for w in same.values() for k in w.get("keys", [])}
     nope_ids |= set(same)
     own = {
@@ -587,7 +581,6 @@ def build(sub, today=None):
             ExpressionAttributeValues={":d": today.isoformat()},
         )
     stats["news"] = len(eds)
-    stats["calls_month"], stats["calls"] = month, used + stats["api"]
     return len(best)
 
 
@@ -676,8 +669,10 @@ def nightly(event, context):
     today = date.today()
     if event.get("sub"):
         return {"done": int(run(event["sub"], today))}
-    if event.get("covers"):
-        return {"done": fix_covers()}
+    if event.get("stand"):
+        return {"stand": counts(today)}
+    if event.get("texte"):  # dazu {"name": …}: danach deren Liste neu, nacheinander wegen der DNB
+        fix_blurbs()
     # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
     for sub in all_users("PROFILE"):
         buecher.fill_works(buecher.books_of(sub), limit=None)
@@ -711,35 +706,43 @@ def nightly(event, context):
     return {"done": len(queue)}
 
 
-def fix_covers():
-    """Einmal (22.12.): Open-Library-Cover in fertigen Listen durch das DNB-Verlagscover ersetzen, wo es eins gibt.
-    Gibt die Zahl der ersetzten Cover zurück."""
+def counts(today):
+    """Für den Deploy: Zahl der Empfehlungen je Liste, die seit gestern neu ist, ohne Namen (das Log ist öffentlich)."""
+    since = (today - timedelta(days=1)).isoformat()
+    lists = [current(sub) for sub in all_users("REC_LIST")]
+    return " ".join(str(len(x["items"])) for x in lists if x.get("at", "") >= since) or "keine"
+
+
+def fix_blurbs():
+    """Einmal (26.12.): Klappentexte in fertigen Listen neu holen (waren oft Hörbuch- oder Sonderausgaben-Texte).
+    Auswahl und Cover bleiben. Gibt die Zahl der geänderten Texte zurück."""
+
+    def fetched(r):
+        try:
+            text = werke.publisher_blurb(r["title"], r.get("author"))
+        except Exception as e:
+            print(f"Klappentext {r['id']}: {e}")
+            text = None
+        return text or werke.clean_blurb(r.get("blurb"))
+
     fixed = 0
     for sub in all_users("REC_LIST"):
-        lst = current(sub)
-        changed = False
-        for r in lst["items"]:
-            if "openlibrary" not in (r.get("cover") or ""):
+        items = current(sub)["items"]
+        for n, (r, text) in enumerate(zip(items, parallel(fetched, items, 5), strict=True)):
+            if not text or text == r.get("blurb"):
                 continue
-            work = table.get_item(Key={"PK": "WORK", "SK": r["work"]}).get("Item") or {}
-            try:
-                url = work.get("isbn") and buecher.dnb_cover(work["isbn"])
-                if not url or werke.cover_width(url) < werke.MIN_COVER_PX:
-                    continue
-            except Exception as e:  # DNB gestört: Open-Library-Cover bleibt
-                print(f"Cover {r['work']}: {e}")
-                continue
-            r["cover"] = url
-            if work:
+            with contextlib.suppress(
+                table.meta.client.exceptions.ConditionalCheckFailedException
+            ):  # inzwischen gewischt
                 table.update_item(
-                    Key={"PK": "WORK", "SK": r["work"]},
-                    UpdateExpression="SET cover = :c",
-                    ExpressionAttributeValues={":c": url},
+                    Key={"PK": f"USER#{sub}", "SK": "REC_LIST"},
+                    UpdateExpression=f"SET #i[{n}].blurb = :b",
+                    ConditionExpression=f"#i[{n}].id = :id",
+                    ExpressionAttributeNames={"#i": "items"},
+                    ExpressionAttributeValues={":b": text, ":id": r["id"]},
                 )
-            changed, fixed = True, fixed + 1
-        if changed:
-            table.put_item(Item=lst)
-    print(f"Cover ersetzt: {fixed}")
+                fixed += 1
+    print(f"Klappentexte ersetzt: {fixed}")
     return fixed
 
 
@@ -763,13 +766,11 @@ def run(sub, today):
         print(json.dumps({"empfehlungen": sub, **log}))
         table.update_item(
             Key=key,
-            UpdateExpression="SET done_at = :t, v = :v, calls = :c, calls_month = :m, stats = :s REMOVE #e",
+            UpdateExpression="SET done_at = :t, v = :v, stats = :s REMOVE #e",
             ExpressionAttributeNames={"#e": "error"},
             ExpressionAttributeValues={
                 ":t": datetime.now().isoformat(timespec="seconds"),
                 ":v": REC_V,
-                ":c": log.pop("calls"),
-                ":m": log.pop("calls_month"),
                 ":s": json.loads(json.dumps(log), parse_float=Decimal),
             },
         )

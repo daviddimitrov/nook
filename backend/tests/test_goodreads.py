@@ -1,5 +1,6 @@
 import buecher
 import goodreads
+import suche
 from conftest import USER, call
 
 HIT = {"googleId": "g1", "title": "Der Marsianer", "author": "Andy Weir", "cover": None}
@@ -13,14 +14,14 @@ def test_herzen_und_jahr():
 
 def test_deutsche_ausgabe_zuerst(monkeypatch):
     monkeypatch.setattr(goodreads, "german", lambda t, a: ("Der Marsianer", ["9783837131550"]))
-    monkeypatch.setattr(buecher, "by_isbn", lambda code: [HIT] if code == "9783837131550" else [])
+    monkeypatch.setattr(suche, "by_isbn", lambda code: [HIT] if code == "9783837131550" else [])
     assert goodreads.find({"title": "The Martian (Mars #1)", "author": "Andy Weir"}) == HIT
 
 
 def test_sonst_isbn_aus_datei(monkeypatch):
     monkeypatch.setattr(goodreads, "german", lambda t, a: None)
     monkeypatch.setattr(
-        buecher, "by_isbn", lambda code: [{**HIT, "title": "The Martian"}] if code == "0553418025" else []
+        suche, "by_isbn", lambda code: [{**HIT, "title": "The Martian"}] if code == "0553418025" else []
     )
     assert (
         goodreads.find({"title": "The Martian", "author": "Andy Weir", "isbn": "0553418025"})["title"] == "The Martian"
