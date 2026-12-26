@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { notify } from "./meldungen";
 import type { NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
+import { BuchKnoepfe } from "./BuchKnoepfe";
 import { Hearts } from "./Buecher";
 import { Cover, MonatsRueckblick } from "./BuecherRueckblick";
 import { monthReview } from "./buecher";
@@ -11,7 +12,7 @@ import { Goodreads } from "./Goodreads";
 import { FRIENDS_CHANGED, friendsChanged, POLL_MS, REGAL_CHANGED, REGAL_OPEN } from "./poll";
 import { Regal } from "./Regal";
 import { decided } from "./regal";
-import type { Book, BookHit, Person, RegalItem, Share } from "./types";
+import type { Book, Person, RegalItem, Share } from "./types";
 
 const MAX = 3;
 const MONAT_KEY = "nook.monat-gesehen";
@@ -20,7 +21,7 @@ const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerk
 type Request = Person;
 
 /** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“. */
-export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: BookHit) => void; onMine: (title: string) => boolean }) {
+export function Blasen({ api }: { api: NookApi }) {
   const [shares, setShares] = useState<Share[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
   const [open, setOpen] = useState<Share | Request | null>(null);
@@ -158,19 +159,14 @@ export function Blasen({ api, onKeep, onMine }: { api: NookApi; onKeep: (hit: Bo
             <div className="rate-title">{share.book.title}</div>
             <div className="media-where mono">{share.book.author}</div>
             {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big />}
-            {!onMine(share.book.title) && (
-              <button
-                type="button"
-                className="btn primary"
-                onClick={() => {
-                  onKeep({ googleId: share.bookId, title: share.book.title, author: share.book.author ?? "", cover: share.book.cover, published: share.book.published, genre: share.book.genre });
-                  void api.dismissShare(share.id).catch(() => undefined);
-                  done(share);
-                }}
-              >
-                <i className="bi bi-bookmark-plus" /> Auf meine Merkliste
-              </button>
-            )}
+            <BuchKnoepfe
+              api={api}
+              hit={{ googleId: share.bookId, title: share.book.title, author: share.book.author ?? "", cover: share.book.cover, published: share.book.published, genre: share.book.genre }}
+              onDone={() => {
+                void api.dismissShare(share.id).catch(() => undefined);
+                done(share);
+              }}
+            />
             {share.kind !== "herz" && (
               <button
                 type="button"

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 
-import { cache, type NookApi } from "./api";
+import { type NookApi } from "./api";
 import { Blasen } from "./Blasen";
 import { Buecher } from "./Buecher";
 import { Einstellungen } from "./Einstellungen";
@@ -11,7 +11,7 @@ import { Meldungen } from "./Meldungen";
 import { Willkommen } from "./Willkommen";
 import { closeWelcome, DEMO_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
-import type { Book, RecsRun } from "./types";
+import type { RecsRun } from "./types";
 
 type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo" | "freigaben";
 const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo", freigaben: "Freigaben" };
@@ -165,13 +165,7 @@ export function App({ api }: { api: NookApi }) {
             <Einstellungen api={api} />
           )}
           {/* Auf der Bücherseite hängen die Blasen an deren Liste, hier landet „Merken“ direkt im Speicher */}
-          {page !== "buecher" && (
-            <Blasen
-              api={api}
-              onKeep={(hit) => void api.addBook(hit, "merk").then((b) => cache.set("books", [...(cache.get<Book[]>("books") ?? []).filter((x) => x.id !== b.id), b]), () => undefined)}
-              onMine={(title) => (cache.get<Book[]>("books") ?? []).some((b) => b.title.toLowerCase() === title.toLowerCase())}
-            />
-          )}
+          {page !== "buecher" && <Blasen api={api} />}
         </div>
       </main>
       <div className="statusbar-fill" aria-hidden="true" />

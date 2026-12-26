@@ -6,7 +6,7 @@ import { cache, errorText, type BookPatch, type NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { Blasen } from "./Blasen";
 import { KiStern } from "./Empfehlungen";
-import { BOOKS_CHANGED } from "./poll";
+import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
 import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Scanner } from "./Scan";
@@ -244,7 +244,6 @@ export function Buecher({ api }: { api: NookApi }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
-  const onMyList = (title: string) => (items ?? []).some((b) => b.title.toLowerCase() === title.toLowerCase());
   // Schon gelesen (auch andere Ausgabe, gleicher Titel + Autor): Suche bietet „Noch mal lesen“ an
   const readBefore = (hit: BookHit) => (items ?? []).find((b) => b.status === "gelesen" && sameBook(b, hit));
 
@@ -294,6 +293,28 @@ export function Buecher({ api }: { api: NookApi }) {
       })
       .catch((e: unknown) => notify(errorText(e, "Hinzufügen hat nicht geklappt."), "e"));
   };
+
+  // „Habe ich gelesen“ bei einem Freundesbuch: Buchseite mit den Herzen öffnen, wie nach der Suche
+  useEffect(() => {
+    const open = () => {
+      const id = takeRate();
+      const list = cache.get<Book[]>(BOOKS) ?? [];
+      const b = list.find((x) => x.id === id);
+      if (!b) return;
+      setItems(list);
+      setRate(b);
+      setEdit("rate");
+      // Laufende Lektüre endet heute, alles andere wird nachgetragen
+      if (b.status !== "lese") setLate({ year: 0, days: "" });
+    };
+    const first = setTimeout(open); // nach den Mount-Effekten, die die Adresse aufräumen
+    window.addEventListener(RATE_BOOK, open);
+    return () => {
+      clearTimeout(first);
+      window.removeEventListener(RATE_BOOK, open);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // stay: Dialog bleibt offen (Start/Ende bearbeiten)
   const change = (b: Book, patch: BookPatch, stay = false) => {
@@ -725,7 +746,7 @@ export function Buecher({ api }: { api: NookApi }) {
       )}
 
 
-      <Blasen api={api} onKeep={(hit) => add(hit, "merk")} onMine={(title) => onMyList(title)} />
+      <Blasen api={api} />
       {year === null && !rate && !story && <KiStern api={api} />}
 
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}

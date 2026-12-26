@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 
 import { cache, type NookApi } from "./api";
+import { BuchKnoepfe } from "./BuchKnoepfe";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
 import { notify } from "./meldungen";
@@ -83,9 +84,14 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
             )}
             <Hearts rating={3} big />
             {blurb && <p className="ti-blurb">{blurb}</p>}
-            <button type="button" className="btn primary" onClick={() => void keep(open)}>
-              <i className="bi bi-bookmark-plus" /> Auf meine Merkliste
-            </button>
+            <BuchKnoepfe
+              api={api}
+              hit={hitOf(open, blurb)}
+              onDone={() => {
+                setBooks((all) => all.filter((x) => x.id !== open.id));
+                setOpen(null);
+              }}
+            />
           </div>
         </div>
       )}
