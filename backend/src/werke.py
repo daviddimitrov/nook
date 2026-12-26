@@ -499,6 +499,47 @@ def blurb_text(page):
     return "\n".join(line for line in lines if line)[:2000] or None
 
 
+def publisher_blurb(title, author):
+    """Verlagstext der DNB, neueste Ausgabe mit Text zuerst."""
+    eds = [e for e in map(edition, buecher.dnb_records(title, author)) if e and e["blurb_url"]]
+    eds = [e for e in eds if buecher.norm(e["title"]) == buecher.norm(title)]
+    for ed in sorted(eds, key=lambda e: -(e["year"] or 0))[:2]:
+        text = dnb_blurb(ed["blurb_url"])
+        if text:
+            return text
+    return None
+
+
+def google_blurb(book_id, title, author):
+    """Text von Google Books: die eigene Ausgabe, sonst eine deutsche desselben Buchs."""
+    surname = (author or "").split(",")[0]
+    hits = []
+    for v in buecher.google(q=f'intitle:"{title}" inauthor:"{surname}"', maxResults=20):
+        info = v.get("volumeInfo") or {}
+        if info.get("description") and (v.get("id") == book_id or buecher.matches(buecher.volume(v), title, author)):
+            hits.append((v.get("id") != book_id, info.get("language") != "de", len(hits), info["description"]))
+    return buecher.blurb_of(min(hits)[3], 2000) if hits else None
+
+
+def blurb_for(book_id, title, author):
+    """Klappentext zu einem Buch: Verlag (DNB), sonst Google. Gefundenes merkt sich die Tabelle für alle."""
+    # Voller Titel im Schlüssel: norm() kappt Untertitel, sonst teilten sich Bände einer Reihe einen Text
+    key = {"PK": "BLURB", "SK": re.sub(r"\W+", "", f"{title}{author}".lower())[:500]}
+    hit = table.get_item(Key=key).get("Item")
+    if hit:
+        return hit["text"]
+    text = None
+    for source in (lambda: publisher_blurb(title, author), lambda: google_blurb(book_id, title, author)):
+        try:
+            text = source()
+        except Exception as e:  # DNB oder Google weg: nächste Quelle, sonst eben kein Text
+            print(f"Klappentext {title}: {e}")
+        if text:
+            table.put_item(Item={**key, "text": text})
+            break
+    return text
+
+
 def pool():
     return query_all("WORK")
 

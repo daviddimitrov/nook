@@ -4,6 +4,7 @@ import json
 import pytest
 
 import buecher
+import werke
 from conftest import USER, call
 
 OPENLIBRARY = buecher.openlibrary  # echte Funktion, die Fixture ersetzt sie sonst
@@ -616,3 +617,29 @@ def test_notizen_je_buch_nur_fuer_mich_und_weg_mit_dem_buch():
     assert len(call("GET", "/api/notes")[1]) == 1
     call("DELETE", "/api/books/sheet-0")
     assert call("GET", "/api/notes")[1] == []
+
+
+def test_klappentext_verlag_vor_google_und_gemerkt(monkeypatch):
+    google = [
+        {
+            "id": "g1",
+            "volumeInfo": {"title": "Dark Matter", "authors": ["Blake Crouch"], "description": "<p>Google</p>"},
+        }
+    ]
+    monkeypatch.setattr(buecher, "google", lambda **kw: google)
+    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: [])
+
+    def get(title, book_id="g1"):
+        return call("GET", "/api/blurb", query={"id": book_id, "title": title, "author": "Blake Crouch"})
+
+    assert get("Dark Matter") == (200, {"blurb": "Google"})
+    assert get("Recursion", "r9") == (200, {"blurb": None})  # fremder Treffer zählt nicht
+    google[0]["id"] = "neu"
+    google[0]["volumeInfo"]["description"] = "anders"
+    assert get("Dark Matter") == (200, {"blurb": "Google"})  # aus der Tabelle
+
+    ed = {"title": "Recursion", "year": 2020, "blurb_url": "https://services.dnb.de/plus/x"}
+    monkeypatch.setattr(werke, "edition", lambda record: ed)
+    monkeypatch.setattr(werke, "dnb_blurb", lambda url: "Verlag")
+    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: ["marc"])
+    assert get("Recursion", "r9") == (200, {"blurb": "Verlag"})

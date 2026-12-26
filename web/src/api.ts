@@ -87,6 +87,8 @@ export class NookApi {
   addBook = (hit: BookHit, status: "merk" | "lese") => this.request<Book>("POST", "/books", { ...hit, status });
   welcomeBooks = (genres: string[], start: number, n: number) =>
     this.request<{ books: BookHit[]; next: number | null }>("GET", `/willkommen?genres=${id(genres.join("|"))}&ab=${start}&n=${n}`);
+  blurb = async (bookId: string, title: string, author: string) =>
+    (await this.request<{ blurb: string | null }>("GET", `/blurb?id=${id(bookId)}&title=${id(title)}&author=${id(author)}`)).blurb;
   updateBook = (bookId: string, patch: BookPatch) => this.request<Book>("PUT", `/books/${id(bookId)}`, patch);
   deleteBook = (bookId: string) => this.request<null>("DELETE", `/books/${id(bookId)}`);
   notes = (bookId: string) => this.request<BookNote[]>("GET", `/books/${id(bookId)}/notes`);

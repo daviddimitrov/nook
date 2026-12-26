@@ -5,6 +5,7 @@ import { cache, errorText, type NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { Hearts } from "./Buecher";
 import { Cover } from "./BuecherRueckblick";
+import { Klappentext } from "./Klappentext";
 import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
 import { lesetypBild } from "./lesetypen";
 import type { Book, CommonBook, Friend, Friends } from "./types";
@@ -21,6 +22,7 @@ export function inviteLink(code: string): string {
 /** Freundesprofil (Entwurf B „Bühne“): Profilbilder, Lesetypen als Kartenpaar, Karussells für gemeinsam gelesen und Tipps, darunter die ganze Lese-DNA. */
 function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common: CommonBook[] | null }) {
   const [books, setBooks] = useState<{ mine: Book[]; theirs: Book[] } | null>(null);
+  const [book, setBook] = useState<CommonBook | null>(null);
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     Promise.all([api.books(), api.friendDna(friend.id)]).then(([mine, theirs]) => setBooks({ mine, theirs: alsBuecher(theirs) }), () => undefined);
@@ -52,7 +54,9 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
           <div className="carousel">
             {common.map((b) => (
               <div key={b.id} className="car-item">
-                <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
+                <button type="button" className="car-open" aria-label={b.title} onClick={() => setBook(b)}>
+                  <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
+                </button>
                 <span className="car-hearts me">
                   <Hearts rating={b.mine} />
                 </span>
@@ -63,6 +67,21 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
             ))}
           </div>
         </>
+      )}
+
+      {book && (
+        <div className="rate-backdrop" onClick={(e) => e.target === e.currentTarget && setBook(null)}>
+          <div className="rate-sheet bubble-sheet" role="dialog" aria-label={book.title}>
+            <button type="button" className="rate-x" aria-label="Schließen" onClick={() => setBook(null)}>
+              <i className="bi bi-x-lg" />
+            </button>
+            <div className="bubble-who">Gemeinsam gelesen</div>
+            <Cover src={book.cover} title={book.title} className="book-cover rate-cover" />
+            <div className="rate-title">{book.title}</div>
+            <div className="muted small">{book.author}</div>
+            <Klappentext api={api} id={book.id} title={book.title} author={book.author} />
+          </div>
+        </div>
       )}
 
       <FreundeGeliebt api={api} friend={friend.id} name={gross(friend.name)} />
