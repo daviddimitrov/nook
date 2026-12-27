@@ -107,7 +107,9 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .read-slide { flex: 0 0 140px; scroll-snap-align: center; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 4px; }
 .read-cover { padding: 0; margin-bottom: 8px; }
 .read-cover .book-cover { width: 120px; height: 180px; border-radius: 14px; border: 2px solid var(--glow); box-shadow: 0 0 34px -4px var(--glow), 0 20px 40px -16px #000; }
-.read-since { margin-top: 2px; padding: 4px 12px; border-radius: 99px; font-size: 13px; font-weight: 700; color: #06201c; background: var(--gr); box-shadow: 0 0 14px -2px var(--glow); }
+.read-days { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 74px; box-sizing: border-box; padding: 0 0 9px 12px; border-radius: 0 0 12px 12px; display: flex; align-items: last baseline; align-content: flex-end; flex-wrap: wrap; gap: 5px; font-size: 13px; font-weight: 600; color: #fff; background: linear-gradient(transparent, #140826cc 55%, #140826f2); }
+.read-days b { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
+.read-cover .again-pill { bottom: auto; top: 8px; } /* unten stehen die Lesetage */
 /* Merkliste: Erscheint bald mit Countdown */
 .book-mini-cover { position: relative; display: block; width: 100%; padding: 0; }
 .soon-pill { position: absolute; top: 8px; left: 8px; padding: 3px 9px; border-radius: 99px; font-size: 11px; font-weight: 800; color: #06201c; background: var(--gr); box-shadow: 0 0 12px var(--glow); }

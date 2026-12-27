@@ -8,7 +8,7 @@ import { Blasen } from "./Blasen";
 import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
-import { countdown, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, daysSince, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
 import { Scanner } from "./Scan";
@@ -24,6 +24,10 @@ function Again({ n }: { n?: number }) {
       {n > 2 && `${n}×`}
     </span>
   );
+}
+/** Lesetage unten im Cover von „Lese ich gerade“. */
+function ReadDays({ d }: { d: number }) {
+  return <span className="read-days">{d === 0 ? "heute" : <><b>{d}</b> {d === 1 ? "Tag" : "Tage"}</>}</span>;
 }
 import "./buecher.css";
 
@@ -726,16 +730,11 @@ export function Buecher({ api }: { api: NookApi }) {
             <div className="read-carousel">
               {reading.map((b) => (
                 <div key={b.id} className="read-slide">
-                  <button type="button" className="read-cover again-wrap" aria-label={`${b.title} öffnen`} onClick={() => setRate(b)}>
+                  <button type="button" className="read-cover again-wrap" aria-label={`${b.title} öffnen${b.started ? `, ${sinceText(b.started)}` : ""}`} onClick={() => setRate(b)}>
                     <Cover src={b.cover} title={b.title} eager />
+                    {b.started && <ReadDays d={daysSince(b.started)} />}
                     <Again n={(b.reads?.length ?? 0) + 1} />
                   </button>
-                  {b.started && (
-                    <span className="read-since">
-                      <i className="bi bi-hourglass-split" /> {sinceText(b.started)}
-                      {b.reads?.length ? ` · zum ${b.reads.length + 1}. Mal` : ""}
-                    </span>
-                  )}
                 </div>
               ))}
             </div>

@@ -239,11 +239,16 @@ const midnight = (t: number | string) => {
   return d.getTime();
 };
 
+/** Volle Tage seit dem Anfangen, am selben Tag 0. */
+export function daysSince(started: string, now: number = Date.now()): number {
+  return Math.max(0, Math.round((midnight(now) - midnight(started)) / DAY));
+}
+
 /** „seit heute“, „seit gestern“, „seit 7 Tagen“ ab dem Tag, an dem du angefangen hast. */
 export function sinceText(started: string | null | undefined, now: number = Date.now()): string {
   if (!started) return "";
-  const d = Math.round((midnight(now) - midnight(started)) / DAY);
-  if (d <= 0) return "seit heute";
+  const d = daysSince(started, now);
+  if (d === 0) return "seit heute";
   return d === 1 ? "seit gestern" : `seit ${d} Tagen`;
 }
 
