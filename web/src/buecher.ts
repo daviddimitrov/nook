@@ -244,6 +244,12 @@ export function daysSince(started: string, now: number = Date.now()): number {
   return Math.max(0, Math.round((midnight(now) - midnight(started)) / DAY));
 }
 
+/** Lesetage fürs Cover: „heute“, „1 Tag“, „10 Tage“. */
+export function daysText(started: string, now: number = Date.now()): string {
+  const d = daysSince(started, now);
+  return d === 0 ? "heute" : durationText(d * 24);
+}
+
 /** „seit heute“, „seit gestern“, „seit 7 Tagen“ ab dem Tag, an dem du angefangen hast. */
 export function sinceText(started: string | null | undefined, now: number = Date.now()): string {
   if (!started) return "";
@@ -260,6 +266,12 @@ export function countdown(published: string | null | undefined, now: number = Da
   if (d === 1) return "morgen";
   if (d <= 60) return `noch ${d} Tage`;
   return `in ${Math.round(d / 30)} Monaten`;
+}
+
+/** Merkliste: bald Erscheinendes zuerst, das nächste ganz vorn. Danach alles andere in alter Reihenfolge. */
+export function wishlist(books: Book[], now: number = Date.now()): Book[] {
+  const key = (b: Book) => (countdown(b.published, now) ? String(b.published) : "9999-99-99");
+  return books.filter((b) => b.status === "merk").sort((a, b) => key(a).localeCompare(key(b)));
 }
 
 export interface Bar {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, yearKing, yearReview } from "./buecher";
+import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -89,9 +89,15 @@ describe("Bücher", () => {
     expect(nur).not.toContain("Merkliste");
   });
 
+  it("Merkliste: nächste Erscheinung zuerst, der Rest bleibt in Reihenfolge", () => {
+    const merk = (id: string, published: string | null) => ({ ...book(id, null), status: "merk" as const, published });
+    expect(wishlist([merk("alt", "2020"), merk("spät", "2027-05-01"), merk("ohne", null), merk("bald", "2026-12-20"), book("gelesen", 3)], NOW).map((b) => b.id)).toEqual(["bald", "spät", "alt", "ohne"]);
+  });
+
   it("seit wann ich lese und Countdown bis zum Erscheinen", () => {
     expect([sinceText("2026-12-13T07:00", NOW), sinceText("2026-12-12", NOW), sinceText("2026-12-06T22:00", NOW), sinceText(null, NOW)]).toEqual(["seit heute", "seit gestern", "seit 7 Tagen", ""]);
     expect([daysSince("2026-12-13T07:00", NOW), daysSince("2026-12-12", NOW), daysSince("2026-12-20", NOW)]).toEqual([0, 1, 0]);
+    expect([daysText("2026-12-13T07:00", NOW), daysText("2026-12-12", NOW), daysText("2026-12-03", NOW)]).toEqual(["heute", "1 Tag", "10 Tage"]);
     expect([countdown("2026-12-14", NOW), countdown("2026-12-25", NOW), countdown("2027-03-13", NOW)]).toEqual(["morgen", "noch 12 Tage", "in 3 Monaten"]);
     expect([countdown("2026-12-13", NOW), countdown("2027", NOW), countdown(null, NOW)]).toEqual(["", "", ""]);
   });

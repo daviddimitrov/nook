@@ -8,7 +8,7 @@ import { Blasen } from "./Blasen";
 import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
-import { countdown, daysSince, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, daysText, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
 import { Scanner } from "./Scan";
@@ -25,9 +25,9 @@ function Again({ n }: { n?: number }) {
     </span>
   );
 }
-/** Lesetage unten im Cover von „Lese ich gerade“. */
-function ReadDays({ d }: { d: number }) {
-  return <span className="read-days">{d === 0 ? "heute" : <><b>{d}</b> {d === 1 ? "Tag" : "Tage"}</>}</span>;
+/** Text unten im Cover mit großer Zahl: Lesetage oder Countdown bis zum Erscheinen. */
+function CoverDays({ text }: { text: string }) {
+  return <span className="cover-days">{text.split(/(\d+)/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t.trim() && <span key={i}>{t.trim()}</span>))}</span>;
 }
 import "./buecher.css";
 
@@ -389,29 +389,7 @@ export function Buecher({ api }: { api: NookApi }) {
   };
 
   const reading = (items ?? []).filter((b) => b.status === "lese");
-  const wish = (items ?? []).filter((b) => b.status === "merk");
-  // Erscheint bald: genaues Datum in der Zukunft, nächstes zuerst
-  const soon = wish.filter((b) => countdown(b.published)).sort((a, b) => String(a.published).localeCompare(String(b.published)));
-  const strip = (name: string, list: Book[], isSoon: boolean) =>
-    list.length > 0 && (
-      <>
-        <div className={`section-head static${isSoon ? " soon-head" : ""}`}>
-          <span>{name}</span>
-          <span className="mono muted">{list.length}</span>
-          <span className="rule" />
-        </div>
-        <div className="book-strip">
-          {list.map((b) => (
-            <div key={b.id} className={`book-mini${isSoon ? " soon" : ""}`}>
-              <button type="button" className="book-mini-cover" aria-label={`${b.title} öffnen`} onClick={() => setRate(b)}>
-                <Cover src={b.cover} title={b.title} eager />
-                {isSoon && <span className="soon-pill">{countdown(b.published)}</span>}
-              </button>
-            </div>
-          ))}
-        </div>
-      </>
-    );
+  const wish = wishlist(items ?? []);
   // Klappt erst mit „Cover tauschen“ auf: Kasten mit anderen Ausgaben, darunter „Cover entfernen“
   const coverPick = rate && covers && (
     <div className="cover-box">
@@ -732,7 +710,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 <div key={b.id} className="read-slide">
                   <button type="button" className="read-cover again-wrap" aria-label={`${b.title} öffnen${b.started ? `, ${sinceText(b.started)}` : ""}`} onClick={() => setRate(b)}>
                     <Cover src={b.cover} title={b.title} eager />
-                    {b.started && <ReadDays d={daysSince(b.started)} />}
+                    {b.started && <CoverDays text={daysText(b.started)} />}
                     <Again n={(b.reads?.length ?? 0) + 1} />
                   </button>
                 </div>
@@ -740,8 +718,28 @@ export function Buecher({ api }: { api: NookApi }) {
             </div>
           )}
 
-          {strip("Erscheint bald", soon, true)}
-          {strip("Merkliste", wish.filter((b) => !soon.includes(b)), false)}
+          {wish.length > 0 && (
+            <>
+              <div className="section-head static">
+                <span>Merkliste</span>
+                <span className="mono muted">{wish.length}</span>
+                <span className="rule" />
+              </div>
+              <div className="book-strip">
+                {wish.map((b) => {
+                  const soon = countdown(b.published);
+                  return (
+                    <div key={b.id} className={`book-mini${soon ? " soon" : ""}`}>
+                      <button type="button" className="book-mini-cover" aria-label={`${b.title} öffnen${soon ? `, erscheint ${soon}` : ""}`} onClick={() => setRate(b)}>
+                        <Cover src={b.cover} title={b.title} eager />
+                        {soon && <CoverDays text={soon} />}
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </>
+          )}
 
         </>
       )}
