@@ -8,15 +8,16 @@ import { Empfehlungen, utc } from "./Empfehlungen";
 import { Freigaben, Warten } from "./Freigaben";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
+import { Monitoring, Zeile } from "./Monitoring";
 import { Willkommen } from "./Willkommen";
-import { closeWelcome, DEMO_USER, welcomeOpen } from "./willkommen";
+import { closeWelcome, ADMIN_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
 import type { RecsRun } from "./types";
 
-type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "demo" | "freigaben";
-const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", demo: "Demo", freigaben: "Freigaben" };
+type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "admin" | "monitoring" | "freigaben";
+const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", admin: "Admin", monitoring: "Monitoring", freigaben: "Freigaben" };
 
-const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#demo": "demo", "#freigaben": "freigaben" };
+const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#admin": "admin", "#monitoring": "monitoring", "#freigaben": "freigaben" };
 export const pageOf = (hash: string): Page => PAGES[hash] ?? "buecher";
 
 /** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
@@ -26,13 +27,13 @@ export function App({ api }: { api: NookApi }) {
   const [requests, setRequests] = useState(0);
   const [home, setHome] = useState(0);
   const [welcome, setWelcome] = useState(welcomeOpen);
-  const [demo, setDemo] = useState(false);
+  const [admin, setAdmin] = useState(false);
   // Gerade registriert (Willkommens-Merker): erst mal Warteseite, bis /me etwas anderes sagt
   const [pending, setPending] = useState(welcomeOpen);
   const [approvals, setApprovals] = useState<number | null>(null);
   const loadMe = () =>
     api.me().then((m) => {
-      setDemo(m.name.toLowerCase() === DEMO_USER);
+      setAdmin(m.name.toLowerCase() === ADMIN_USER);
       setPending(!!m.pending);
       setApprovals(m.freigaben ?? null);
     }, () => undefined);
@@ -133,10 +134,10 @@ export function App({ api }: { api: NookApi }) {
                   <i className="bi bi-gear" />
                   <span>Einstellungen</span>
                 </a>
-                {demo && (
-                  <a className={`side-link${page === "demo" ? " active" : ""}`} href="#demo" onClick={() => setMenu(false)}>
-                    <i className="bi bi-stars" />
-                    <span>Demo</span>
+                {admin && (
+                  <a className={`side-link${page === "admin" || page === "monitoring" ? " active" : ""}`} href="#admin" onClick={() => setMenu(false)}>
+                    <i className="bi bi-shield-lock" />
+                    <span>Admin</span>
                   </a>
                 )}
               </nav>
@@ -151,14 +152,21 @@ export function App({ api }: { api: NookApi }) {
             <Freunde api={api} />
           ) : page === "freigaben" ? (
             <Freigaben api={api} onChange={() => void loadMe()} />
-          ) : page === "demo" ? (
-            <div className="demo-links">
-              <button type="button" className="btn primary" onClick={() => setWelcome(true)}>
-                Willkommens-Interview starten
-              </button>
-              <a className="btn" href="#empfehlungen">
-                Empfehlungen ansehen
-              </a>
+          ) : page === "monitoring" ? (
+            <Monitoring api={api} />
+          ) : page === "admin" ? (
+            <div className="monitor">
+              <div className="monitor-card">
+                <a className="monitor-link" href="#monitoring">
+                  <Zeile icon="speedometer2" title="Monitoring" text="Nutzer, Kosten, Läufe" value={<i className="bi bi-chevron-right" />} />
+                </a>
+                <button type="button" className="monitor-link" onClick={() => setWelcome(true)}>
+                  <Zeile icon="chat-heart" title="Willkommens-Interview starten" text="Zum Ausprobieren" value={<i className="bi bi-chevron-right" />} />
+                </button>
+                <a className="monitor-link" href="#empfehlungen">
+                  <Zeile icon="stars" title="Empfehlungen ansehen" text="Deine aktuelle Liste" value={<i className="bi bi-chevron-right" />} />
+                </a>
+              </div>
               <LetzterLauf api={api} />
             </div>
           ) : (
@@ -174,7 +182,7 @@ export function App({ api }: { api: NookApi }) {
   );
 }
 
-/** Demo: was der letzte Empfehlungs-Lauf gekostet hat (zum Testen des Leseberaters). */
+/** Admin: was der letzte Empfehlungs-Lauf gekostet hat (zum Testen des Leseberaters). */
 function LetzterLauf({ api }: { api: NookApi }) {
   const [run, setRun] = useState<RecsRun | null>(null);
   useEffect(() => {

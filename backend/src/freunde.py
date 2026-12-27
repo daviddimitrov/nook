@@ -1,7 +1,7 @@
 """Freunde, Einladungslinks und Teilen.
 
 Datenmodell (PK / SK):
-- USER#<sub> / PROFILE: name (Benutzername aus Cognito, fest)
+- USER#<sub> / PROFILE: name (Benutzername aus Cognito, fest), seen (Tag der letzten Nutzung, für das Monitoring)
 - NAME#<name> / NAME: sub (Suche nur nach exaktem Namen)
 - USER#<sub> / INVITE: code; INVITE#<code> / INVITE: by, name (Link mehrfach nutzbar, jederzeit neu)
 - USER#<sub> / REQ_IN#<other>, REQ_OUT#<other>: offene Anfragen
@@ -12,6 +12,7 @@ Datenmodell (PK / SK):
 - GONE / <sub>: abgelehntes Konto, sein alter Login bekommt 401 (TTL 1 Tag)
 """
 
+import contextlib
 import os
 import re
 import secrets
@@ -66,6 +67,14 @@ def ensure_profile(sub, name):
             via = f"Eingeladen von {name_of(by).upper()}" if by else "Über den Startlink"
             push.notify(admin["sub"], "Purl", f"{name.upper()} möchte rein. {via}", "/#freigaben", "freigabe")
         return True
+    if profile.get("seen") != buecher.today():
+        with contextlib.suppress(table.meta.client.exceptions.ConditionalCheckFailedException):  # gerade gelöscht
+            table.update_item(
+                Key=user_key(sub, "PROFILE"),
+                UpdateExpression="SET seen = :d",
+                ConditionExpression="attribute_exists(PK)",
+                ExpressionAttributeValues={":d": buecher.today()},
+            )
     return bool(profile.get("pending"))
 
 

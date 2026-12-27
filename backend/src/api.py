@@ -13,6 +13,7 @@ import buecher
 import empfehlungen
 import freunde
 import goodreads
+import monitoring
 import push
 import regal
 import session
@@ -227,7 +228,7 @@ def recs_list(me, p, q, body):
 
 
 def recs_run(me, p, q, body):
-    """Letzter Lauf (Kosten, Modell, Anzahl) für die Demo-Seite."""
+    """Letzter Lauf (Kosten, Modell, Anzahl) für die Admin-Seite."""
     meta = table.get_item(Key={"PK": f"USER#{me['sub']}", "SK": "REC_META"}).get("Item") or {}
     return 200, {"at": meta.get("done_at"), "error": meta.get("error"), "stats": meta.get("stats") or {}}
 
@@ -313,6 +314,10 @@ def approval_no(me, p, q, body):
         if e.response["Error"]["Code"] != "UserNotFoundException":
             raise
     return 204, None
+
+
+def monitoring_get(me, p, q, body):
+    return (200, monitoring.status()) if freunde.is_admin(me["name"]) else (403, {"message": "Nur für Admin"})
 
 
 def invite_new(me, p, q, body):
@@ -475,6 +480,7 @@ ROUTES = [
     ("GET", r"/api/freigaben", approvals_list),
     ("POST", rf"/api/freigaben/{ID}", approval_yes),
     ("DELETE", rf"/api/freigaben/{ID}", approval_no),
+    ("GET", r"/api/monitoring", monitoring_get),
     ("POST", r"/api/invite", invite_new),
     ("GET", r"/api/invite/(?P<code>[\w-]{1,40})", invite_check),
     ("GET", r"/api/users", user_search),

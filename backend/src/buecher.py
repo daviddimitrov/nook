@@ -14,6 +14,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
+from decimal import Decimal
 from zoneinfo import ZoneInfo
 
 import boto3
@@ -55,6 +56,8 @@ GENRE_MIDDLE = ("Klassiker", "Kinderbuch")
 GENRE_FALLBACK = ("Gegenwartsroman", "Jugendbuch")
 # Claude Haiku über Bedrock (EU), ältere Version als Ausweichmodell
 MODELS = ("eu.anthropic.claude-haiku-5-5", "eu.anthropic.claude-haiku-4-5-20251001-v1:0")
+# $ je Million Tokens rein/raus (EU-Profil), geprüft 27.12.
+HAIKU_USD = {MODELS[0]: (0.11, 0.55), MODELS[1]: (1.1, 5.5)}
 # Leseberater (Sonnet, ~70 Bücher) braucht länger als die 60 s Standard; nur ein Wiederholversuch, sonst Kosten doppelt
 bedrock = boto3.client(
     "bedrock-runtime",
@@ -70,6 +73,24 @@ def today():
 def now():
     """Ortszeit minutengenau wie ein datetime-local-Feld, z. B. 2026-12-16T08:45 (für die Lesedauer)."""
     return datetime.now(ZoneInfo("Europe/Berlin")).strftime("%Y-%m-%dT%H:%M")
+
+
+def count_cost(usd):
+    """Bedrock-Kosten zum Monat addieren (COST / JJJJ-MM), für Kostendeckel und Monitoring.
+    Über den Client statt die Resource: Genres laufen gleichzeitig, nur er ist threadsicher."""
+    if usd:
+        table.meta.client.update_item(
+            TableName=table.name,
+            Key={"PK": "COST", "SK": today()[:7]},
+            UpdateExpression="ADD usd :u",
+            ExpressionAttributeValues={":u": Decimal(str(round(usd, 6)))},
+        )
+
+
+def haiku_cost(model, out):
+    usage = out.get("usage") or {}
+    usd_in, usd_out = HAIKU_USD[model]
+    count_cost((usage.get("inputTokens", 0) * usd_in + usage.get("outputTokens", 0) * usd_out) / 1e6)
 
 
 def moment(value):
@@ -357,6 +378,7 @@ def author_info(item):
                 messages=[{"role": "user", "content": [{"text": prompt}]}],
                 inferenceConfig={"maxTokens": 300},
             )
+            haiku_cost(model, out)
             text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
             found = re.search(r"\{.*\}", text, re.S)
             answer = json.loads(found.group(0)) if found else {}
@@ -402,6 +424,7 @@ def ask(model, prompt):
         messages=[{"role": "user", "content": [{"text": prompt}]}],
         inferenceConfig={"maxTokens": 2000},
     )
+    haiku_cost(model, out)
     text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
     named = sorted((text.find(g), g) for g in GENRE_LIST if g in text)  # Reihenfolge wie in der Antwort
     rank = lambda g: 2 if g in GENRE_FALLBACK else 1 if g in GENRE_MIDDLE else 0  # noqa: E731

@@ -57,6 +57,21 @@ def test_alte_domain_leitet_um(template):
     assert OLD_DOMAIN in code and f"https://{DOMAIN}" in code and "301" in code
 
 
+def test_api_darf_fehlerzahlen_lesen(template):
+    template.has_resource_properties(
+        "AWS::Lambda::Function",
+        {"Handler": "api.handler", "Environment": {"Variables": {"MONITOR_FUNCTIONS": Match.any_value()}}},
+    )
+    template.has_resource_properties(
+        "AWS::IAM::Policy",
+        {
+            "PolicyDocument": Match.object_like(
+                {"Statement": Match.array_with([Match.object_like({"Action": "cloudwatch:GetMetricData"})])}
+            )
+        },
+    )
+
+
 def test_empfehlungen_jede_nacht(template):
     template.has_resource_properties("AWS::Events::Rule", {"ScheduleExpression": "cron(0 2 * * ? *)"})
     template.has_resource_properties("AWS::Lambda::Function", {"Handler": "empfehlungen.nightly", "Timeout": 900})

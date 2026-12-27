@@ -17,5 +17,5 @@ const FLAG = "purl.willkommen";
 export const welcomeOpen = () => localStorage.getItem(FLAG) === "1";
 export const openWelcome = () => localStorage.setItem(FLAG, "1");
 export const closeWelcome = () => localStorage.removeItem(FLAG);
-/** Demo-Seite mit neuen Funktionen, nur für dieses Testkonto */
-export const DEMO_USER = "moonboy";
+/** Admin-Seite, nur für dieses Konto (der Server prüft selbst noch mal) */
+export const ADMIN_USER = "moonboy";
