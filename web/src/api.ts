@@ -1,6 +1,6 @@
 import { idToken, logout } from "./auth";
 import type { GoodreadsResult, GoodreadsRow } from "./goodreads";
-import type { Book, BookNote, BookHit, CommonBook, Friends, FriendRating, LovedBook, Partner, Person, RegalItem, Rec, RecGenres, RecsRun, Share, ShareKind, Reading } from "./types";
+import type { Book, BookNote, BookHit, CommonBook, Friends, FriendRating, LovedBook, MonitoringStatus, Partner, Person, RegalItem, Rec, RecGenres, RecsRun, Share, ShareKind, Reading } from "./types";
 
 const TIMEOUT_MS = 30_000;
 
@@ -107,6 +107,7 @@ export class NookApi {
 
   /** pending: Konto wartet auf Freigabe. freigaben: offene Freigaben, nur für den Admin. */
   me = () => this.request<{ name: string; avatar: string; recGenres?: RecGenres; pending?: boolean; freigaben?: number }>("GET", "/me");
+  monitoring = () => this.request<MonitoringStatus>("GET", "/monitoring");
   approvals = () => this.request<{ id: string; name: string; by: string; at: string }[]>("GET", "/freigaben");
   approve = (user: string) => this.request<null>("POST", `/freigaben/${id(user)}`);
   reject = (user: string) => this.request<null>("DELETE", `/freigaben/${id(user)}`);

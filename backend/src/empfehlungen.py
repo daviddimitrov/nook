@@ -46,8 +46,6 @@ API_BUDGET = 2500
 TESTERS = {"moonboy"}  # Davids Testkonto: kommt nachts zuerst dran
 ATTEMPTS = 2
 MAX_USD = 10.0  # je Monat (David, 26.12.; vorher 5 $, im Dezember durch Einmal-Läufe verbraucht)
-# shortcut: Preise von Haiku 4.5 (1 $ / 5 $ je Million Tokens), bei Preisänderung anpassen
-USD_IN, USD_OUT = 1 / 1e6, 5 / 1e6
 # Leseberater (Davids Entscheidung 21.12.): Bedrock-ID, $ je Million Tokens rein/raus; das erste erreichbare gewinnt.
 # Sonnet 5.5 war am 21.12. für Davids Konto gesperrt (403), daher Ausweich bis Haiku 5.5.
 # shortcut: Preise außer Sonnet 5.5 = Anthropic-Preis + 10 % (wie dort im Bedrock-Katalog Frankfurt), nachprüfen
@@ -170,7 +168,7 @@ def spent(month):
 
 
 def converse(prompt, image=None, max_tokens=150):
-    """Nur Netz (läuft auch parallel): Haiku über Bedrock. (Text, Tokens rein, Tokens raus), Text None bei Fehler."""
+    """Haiku über Bedrock (läuft auch parallel), Kosten mitzählen. None bei Fehler."""
     for model in buecher.MODELS:
         try:
             out = buecher.bedrock.converse(
@@ -190,22 +188,17 @@ def converse(prompt, image=None, max_tokens=150):
         except Exception as e:
             print(f"Bedrock {model}: {e}")
             continue
-        usage = out.get("usage") or {}
-        text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
-        return text, usage.get("inputTokens", 0), usage.get("outputTokens", 0)
-    return None, 0, 0
+        buecher.haiku_cost(model, out)
+        return "".join(c.get("text", "") for c in out["output"]["message"]["content"])
+    return None
 
 
-def book_cost(month, tokens_in, tokens_out, usd_in=USD_IN, usd_out=USD_OUT):
+def book_cost(tokens_in, tokens_out, usd_in, usd_out):
     usd = round(tokens_in * usd_in + tokens_out * usd_out, 6)
     stats["tokens_in"] = stats.get("tokens_in", 0) + tokens_in
     stats["tokens_out"] = stats.get("tokens_out", 0) + tokens_out
     stats["usd"] = round(stats.get("usd", 0) + usd, 6)
-    table.update_item(
-        Key={"PK": "COST", "SK": month},
-        UpdateExpression="ADD usd :u",
-        ExpressionAttributeValues={":u": Decimal(str(usd))},
-    )
+    buecher.count_cost(usd)
 
 
 def claude(prompt, month, image=None, max_tokens=150):
@@ -215,10 +208,7 @@ def claude(prompt, month, image=None, max_tokens=150):
     """
     if spent(month) >= MAX_USD:
         return None
-    text, tokens_in, tokens_out = converse(prompt, image, max_tokens)
-    if text is not None:
-        book_cost(month, tokens_in, tokens_out)
-    return text
+    return converse(prompt, image, max_tokens)
 
 
 def parallel(fn, items, workers=8):
@@ -371,7 +361,7 @@ def dna(mine):
 
 def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     """Ein Aufruf an den Leseberater (Sonnet). Liste von {titel, autor, grund, passt, neu}, beste zuerst.
-    RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann auf der Demo-Seite."""
+    RuntimeError mit Grund (Kostendeckel, kein Modell erreichbar), steht dann im Monitoring."""
     month = today.isoformat()[:7]
     if spent(month) >= MAX_USD:
         raise RuntimeError(f"Kostendeckel {MAX_USD} $ im Monat erreicht ({spent(month):.2f} $)")
@@ -454,7 +444,7 @@ Antworte nur mit JSON, beste zuerst:
             errors.append(f"{model.split('.')[-1]}: {str(e).split(': ', 1)[-1][:80]}")  # ohne botocore-Vorspann
             continue
         usage = out.get("usage") or {}
-        book_cost(month, usage.get("inputTokens", 0), usage.get("outputTokens", 0), usd_in / 1e6, usd_out / 1e6)
+        book_cost(usage.get("inputTokens", 0), usage.get("outputTokens", 0), usd_in / 1e6, usd_out / 1e6)
         stats["model"] = model
         text = "".join(c.get("text", "") for c in out["output"]["message"]["content"])
         picks = [p for p in json_part(text, dict) if p.get("titel") and p.get("autor")]
@@ -558,7 +548,7 @@ def build(sub, today=None):
             new.append(work)
         enrich_all(new)
         # Ohne Cover oder Klappentext keine Empfehlung; erst jetzt ist das Open-Library-Werk bekannt: noch mal prüfen
-        for w in new:  # wo die Vorschläge verloren gehen (Demo-Seite)
+        for w in new:  # wo die Vorschläge verloren gehen (Admin-Seite)
             lost = (
                 "known" if excluded(w, own, nope_ids)
                 else "no_cover" if not w.get("cover")
@@ -648,6 +638,11 @@ def due(meta, today):
     return not done or meta.get("v") != REC_V or (today - date.fromisoformat(done[:10])).days >= EVERY_DAYS
 
 
+def turn(name, meta):
+    """Reihenfolge im Nachtlauf: Testkonto zuerst, dann die älteste Liste (Davids Wunsch 22.12.)."""
+    return name.lower() not in TESTERS, meta.get("done_at") or ""
+
+
 def all_users(sk):
     # shortcut: Scan über die ganze Tabelle, reicht für wenige hundert Personen; danach eigene Liste der Profile
     kwargs = {"FilterExpression": "SK = :p", "ExpressionAttributeValues": {":p": sk}, "ProjectionExpression": "PK"}
@@ -687,14 +682,8 @@ def nightly(event, context):
         for sub in all_users(only or "PROFILE")
         if (item(sub, "PROFILE").get("name", "").lower() == name if name else only or due(item(sub, "REC_META"), today))
     ]
-    if not only:  # Nachtlauf: nur eine Person je Nacht, Testkonto zuerst, dann die älteste Liste (Davids Wunsch 22.12.)
-        queue = sorted(
-            queue,
-            key=lambda sub: (
-                item(sub, "PROFILE").get("name", "").lower() not in TESTERS,
-                item(sub, "REC_META").get("done_at") or "",
-            ),
-        )[:1]
+    if not only:  # Nachtlauf: nur eine Person je Nacht
+        queue = sorted(queue, key=lambda sub: turn(item(sub, "PROFILE").get("name", ""), item(sub, "REC_META")))[:1]
     for sub in queue:
         if context:
             lambda_client.invoke(

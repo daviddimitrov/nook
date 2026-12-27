@@ -332,6 +332,10 @@ class NookStack(Stack):
             "SessionFn", "session.handler", {"CLIENT_ID": client.user_pool_client_id, "APP_ORIGIN": f"https://{DOMAIN}"}
         )
 
+        # Monitoring (nur Admin): Abstürze und Zeitlimits der Lambdas. GetMetricData kennt keine Rechte je Ressource.
+        api_fn.add_environment("MONITOR_FUNCTIONS", f"{recs_fn.function_name},{session_fn.function_name}")
+        api_fn.add_to_role_policy(iam.PolicyStatement(actions=["cloudwatch:GetMetricData"], resources=["*"]))
+
         http_api = apigw.HttpApi(self, "HttpApi", create_default_stage=True)
         api_integration = integrations.HttpLambdaIntegration("ApiIntegration", api_fn)
         http_api.add_routes(

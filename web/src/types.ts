@@ -176,7 +176,20 @@ export interface Rec {
   bars: { label: string; level: number; hearts: number; friend: boolean; avatar?: string }[];
 }
 
-/** Letzter Empfehlungs-Lauf (Demo-Seite). */
+/** Monitoring für den Admin. Zeiten in UTC ohne Zone, errors null: CloudWatch antwortet nicht. */
+export interface MonitoringStatus {
+  users: number;
+  active: number;
+  approvals: number;
+  usd: number;
+  maxUsd: number;
+  last: { name: string; at: string; count: number } | null;
+  next: { name: string; at: string } | null;
+  failed: { name: string; at: string; error: string }[];
+  errors: number | null;
+}
+
+/** Letzter Empfehlungs-Lauf (Admin-Seite). */
 export interface RecsRun {
   at: string | null;
   error: string | null;
