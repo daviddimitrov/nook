@@ -666,6 +666,8 @@ def nightly(event, context):
         return {"done": int(run(event["sub"], today))}
     if event.get("stand"):
         return {"stand": counts(today)}
+    if event.get("termine"):
+        return {"termine": release_dates(today)}
     if event.get("texte"):
         return {"texte": fix_blurbs()}
     # Werke aller Bücher, damit Übersetzungen bei Freunden passen, ohne dass sie Purl öffnen ({"werke": 1} = nur das)
@@ -718,6 +720,15 @@ def counts(today):
     lists = [bool(current(sub).get("texte")) for sub in all_users("REC_LIST")]
     out.append(f"Texte ersetzt in {sum(lists)} von {len(lists)} Listen")
     return "; ".join(out)
+
+
+def release_dates(today):
+    """Einmal (28.12.): Erscheinungstermine für alle Merklisten. Nur Zahlen zurück, das Log ist öffentlich."""
+    items = [i for sub in all_users("PROFILE") for i in buecher.books_of(sub)]
+    buecher.fill_releases(items)
+    dates = [i["published"] for i in items if i["status"] == "merk" and i.get("published")]
+    known = [len(d) for d in dates if d >= today.isoformat()[: len(d)]]
+    return f"Tag bei {known.count(10)}, Monat bei {known.count(7)}, nur Jahr bei {known.count(4)}"
 
 
 def fix_blurbs():

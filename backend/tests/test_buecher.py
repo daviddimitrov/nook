@@ -588,5 +588,5 @@ def test_erscheinungstermin_monat_dann_tag(monkeypatch):
 def test_erschienene_buecher_werden_nicht_nachgeschlagen(monkeypatch):
     monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
     monkeypatch.setattr(buecher, "release_date", lambda item: pytest.fail("kein Nachschlagen"))
-    for published in ("2025", "2026-11", "2027-01-18", None):
+    for published in ("2025", "2026-11", "2027-01-18"):
         buecher.fill_releases([{**buecher.key(USER, "o"), "title": "Alt", "status": "merk", "published": published}])

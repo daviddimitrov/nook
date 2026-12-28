@@ -308,6 +308,22 @@ class NookStack(Stack):
         )
         CfnOutput(self, "RecsStandOutput", value=stand.get_response_field("Payload"))
 
+        # Einmal beim Deploy (28.12., David): Erscheinungstermine für alle Merklisten, Ergebnis als Zahlen im Log
+        termine = cr.AwsCustomResource(
+            self,
+            "Termine20261228",
+            on_create=cr.AwsSdkCall(
+                service="Lambda",
+                action="invoke",
+                parameters={"FunctionName": recs_fn.function_name, "Payload": '{"termine": 1}'},
+                physical_resource_id=cr.PhysicalResourceId.of("termine-20261228"),
+                output_paths=["Payload"],
+            ),
+            policy=invoke_recs,
+            install_latest_aws_sdk=False,
+        )
+        CfnOutput(self, "TermineOutput", value=termine.get_response_field("Payload"))
+
         # Einmal beim Deploy (21.12.): Open-Library-Werke aller Bücher (gemeinsam gelesen bei Übersetzungen)
         cr.AwsCustomResource(
             self,

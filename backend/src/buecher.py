@@ -764,17 +764,22 @@ def release_date(item):
         print(f"Erscheinungstag {title}: {e}")  # Tageslimit: der Monat reicht, morgen neuer Versuch
         hits = []
     days = [h["published"] for h in hits if len(h["published"] or "") == 10 and matches(h, title, author)]
-    return min((d for d in days if d.startswith(month or item["published"])), default=month)
+    return min((d for d in days if d.startswith(month or item.get("published") or "")), default=month)
 
 
 def fill_releases(items):
-    """Genauer Termin für noch nicht erschienene Bücher der Merkliste, je Buch einmal am Tag, bis der Tag feststeht."""
+    """Genauer Termin für noch nicht erschienene Bücher der Merkliste, je Buch einmal am Tag, bis der Tag feststeht.
+    Ganz ohne Datum nur ein einziges Mal."""
     now = today()
-    open_ = lambda p: p and len(p) < 10 and p >= now[: len(p)]  # noqa: E731
-    todo = [i for i in items if i["status"] == "merk" and open_(i.get("published")) and i.get("release_lookup") != now]
+
+    def due(i):
+        p, seen = i.get("published"), i.get("release_lookup")
+        return i["status"] == "merk" and (len(p) < 10 and p >= now[: len(p)] and seen != now if p else not seen)
+
+    todo = [i for i in items if due(i)]
     for i, date in look(todo, release_date, "Erscheinungstermin", whole=True):
         i["release_lookup"] = now
-        i["published"] = date or i["published"]
+        i["published"] = date or i.get("published")
         save(i)
 
 
