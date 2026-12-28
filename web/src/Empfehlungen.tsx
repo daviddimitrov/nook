@@ -48,8 +48,9 @@ const PRELOAD = 8;
 
 const BADGE = { brandneu: "Brandneu", neu: "Neu" } as const;
 
-function Hearts({ n }: { n: number }) {
-  return <span className="rc-hearts">{Array.from({ length: n }, (_, k) => <i key={k} className="bi bi-heart-fill" />)}</span>;
+/** Sterne der Freund:innen, Listen vor dem 28.12. haben keine. */
+function Sterne({ n = 0 }: { n?: number }) {
+  return <span className="rc-stars">{Array.from({ length: n }, (_, k) => <i key={k} className="bi bi-star-fill" />)}</span>;
 }
 
 /** Empfehlungen als Karussell (Entwurf C, 21.12.): Nachbar-Cover schauen rein, wischen oder antippen blättert.
@@ -201,7 +202,7 @@ export function Empfehlungen({ api }: { api: NookApi }) {
               {r.bars.map((b) => (
                 <span key={b.label} className={b.friend ? "f" : ""}>
                   {b.friend ? gross(b.label) : b.label}
-                  {b.friend && <Hearts n={b.hearts} />}
+                  {b.friend && <Sterne n={b.stars} />}
                   <span className="lv">{[1, 2, 3, 4, 5].map((k) => <i key={k} className={k <= b.level ? "on" : ""} />)}</span>
                 </span>
               ))}

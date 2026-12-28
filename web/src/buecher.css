@@ -1,4 +1,4 @@
-/* Bücher: Regal nach Herzen (Entwurf 3), baut auf den Kino-Klassen auf */
+/* Bücher: Regal nach Sternen, baut auf den Kino-Klassen auf */
 .books .media-msg:empty { display: none; }
 /* Suche: beim Tippen nur Vorschläge, Ergebnisse als eigene Seite mit Cover */
 .books .media-result.suggest { width: 100%; background: none; border-width: 0 0 1px; font: inherit; cursor: pointer; }
@@ -11,11 +11,19 @@
 .search-hit-title { font-weight: 600; font-size: 15px; line-height: 1.3; }
 .search-hit-btns { display: flex; flex-wrap: wrap; gap: 6px; margin-top: auto; padding-top: 8px; }
 .search-hit-btns .chip-btn { margin-left: 0; }
-.hearts { display: inline-flex; gap: 3px; align-items: center; font-size: 13px; }
-.hearts i { background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px var(--glow)); }
-.hearts i.bi-heart { opacity: .35; filter: none; }
-.hearts.broken i { background: none; color: #EC4FA8; filter: drop-shadow(0 0 6px #EC4FA8); }
-.hearts.big { font-size: 26px; gap: 6px; }
+.stars { display: inline-flex; gap: 3px; align-items: center; font-size: 13px; }
+.stars i { background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 6px var(--glow)); }
+.stars i.bi-star { opacity: .35; filter: none; }
+.stars.broken i { background: none; color: #EC4FA8; filter: drop-shadow(0 0 6px #EC4FA8); }
+.stars.big { font-size: 26px; gap: 6px; }
+/* Bewerten: alle Stufen mit Beschreibung untereinander */
+.star-list { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 7px; }
+.star-list > button { width: 100%; display: flex; align-items: center; gap: 16px; padding: 8px 16px; border-radius: 16px; border: 1.5px solid #ffffff1f; background: #1B0B30; color: #fff; font: inherit; text-align: left; cursor: pointer; }
+.star-list > button.on { border-color: var(--glow); box-shadow: 0 0 18px -4px var(--glow); }
+.star-list .stars { font-size: 15px; }
+.star-list b { display: block; font-size: 15px; }
+.star-list small { display: block; font-size: 12px; color: #C9B6E8; }
+.star-list > button.star-abort { width: auto; margin-top: 2px; padding: 7px 16px; border-radius: 99px; background: none; color: #C9B6E8; font-size: 13px; }
 .book-cover { display: block; object-fit: cover; }
 /* Ohne Cover: Fläche im Bereichsverlauf mit dem Titel, klein und höchstens 4 Zeilen. div davor, damit Größen-Regeln das Zentrieren nicht überschreiben. */
 div.no-cover.empty { container-type: inline-size; display: flex; align-items: center; justify-content: center; background: var(--gr); color: #fff; overflow: hidden; text-align: center; padding: 0; box-sizing: border-box; }
@@ -28,7 +36,7 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .book-mini { flex: 0 0 116px; }
 .book-mini .book-cover { width: 116px; height: 174px; border-radius: 14px; margin-bottom: 6px; box-shadow: 0 10px 24px -12px var(--glow); }
 .shelf { margin-bottom: 10px; }
-.shelf .section-head .hearts { font-size: 12px; }
+.shelf .section-head .stars { font-size: 12px; }
 .shelf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-bottom: 6px; align-items: start; }
 @media (min-width: 900px) { .shelf-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 .shelf-book { display: block; text-align: left; color: var(--text); padding: 0; }
@@ -46,10 +54,6 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .genre-box { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 12px; border-radius: 18px; border: 1px solid color-mix(in srgb, var(--glow) 30%, transparent); background: rgba(255,255,255,.03); }
 .genre-box .genre-row { margin-top: 0; }
 .genre-all { background: none; border: 0; padding: 2px; font: inherit; font-size: 13px; color: var(--glow); text-decoration: underline; text-underline-offset: 3px; }
-.rate-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-.rate-btn { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 8px; border-radius: 18px; color: var(--text); font-weight: 600; font-size: 13px;
-  border: 1.5px solid color-mix(in srgb, var(--glow) 45%, transparent); background: rgba(255,255,255,.04); }
-.rate-btn.active { border-color: var(--glow); box-shadow: 0 0 18px -4px var(--glow); }
 .rate-actions { display: flex; gap: 10px; }
 .cover-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; width: 100%; max-height: 260px; overflow-y: auto; }
 .cover-pick .empty { grid-column: 1 / -1; }
@@ -68,10 +72,6 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .br-s-num { font-size: 120px; font-weight: 800; line-height: 1; background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 22px var(--glow)); }
 .br-typ-spruch { font-size: 16px; line-height: 1.35; opacity: .85; max-width: 24ch; margin: 0 auto; }
 .br-s-label { font-size: 20px; font-weight: 700; line-height: 1.3; }
-.br-s-icon { font-size: 40px; display: inline-flex; gap: 6px; }
-.br-s-icon i { background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 0 10px var(--glow)); }
-.br-s-icon i.bi-heart { opacity: .35; filter: none; }
-.br-s-icon.broken { color: #EC4FA8; filter: drop-shadow(0 0 14px #EC4FA8); }
 .br-s-hl { display: flex; flex-wrap: wrap; row-gap: 14px; justify-content: center; margin: 8px 0; }
 .br-s-hl .book-cover { width: min(72px, 17vw); aspect-ratio: 2/3; border-radius: 12px; margin: 0 -10px; box-shadow: 0 12px 30px -8px rgba(0,0,0,.7); border: 2px solid #1B0B30; }
 .br-s-hl > .book-cover:nth-child(odd), .br-s-hl > .br-fan-item:nth-child(odd) { transform: rotate(-6deg); } .br-s-hl > .book-cover:nth-child(even), .br-s-hl > .br-fan-item:nth-child(even) { transform: rotate(5deg) translateY(-8px); }
@@ -147,12 +147,12 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .br-share-king b { color: var(--glow); }
 .shelf-book.king .book-cover { border: 2px solid var(--glow); box-shadow: 0 0 24px -2px var(--glow); }
 .shelf-book.king .br-crown { top: -12px; }
-/* Buch-Menü (Variante A): X oben rechts, Herzen und Dauer als antippbare Pillen, Links unten */
+/* Buch-Menü (Variante A): X oben rechts, Sterne und Dauer als antippbare Pillen, Links unten */
 .rate-sheet { position: relative; }
 .rate-x { position: absolute; top: 12px; right: 12px; width: 36px; height: 36px; border-radius: 50%; padding: 0; color: var(--text); background: rgba(255,255,255,.05); border: 1px solid color-mix(in srgb, var(--glow) 35%, transparent); }
 .friend-ratings { width: 100%; box-sizing: border-box; padding: 12px 14px; border-radius: 18px; background: #1B0B30; border: 1.5px solid #EC4FA8; text-align: left; }
 .friend-rating { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 13px; }
-.friend-rating .hearts, .friend-rating .muted { margin-left: auto; }
+.friend-rating .stars, .friend-rating .muted { margin-left: auto; }
 .friend-rating .muted { font-size: 12px; }
 .rate-now { display: flex; align-items: center; gap: 10px; padding: 8px 18px; border-radius: 16px; color: var(--text); font-weight: 700; font-size: 14px; background: rgba(255,255,255,.04); border: 1px solid color-mix(in srgb, var(--glow) 35%, transparent); }
 .rate-pill { border: 0; font-family: inherit; cursor: pointer; }
@@ -176,7 +176,7 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .their-item { display: flex; align-items: center; gap: 10px; width: 100%; padding: 6px 0; text-align: left; color: var(--text); font-size: 13px; background: none; border: 0; }
 .their-item .book-cover { width: 34px; height: 51px; border-radius: 6px; flex-shrink: 0; }
 .their-item small { display: block; font-size: 11px; opacity: .7; }
-.their-item .hearts { margin-left: auto; font-size: 11px; }
+.their-item .stars { margin-left: auto; font-size: 11px; }
 .their-item.fresh { background: #EC4FA81a; border-radius: 10px; padding: 6px; margin: 0 -6px; width: calc(100% + 12px); }
 .their-label.sep { margin-top: 10px; padding-top: 10px; border-top: 1px solid #ffffff14; }
 .their-none { font-size: 12px; opacity: .6; padding: 4px 0; }
@@ -191,7 +191,7 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .again-wrap { position: relative; display: block; }
 .again-pill { position: absolute; bottom: 7px; left: 50%; transform: translateX(-50%); display: flex; gap: 3px; align-items: center; padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 800; color: var(--text); background: rgba(20,8,38,.8); border: 1px solid var(--glow); backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px); }
 .read-before { display: block; margin-top: 3px; font-size: 12px; color: var(--glow); }
-.read-before .hearts { font-size: 11px; }
+.read-before .stars { font-size: 11px; }
 .read-list { width: 100%; display: flex; flex-direction: column; gap: 6px; text-align: left; }
 .read-list-row { display: flex; justify-content: space-between; align-items: center; padding: 8px 12px; border-radius: 12px; background: rgba(255,255,255,.04); font-size: 14px; font-weight: 600; }
 .other-rating { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 99px; font-size: 14px; font-weight: 700; color: var(--muted, #C9B6E8); background: rgba(255,255,255,.04); border: 1px solid rgba(255,255,255,.08); }
@@ -213,25 +213,12 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .br-stack-bar { width: 74px; border-radius: 6px; opacity: .55; background: repeating-linear-gradient(0deg, var(--glow) 0 9px, transparent 9px 12px); }
 .br-stack.win .br-stack-bar { opacity: 1; filter: drop-shadow(0 0 14px var(--glow)); }
 .br-stack.win b { background: var(--gr); -webkit-background-clip: text; background-clip: text; color: transparent; }
-/* Rückblick-Animationen: Ziffern ohne Springen, Herzen schlagen nacheinander, Stapel wachsen von unten */
+/* Rückblick-Animationen: Ziffern ohne Springen, Stapel wachsen von unten */
 .br-s-num { font-variant-numeric: tabular-nums; }
-.br-s-icon.beat > * { display: inline-block; }
-.br-s-icon.beat > .bi-heart-fill { animation: br-beat .5s ease-in-out both; animation-delay: .4s; }
-.br-s-icon.beat > :nth-child(2) { animation-delay: .9s; }
-.br-s-icon.beat > :nth-child(3) { animation-delay: 1.4s; }
-@keyframes br-beat { 30% { transform: scale(1.35); } 55% { transform: scale(.95); } 75% { transform: scale(1.15); } }
 .br-stack-bar { animation: br-grow 1s linear .3s both; }
 @keyframes br-grow { from { height: 0; } }
-@media (prefers-reduced-motion: reduce) { .br-s-icon.beat > *, .br-stack-bar { animation: none !important; } }
-/* Abgebrochen: Herz schlägt, bricht und wackelt; beim Gehirn zieht sich der Riss */
-.br-s-icon.break { display: inline-grid; }
-.br-s-icon.break > i { grid-area: 1 / 1; background: none; color: inherit; filter: none; display: inline-block; }
-.br-s-icon.break > .bi-heart-fill { animation: br-whole 1.1s ease-in both .3s; }
-.br-s-icon.break > .bi-heartbreak-fill { animation: br-shake .6s ease-out both 1.25s; }
-@keyframes br-whole { 30% { transform: scale(1.3); } 60% { transform: scale(1); opacity: 1; } 100% { opacity: 0; } }
-@keyframes br-shake { 25% { transform: rotate(-12deg) scale(1.15); } 50% { transform: rotate(9deg); } 75% { transform: rotate(-4deg); } }
+@media (prefers-reduced-motion: reduce) { .br-stack-bar { animation: none !important; } }
 @keyframes br-draw { to { stroke-dashoffset: 0; } }
-@media (prefers-reduced-motion: reduce) { .br-s-icon.break > i { animation: none !important; } .br-s-icon.break > .bi-heart-fill { opacity: 0; } }
 /* Dick & dünn wachsen von unten, Zeitleiste zieht sich, Cover fächern sich auf, Krone fällt */
 .br-tl-bar { animation: br-draw-x .5s ease-out both; }
 @keyframes br-draw-x { from { clip-path: inset(-20px 100% -20px -20px); } to { clip-path: inset(-20px); } }
@@ -341,7 +328,6 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .regal-pick { display: flex; flex-direction: column; gap: 12px; }
 .regal-pick label { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .regal-pick select, .regal-find input { font: inherit; font-size: 16px; padding: 10px; color: var(--text); background: #10061f; border: 1px solid var(--border); border-radius: 10px; }
-.regal-hearts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
 .regal-find { display: flex; flex-direction: column; gap: 8px; }
 .regal-hit { text-align: left; padding: 10px 12px; border-radius: 12px; border: 1px solid #4a2a7a; background: #1B0B30; color: var(--text); font: inherit; }
 .regal-hit small { color: var(--muted); }
@@ -440,3 +426,21 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .note-foot input { width: 120px; }
 .note-save { padding: 12px 20px; border: 0; border-radius: 99px; background: var(--gr); color: #fff; font: inherit; font-weight: 800; }
 .note-save:disabled { opacity: .5; }
+/* Rückblick: Leuchtregal, ein Brett je Stufe; die Cover fliegen von außen ein (Leuchtregal.tsx) */
+.br-story:has(.lr) { overflow: hidden; }
+.lr { position: relative; width: 100%; margin: auto 0; }
+.lr .br-s-eyebrow { margin-bottom: 14px; }
+.lr-board { position: relative; }
+.lr-row { display: flex; justify-content: center; align-items: flex-end; border-bottom: 4px solid #7B6CF6; box-shadow: 0 8px 14px -8px #7B6CF6; }
+/* Jedes Cover darf schrumpfen, dann überlappen sie; das letzte bleibt ganz sichtbar */
+.lr-row > span { flex: 0 1 calc(var(--w) + 5px); min-width: 0; }
+.lr-row > span:last-child { flex-shrink: 0; flex-basis: var(--w); }
+.lr-row .book-cover { width: var(--w); height: calc(var(--w) * 1.5); border-radius: 4px 4px 0 0; }
+.lr-board { --w: 36px; }
+.lr-board.n4 { --w: 52px; }
+.lr-board.n5 { --w: 72px; }
+.lr-board.n5 .book-cover { box-shadow: 0 0 24px color-mix(in srgb, var(--glow) 55%, transparent); }
+.lr-name { margin: 3px 0 9px; font-size: 11px; color: #C9B6E8; }
+.lr-aborted { font-size: 12px; color: #C9B6E8; }
+.lr-word { position: absolute; z-index: 6; top: 42px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: 0; pointer-events: none; }
+.lr-word b { font-size: 26px; }

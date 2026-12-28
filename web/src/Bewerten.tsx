@@ -2,21 +2,23 @@ import { useRef, useState } from "react";
 
 import { Cover } from "./BuecherRueckblick";
 import { dotRange, gestureOf } from "./Empfehlungen";
+import { StarList } from "./Sterne";
 
 const NOW = new Date().getFullYear();
 /** Jahre: 0 = „Früher“ (unbekannt), dann dieses Jahr rückwärts 30 Jahre */
 const YEARS = [0, ...Array.from({ length: 30 }, (_, i) => NOW - i)];
 
-export type Rateable = { id: string; title: string; author: string; cover?: string | null };
+export type Rateable = { id: string; title: string; author: string; cover?: string | null; oldHearts?: number | null };
 
 /** Gelesene Bücher bewerten, eins nach dem anderen im Karussell wie die Empfehlungen.
- * Herzen oder Abgebrochen tippen springt zum nächsten offenen Buch. Jahr vorher wählen, Standard Früher. */
+ * Sterne oder Abgebrochen tippen springt zum nächsten offenen Buch. Jahr vorher wählen, Standard Früher.
+ * Ohne onYear (Neu bewerten): keine Jahre, dafür Zurück und Später. */
 export function Bewerten({ books, ratings, years, onRate, onYear }: {
   books: Rateable[];
   ratings: Record<string, number | null | undefined>; // 0 = abgebrochen
-  years: Record<string, number | undefined>;
+  years?: Record<string, number | undefined>;
   onRate: (id: string, rating: number) => void;
-  onYear: (id: string, year: number) => void;
+  onYear?: (id: string, year: number) => void;
 }) {
   const [at, setAt] = useState(0);
   const start = useRef<number | null>(null);
@@ -26,10 +28,9 @@ export function Bewerten({ books, ratings, years, onRate, onYear }: {
   const go = (to: number) => setAt(Math.max(0, Math.min(books.length - 1, to)));
   const rate = (n: number) => {
     onRate(b.id, n);
-    const next = books.findIndex((x, k) => k > i && ratings[x.id] == null);
-    if (next >= 0) setAt(next);
+    const next = [...books.keys()].map((k) => (i + 1 + k) % books.length).find((k) => k !== i && ratings[books[k].id] == null); // am Ende zurück zu Übersprungenen
+    if (next !== undefined) setAt(next);
   };
-  const r = ratings[b.id];
   const [from, to] = dotRange(i, books.length);
   const side = (x: Rateable, cls: string, to: number) => (
     <button key={x.id} type="button" className={`rc-side ${cls} rate-side`} aria-label={x.title} onClick={() => go(to)}>
@@ -58,26 +59,39 @@ export function Bewerten({ books, ratings, years, onRate, onYear }: {
       </div>
       <div className="rc-info">
         <h2 className="rc-title">{b.title}</h2>
-        <div className="muted">{b.author}</div>
+        <div className="muted">
+          {b.author}
+          {b.oldHearts ? (
+            <span className="rate-old" aria-label={`bisher ${b.oldHearts} von 3 Herzen`}>
+              {" · bisher "}
+              {Array.from({ length: b.oldHearts }, (_, k) => <i key={k} className="bi bi-heart-fill" />)}
+            </span>
+          ) : null}
+        </div>
       </div>
-      <span className="muted rate-q">Wann gelesen?</span>
-      <div className="welcome-years">
-        {YEARS.map((y) => (
-          <button key={y} type="button" className={(years[b.id] ?? 0) === y ? "sel" : ""} onClick={() => onYear(b.id, y)}>
-            {y || "Früher"}
+      {onYear && (
+        <>
+          <span className="muted rate-q">Wann gelesen?</span>
+          <div className="welcome-years">
+            {YEARS.map((y) => (
+              <button key={y} type="button" className={(years?.[b.id] ?? 0) === y ? "sel" : ""} onClick={() => onYear(b.id, y)}>
+                {y || "Früher"}
+              </button>
+            ))}
+          </div>
+        </>
+      )}
+      <StarList rating={ratings[b.id]} onRate={rate} />
+      {!onYear && (
+        <div className="rate-nav">
+          <button type="button" disabled={i === 0} onClick={() => go(i - 1)}>
+            <i className="bi bi-chevron-left" /> Zurück
           </button>
-        ))}
-      </div>
-      <div className="welcome-hearts rate-hearts">
-        {[1, 2, 3].map((n) => (
-          <button key={n} type="button" aria-label={`${n} Herzen`} onClick={() => rate(n)}>
-            <i className={`bi ${r && n <= r ? "bi-heart-fill on" : "bi-heart"}`} />
+          <button type="button" disabled={i === books.length - 1} onClick={() => go(i + 1)}>
+            Später <i className="bi bi-chevron-right" />
           </button>
-        ))}
-      </div>
-      <button type="button" className={`welcome-abort rate-abort${r === 0 ? " on" : ""}`} onClick={() => rate(0)}>
-        Abgebrochen
-      </button>
+        </div>
+      )}
     </div>
   );
 }

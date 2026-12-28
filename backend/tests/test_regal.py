@@ -48,7 +48,7 @@ def test_stapel_bis_fertig(profile, monkeypatch):
     )
     assert status == 201 and len(added) == 4
     a, b, c, _ = (i["id"] for i in added)
-    assert call("PUT", f"/api/regal/{a}", {"status": "gelesen"})[0] == 400  # Herzen fehlen
+    assert call("PUT", f"/api/regal/{a}", {"status": "gelesen"})[0] == 400  # Sterne fehlen
     assert call("PUT", f"/api/regal/{a}", {"status": "gelesen", "rating": 2, "year": 0})[0] == 200
     assert call("PUT", f"/api/regal/{b}", {"status": "merk"})[0] == 200  # ohne Treffer: wird übersprungen
     assert call("PUT", f"/api/regal/{c}", {"status": "lese"})[0] == 200
@@ -76,3 +76,11 @@ def test_per_titel_suchen_ersetzt_treffer_und_verwerfen(profile):
     call("DELETE", "/api/regal")
     assert call("GET", "/api/regal")[1] == []
     assert regal.list_items(USER) == []
+
+
+def test_alte_herzen_im_stapel_noch_mal_fragen(profile):
+    buecher.table.put_item(
+        Item={**regal.key(USER, "1"), "title": "A", "hit": HIT, "status": "gelesen", "rating": 3, "year": 0}
+    )
+    (item,) = call("GET", "/api/regal")[1]
+    assert "status" not in item and "rating" not in item

@@ -7,7 +7,6 @@ HIT = {"googleId": "g1", "title": "Der Marsianer", "author": "Andy Weir", "cover
 
 
 def test_herzen_und_jahr():
-    assert [goodreads.hearts(s) for s in (5, 4, 3, 1)] == [3, 2, 1, 1]
     assert goodreads.year_of("2025/03/14") == 2025
     assert goodreads.year_of("") == 0 and goodreads.year_of("1066/01/01") == 0
 
@@ -42,7 +41,7 @@ def test_import_paket(profile, monkeypatch):
     status, out = call("POST", "/api/goodreads", {"rows": rows})
     assert status == 200 and [o["result"] for o in out] == ["neu", "neu", "da", "fehlt"]
     books = {b["title"]: b for b in call("GET", "/api/books")[1]}
-    assert books["Der Marsianer"]["status"] == "gelesen" and books["Der Marsianer"]["rating"] == 3
+    assert books["Der Marsianer"]["status"] == "gelesen" and books["Der Marsianer"]["rating"] == 5
     assert books["Eva"]["status"] == "merk" and books["Gym"]["status"] == "merk"
     # Zweiter Lauf: nichts doppelt
     assert [o["result"] for o in call("POST", "/api/goodreads", {"rows": rows[:2]})[1]] == ["da", "da"]

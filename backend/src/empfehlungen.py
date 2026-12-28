@@ -2,7 +2,7 @@
 
 Ablauf je Person (nachts, siehe nightly), alles oder nichts („KI als Leseberater“, Davids Entscheidung 21.12.):
 1. Eigene Bücher den Werken im Pool zuordnen (werke.py): schließt andere Ausgaben und Übersetzungen aus.
-2. Freundes-Lieblinge (nur 3 Herzen) und DNB-Neuheiten der Lieblingsgenres (mit Verlags-Klappentext) sammeln.
+2. Freundes-Lieblinge (4 und 5 Sterne) und DNB-Neuheiten der Lieblingsgenres (mit Verlags-Klappentext) sammeln.
 3. Ein Aufruf an Sonnet: alle Bewertungen (auch abgebrochen), Merkliste, Abgelehntes, Freundes-Lieblinge,
    Neuheiten -> PICKS Bücher mit persönlichem Grund und Passung 1–5.
 4. Purl prüft jeden Vorschlag: DNB-Ausgabe mit ISBN, Cover, Klappentext, nicht schon bekannt, nicht später als
@@ -93,7 +93,7 @@ def weight(item, today):
 
 
 def rated(items):
-    return [i for i in items if i["SK"].startswith("BOOK#") and i.get("rating") is not None]
+    return [i for i in items if i["SK"].startswith("BOOK#") and buecher.stars(i) is not None]
 
 
 def taste(items):
@@ -106,7 +106,7 @@ def agreement(mine, theirs):
     pairs = freunde.common(mine, theirs)
     if not pairs:
         return 0.5
-    return sum(1 - abs(int(m["rating"]) - int(t["rating"])) / 3 for m, t in pairs) / len(pairs)
+    return sum(1 - abs(buecher.stars(m) - buecher.stars(t)) / 5 for m, t in pairs) / len(pairs)
 
 
 surname = werke.surname
@@ -271,19 +271,19 @@ def enrich_all(works):
 
 
 def friend_books(sub, mine, today):
-    """(Titel, Autor:in, Google-ID, Punkte, [(Name, Herzen)]) der Bücher, die Freunde mit 3 Herzen bewertet
-    haben, beste 60."""
+    """(Titel, Autor:in, Google-ID, Punkte, [(Name, Sterne)]) der Bücher, die Freunde mit 4 oder 5 Sternen
+    bewertet haben, beste 60."""
     scores, who = {}, defaultdict(list)
     for other, name in freunde.friend_ids(sub):
         avatar = freunde.avatar_of(other)
         theirs = query_all(f"USER#{other}", "BOOK#")
         agree = agreement(mine, theirs)
         for t in rated(theirs):
-            if int(t["rating"]) == 3:  # nur Lieblingsbücher von Freunden
+            if buecher.stars(t) >= freunde.LOVED:
                 k = (buecher.norm(t["title"]), surname(t.get("author")))
                 old = scores.get(k, (0, t))
-                scores[k] = (old[0] + (int(t["rating"]) - 1) * agree * weight(t, today), old[1])
-                who[k].append((name, int(t["rating"]), avatar))
+                scores[k] = (old[0] + (buecher.stars(t) - 1) * agree * weight(t, today), old[1])
+                who[k].append((name, buecher.stars(t), avatar))
     best = sorted(scores.items(), key=lambda s: -s[1][0])[:60]
     return [(t["title"], t.get("author") or "", t["SK"].removeprefix("BOOK#"), p, who[k]) for k, (p, t) in best]
 
@@ -340,7 +340,7 @@ def line(title, author):
 
 def dna(mine):
     """Lese-DNA in Worten (wie im Profil, aus gelesenen Büchern mit Bewertung), Zeilen für den Leseberater."""
-    done = [b for b in taste(mine) if int(b["rating"]) > 0]
+    done = [b for b in taste(mine) if buecher.stars(b) > 0]
     share = lambda xs: f"{round(100 * sum(xs) / len(xs))} %" if xs else None  # noqa: E731
     mean = lambda xs: round(sum(xs) / len(xs)) if xs else None  # noqa: E731
     genres = defaultdict(int)
@@ -354,7 +354,7 @@ def dna(mine):
         "Anteil Autorinnen": share([b["author_gender"] == "w" for b in done if b.get("author_gender")]),
         "Anteil nicht aus Deutschland": share([b["author_country"] != "DE" for b in done if b.get("author_country")]),
         "Anteil Reihen": share([bool(b.get("series")) for b in done]),
-        "Herzen im Schnitt": round(sum(int(b["rating"]) for b in done) / len(done), 1) if done else None,
+        "Sterne im Schnitt (1 bis 5)": round(sum(buecher.stars(b) for b in done) / len(done), 1) if done else None,
     }
     return [f"- {k}: {v}" for k, v in facts.items() if v]
 
@@ -366,15 +366,15 @@ def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     if spent(month) >= MAX_USD:
         raise RuntimeError(f"Kostendeckel {MAX_USD} $ im Monat erreicht ({spent(month):.2f} $)")
     ratings = [
-        f"{line(b['title'], b.get('author'))}: {'abgebrochen' if int(b['rating']) == 0 else '♥' * int(b['rating'])}"
+        f"{line(b['title'], b.get('author'))}: {'★' * buecher.stars(b) or 'abgebrochen'}"
         for b in sorted(taste(mine), key=lambda b: b.get("finished") or "", reverse=True)
     ]
     ignored = [line(b["title"], b.get("author")) for b in rated(mine) if b.get("rec_ignore")]
     prefs = prefs or {}
     love = [g for g, v in prefs.items() if v == "love"]
     never = [g for g, v in prefs.items() if v == "no"]
-    shelf = [line(b["title"], b.get("author")) for b in mine if b.get("rating") is None]
-    loved = [f"{line(t, a)} (♥♥♥ von {', '.join(gross(n) for n, *_ in who)})" for t, a, _, _, who in friends]
+    shelf = [line(b["title"], b.get("author")) for b in mine if buecher.stars(b) is None]
+    loved = [f"{line(t, a)} ({', '.join(f'{gross(n)} {"★" * s}' for n, s, _ in who)})" for t, a, _, _, who in friends]
     fresh_ = [
         f"[N{n}] {e['title']} – {e['author']} ({e.get('publisher') or '?'}, "
         f"{'erscheint ' if status(e.get('release'), today)[0] == 'bald' else ''}"
@@ -387,10 +387,11 @@ def advise(mine, nope, friends, eds, blurbs, today, tried=(), prefs=None):
     prompt = f"""Du bist eine ehrliche, sehr belesene Buchhändlerin. Empfiehl dieser Person {PICKS} Bücher, \
 die sie mit hoher Wahrscheinlichkeit lieben wird. Qualität vor Genre: \
 Nicht jedes Buch aus einem Genre, das sie mag, passt. \
-Suche Bücher mit der Qualität, dem Ton und der Art ihrer Lieblinge (♥♥♥). \
+Suche Bücher mit der Qualität, dem Ton und der Art ihrer Lieblinge (★★★★★). \
 Achte genauso auf das, was sie abgebrochen \
-oder nur mit ♥ bewertet hat, und meide Ähnliches.
-Bewertungen: ♥ = ging so, ♥♥ = gut, ♥♥♥ = geliebt, abgebrochen = nicht zu Ende gelesen.
+oder nur mit ★ bewertet hat, und meide Ähnliches.
+Bewertungen: ★ = ging so, war nicht meins, ★★ = okay, ★★★ = gut, ★★★★ = sehr gut, \
+★★★★★ = Lieblingsbuch, abgebrochen = nicht zu Ende gelesen.
 
 Ihre Lese-DNA:
 {chr(10).join(dna(mine)) or "- noch keine Daten"}
@@ -405,14 +406,14 @@ Gelesen, zählt aber nicht zu ihrem Geschmack (nicht empfehlen, nicht als Vorlie
 nichts deswegen empfehlen):
 {chr(10).join(ignored) or "- nichts"}
 
-Schon auf der Merkliste oder gerade am Lesen (nicht empfehlen):
+Schon auf der Merkliste, gerade am Lesen oder gelesen und noch nicht bewertet (nicht empfehlen):
 {chr(10).join(shelf) or "- nichts"}
 
 Abgelehnte Vorschläge (nicht empfehlen, auch nichts sehr Ähnliches):
 {chr(10).join(line(n["title"], n.get("author")) for n in nope) or "- nichts"}
 
-Lieblingsbücher ihrer Freund:innen (das Herz von Purl: nimm jedes, das nicht klar gegen ihren Geschmack \
-oder ihre Nie-Genres geht, und setze sie nach vorne):
+Lieblingsbücher ihrer Freund:innen (4 und 5 Sterne; das Herz von Purl: nimm jedes, das nicht klar gegen \
+ihren Geschmack oder ihre Nie-Genres geht, und setze sie nach vorne):
 {chr(10).join(loved) or "- keine"}
 
 Neuerscheinungen und bald erscheinende Bücher auf Deutsch (nimm nur die, die wirklich zu ihr passen):
@@ -497,7 +498,7 @@ def build(sub, today=None):
     prefs = next((i.get("rec_genres") for i in items if i["SK"] == "PROFILE"), None) or {}
     counts = defaultdict(int)
     for b in taste(mine):
-        if int(b["rating"]) >= 2 and b.get("genre"):
+        if buecher.stars(b) >= 3 and b.get("genre"):
             counts[b["genre"]] += 1
     for g, v in prefs.items():  # selbst gewählte Lieblinge zuerst, „nie“ gar nicht
         counts[g] = 1000 if v == "love" else -1
@@ -592,7 +593,7 @@ def rec(work, pick, who, today):
     except (TypeError, ValueError):
         band = 3
     # Nutzernamen wie überall in Purl mit großem Anfangsbuchstaben
-    chips = [{"label": gross(n), "hearts": h, "friend": True, "level": 5, "avatar": a} for n, h, a in who[:2]]
+    chips = [{"label": gross(n), "stars": s, "friend": True, "level": 5, "avatar": a} for n, s, a in who[:2]]
     return {
         "id": work.get("googleId") or work["SK"],
         "work": work["SK"],
@@ -655,6 +656,12 @@ def all_users(sk):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
+def waiting(sub):
+    """Hat noch nichts mit Sternen neu bewertet: der Lauf wartet, sonst gälte eine Liste ohne Geschmack 30 Tage."""
+    books = buecher.books_of(sub)
+    return any(b.get("rating") for b in books) and not any(b.get("stars") for b in books)
+
+
 def nightly(event, context):
     """EventBridge, jede Nacht: eine fällige Person bekommt einen eigenen Lauf (dieselbe Lambda mit {"sub": …}),
     weil einer einige Minuten dauert; alle gleichzeitig sprengten die Limits von DNB und Google (22.12.).
@@ -682,7 +689,11 @@ def nightly(event, context):
     queue = [
         sub
         for sub in all_users(only or "PROFILE")
-        if (item(sub, "PROFILE").get("name", "").lower() == name if name else only or due(item(sub, "REC_META"), today))
+        if (
+            item(sub, "PROFILE").get("name", "").lower() == name
+            if name
+            else only or (due(item(sub, "REC_META"), today) and not waiting(sub))
+        )
     ]
     if not only:  # Nachtlauf: nur eine Person je Nacht
         queue = sorted(queue, key=lambda sub: turn(item(sub, "PROFILE").get("name", ""), item(sub, "REC_META")))[:1]
@@ -834,7 +845,7 @@ def to_dto(i, today=None):
             {
                 "label": b["label"],
                 "level": int(b["level"]),
-                "hearts": int(b.get("hearts") or 0),
+                "stars": int(b.get("stars") or 0),
                 "friend": bool(b.get("friend")),
                 **({"avatar": b["avatar"]} if b.get("avatar") else {}),
             }

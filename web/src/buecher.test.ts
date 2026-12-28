@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, wishlist, yearKing, yearReview } from "./buecher";
+import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -48,12 +48,17 @@ describe("Bücher", () => {
     expect(extremes([timed("a", "2026-01-01T00:00", "2026-01-02T00:00"), timed("b", null, null)])).toBeNull();
   });
 
-  it("sortiert Gelesenes in Regale nach Herzen, Neues zuerst, leere fallen weg", () => {
-    const s = shelves([book("a", 3, 2024), book("b", 3, 2026), book("c", 0), book("d", null, 2026, "lese")]);
+  it("sortiert Gelesenes in Regale nach Sternen, Neues zuerst, Unbewertete am Ende, leere fallen weg", () => {
+    const s = shelves([book("a", 5, 2024), book("b", 5, 2026), book("c", 0), book("alt", null), book("d", null, 2026, "lese")]);
     expect(s.map((x) => [x.name, x.books.map((b) => b.id)])).toEqual([
-      ["Lieblinge", ["b", "a"]],
+      ["Lieblingsbücher", ["b", "a"]],
       ["Abgebrochen", ["c"]],
+      ["Noch nicht neu bewertet", ["alt"]],
     ]);
+  });
+
+  it("Neu bewerten: nur Gelesenes ohne Sterne, Abgebrochene nicht, neueste zuerst", () => {
+    expect(unrated([book("a", null, 2020), book("b", null, 2026), book("c", 0), book("d", 4), book("e", null, 2026, "lese")]).map((b) => b.id)).toEqual(["b", "a"]);
   });
 
   it("zeigt Erscheinungsdatum für Kommendes und Jahr für Erschienenes", () => {
@@ -63,11 +68,11 @@ describe("Bücher", () => {
     expect(publishedText(null, NOW)).toBe("");
   });
 
-  it("Jahresrückblick zählt gelesen, abgebrochen und 3-Herzen-Highlights je Lesejahr", () => {
-    const r = yearReview([book("a", 3, 2026), book("b", 1, 2026), book("c", 0, 2026), book("d", 2, 2024), book("e", null, 2026, "lese"), book("f", null, 2026)]);
-    expect(r.map((y) => [y.year, y.read, y.aborted, y.highlights.map((b) => b.id)])).toEqual([
-      [2026, 2, 1, ["a"]],
-      [2024, 1, 0, []],
+  it("Jahresrückblick zählt gelesen, abgebrochen und 5-Sterne-Highlights je Lesejahr, Unbewertete nur als offen", () => {
+    const r = yearReview([book("a", 5, 2026), book("b", 1, 2026), book("c", 0, 2026), book("d", 2, 2024), book("e", null, 2026, "lese"), book("f", null, 2026)]);
+    expect(r.map((y) => [y.year, y.read, y.aborted, y.open, y.highlights.map((b) => b.id)])).toEqual([
+      [2026, 2, 1, 1, ["a"]],
+      [2024, 1, 0, 0, []],
     ]);
   });
 
@@ -78,13 +83,13 @@ describe("Bücher", () => {
 
   it("Prompt für Claude enthält Skala und alle Bücher mit Autor, Jahr und Wertung", () => {
     const p = recommendPrompt([{ ...book("Dark Matter", 1, 2026), author: "Blake Crouch" }, book("x", 0, 2024), book("y", null, 2026, "lese"), book("z", null, 2026, "merk")]);
-    expect(p).toContain("Skala: 3 Herzen = Liebling");
-    expect(p).toContain("- Dark Matter – Blake Crouch – 2026 – 1 Herz");
+    expect(p).toContain("Skala: 5 Sterne = Lieblingsbuch");
+    expect(p).toContain("- Dark Matter – Blake Crouch – 2026 – 1 Stern");
     expect(p).toContain("- x – ? – 2024 – abgebrochen");
     expect(p).toContain("Lese ich gerade:\n- y");
     expect(p).toContain("Merkliste:\n- z");
     const nur = recommendPrompt([{ ...book("a", 2), year: undefined }, book("b", 3), book("c", 1)]);
-    expect(nur).toContain("- a – ? – ? – 2 Herzen");
+    expect(nur).toContain("- a – ? – ? – 2 Sterne");
     expect(nur.indexOf("- b")).toBeLessThan(nur.indexOf("- c"));
     expect(nur).not.toContain("Merkliste");
   });
@@ -113,7 +118,7 @@ describe("Bücher", () => {
     expect(timeline(books.slice(0, 2), 2026)).toBeNull();
   });
 
-  it("beide gelesen nach Titel, uneinig erst ab 2 Herzen Unterschied", () => {
+  it("beide gelesen nach Titel, uneinig erst ab 3 Sternen Unterschied", () => {
     const mine = [{ ...book("Momo", 3), title: "Momo" }, { ...book("Gym", 1), title: "Gym" }, book("Nur ich", 2)];
     const r = bothRead(mine, [{ title: "momo", rating: 0 }, { title: "Gym", rating: 2 }]);
     expect(r.both.map((b) => [b.title, b.mine, b.theirs])).toEqual([["Momo", 3, 0], ["Gym", 1, 2]]);
@@ -163,9 +168,10 @@ describe("Bücher", () => {
     expect(bestMonth([...few, b("x", 2, { finished: "2026-01-01" })])).toBeNull();
   });
 
-  it("Buch des Jahres aus Lieblingen, sonst aus zwei Herzen", () => {
-    expect(crownChoices([book("a", 3), book("b", 2)]).map((b) => b.id)).toEqual(["a"]);
-    expect(crownChoices([book("b", 2), book("c", 1)]).map((b) => b.id)).toEqual(["b"]);
+  it("Buch des Jahres aus der besten Stufe, mindestens 3 Sterne", () => {
+    expect(crownChoices([book("a", 5), book("b", 4)]).map((b) => b.id)).toEqual(["a"]);
+    expect(crownChoices([book("b", 4), book("c", 3)]).map((b) => b.id)).toEqual(["b"]);
+    expect(crownChoices([book("c", 2), book("d", null)])).toEqual([]);
   });
 
   it("Einziger Kandidat ist automatisch Buch des Jahres, sonst nur das gekrönte", () => {
@@ -247,7 +253,7 @@ describe("Alle Jahre sortiert nach Autor", () => {
 
 describe("Lebenswerk", () => {
   it("fasst alle Jahre zusammen", () => {
-    const l = lifetime([book("a", 3, 2020), book("b", 0, 2021), book("c", 2, 2022), book("d", null, 2022, "merk")]);
+    const l = lifetime([book("a", 5, 2020), book("b", 0, 2021), book("c", 2, 2022), book("d", null, 2022, "merk")]);
     expect([l.year, l.read, l.aborted, l.highlights.length, l.books.length]).toEqual([0, 2, 1, 1, 3]);
   });
   it("zählt mehrfach gelesene Bücher nur einmal", () => {

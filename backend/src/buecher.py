@@ -1,4 +1,4 @@
-"""Bücher: Lese ich gerade, Merkliste, Gelesen mit 1 bis 3 Herzen (0 = abgebrochen).
+"""Bücher: Lese ich gerade, Merkliste, Gelesen mit 1 bis 5 Sternen (0 = abgebrochen).
 
 Titel, Autor, Cover und Erscheinungsdatum kommen von der DNB und Open Library (suche.py). Google Books ist nur
 Reserve: das Tageslimit ist klein. Den Schlüssel GOOGLE_BOOKS_KEY setzt der Deploy aus dem GitHub-Secret.
@@ -494,6 +494,16 @@ def key(user_id, book_id):
     return {"PK": f"USER#{user_id}", "SK": f"BOOK#{book_id}"}
 
 
+def stars(item):
+    """1 bis 5 Sterne, 0 = abgebrochen, None = nicht oder noch nicht neu bewertet.
+
+    rating sind die alten 1 bis 3 Herzen (bis 28.12.2026): nur Anzeige „bisher“ beim Neu-Bewerten, außer 0.
+    """
+    if item.get("stars") is not None:
+        return int(item["stars"])
+    return 0 if item.get("rating") == 0 else None
+
+
 def to_dto(item):
     return {
         "id": item["SK"].removeprefix("BOOK#"),
@@ -502,7 +512,8 @@ def to_dto(item):
         "cover": shown(item.get("cover")),
         "published": item.get("published"),
         "status": item["status"],
-        "rating": int(item["rating"]) if item.get("rating") is not None else None,
+        "rating": stars(item),
+        "oldHearts": int(item["rating"]) if stars(item) is None and item.get("rating") else None,
         "year": int(item["year"]) if item.get("year") is not None else None,
         "started": item.get("started"),
         "finished": item.get("finished"),
@@ -568,7 +579,7 @@ def add(user_id, body):
         return None
     old = table.get_item(Key=key(user_id, book_id)).get("Item")
     if old and (old["status"] == "gelesen" or old.get("reads")):
-        # Schon gelesen: nie überschreiben, sonst wären Herzen und Lesejahr weg
+        # Schon gelesen: nie überschreiben, sonst wären Sterne und Lesejahr weg
         if body["status"] == "lese":
             return update(user_id, book_id, {"again": True} if old["status"] == "gelesen" else {"status": "lese"})
         return to_dto(old)
@@ -600,10 +611,12 @@ def update(user_id, book_id, body):
         table.put_item(Item=item)
         return to_dto(item)
     status = body.get("status", item["status"])
-    rating = body.get("rating", item.get("rating"))
-    was = (item["status"], item.get("rating"))
-    if status not in STATUS or (status == "gelesen" and rating not in (0, 1, 2, 3)):
-        raise ValueError("status merk, lese oder gelesen, gelesen braucht rating 0 bis 3")
+    rating = body.get("rating", stars(item))
+    was = (item["status"], stars(item))
+    # Alte Bücher ohne Sterne bleiben änderbar (Cover, Seiten …), auch bevor sie neu bewertet sind
+    waiting = was == ("gelesen", None) and "rating" not in body
+    if status not in STATUS or (status == "gelesen" and rating not in range(6) and not waiting):
+        raise ValueError("status merk, lese oder gelesen, gelesen braucht rating 0 bis 5")
     item["status"] = status
     if cover := stored_cover(body.get("cover")):
         item["cover"] = cover
@@ -645,7 +658,8 @@ def update(user_id, book_id, body):
     if "crown" in body:
         crown(user_id, item, bool(body["crown"]), body.get("year"))
     if status == "gelesen":
-        item["rating"] = rating
+        if rating is not None:
+            item["stars"] = rating
         # Neu bewertet (auch Abbruch oder geändert): die anderen sehen es am Chip
         if was != ("gelesen", rating):
             item["rated_at"] = now()
@@ -667,6 +681,7 @@ def update(user_id, book_id, body):
     else:
         if not item.get("reads"):  # noch mal lesen: die eine Bewertung bleibt bis zum Korrigieren
             item.pop("rating", None)
+            item.pop("stars", None)
         item.pop("year", None)
         item.pop("year_unknown", None)
         item.pop("finished", None)

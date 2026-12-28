@@ -12,7 +12,7 @@ die Titel-Schlüssel beim selben Werk. Bücher ohne ISBN kommen nicht in den Poo
 Quellen je Feld (erste mit Wert gewinnt; Claude entscheidet nie über Metadaten):
 - ISBN, Titel, Autor:in, Originaltitel, Jahr, Seiten, Verlag, Gattung: DNB
 - Cover, Klappentext: DNB (alle Ausgaben), Cover sonst Open Library, beides zuletzt Google Books
-- Beliebtheit, Jahr der Erstausgabe: Open Library („will lesen“ + Bewertungen), dazu Herzen in Purl
+- Beliebtheit, Jahr der Erstausgabe: Open Library („will lesen“ + Bewertungen), dazu Sterne in Purl
 """
 
 import html

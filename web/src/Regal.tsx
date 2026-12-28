@@ -1,13 +1,12 @@
 import { useEffect, useState } from "react";
 
 import { errorText, type NookApi } from "./api";
-import { Hearts } from "./Buecher";
+import { StarList } from "./Sterne";
 import { ask, notify } from "./meldungen";
 import { BOOKS_CHANGED, fire, REGAL_CHANGED } from "./poll";
 import { decided, nextOpen, toImport } from "./regal";
 import type { BookHit, RegalItem } from "./types";
 
-const RATINGS = [1, 2, 3, 0] as const;
 const THIS_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 40 }, (_, i) => THIS_YEAR - i);
 
@@ -15,7 +14,7 @@ const YEARS = Array.from({ length: 40 }, (_, i) => THIS_YEAR - i);
 export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
   const [items, setItems] = useState<RegalItem[] | null>(null);
   const [at, setAt] = useState(0);
-  const [pick, setPick] = useState(false); // Lesejahr + Herzen
+  const [pick, setPick] = useState(false); // Lesejahr + Sterne
   const [year, setYear] = useState(0);
   const [find, setFind] = useState<{ q: string; hits: BookHit[] } | null>(null);
   const [busy, setBusy] = useState(false);
@@ -126,13 +125,7 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
                   {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
               </label>
-              <div className="regal-hearts">
-                {RATINGS.map((r) => (
-                  <button key={r} type="button" className="rate-btn" disabled={busy} onClick={() => save({ status: "gelesen", rating: r, year })}>
-                    <Hearts rating={r} big />
-                  </button>
-                ))}
-              </div>
+              <StarList disabled={busy} onRate={(rating) => save({ status: "gelesen", rating, year })} />
               <button type="button" className="link-muted" onClick={() => setPick(false)}>Zurück</button>
             </div>
           ) : (

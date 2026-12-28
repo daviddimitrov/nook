@@ -127,7 +127,7 @@ def test_ablehnen_und_entfernen(people):
 
 
 def gelesen(sub, bid, title, rating, year=2026, author="Eva Muster", pages=None):
-    item = {**buecher.key(sub, bid), "title": title, "author": author, "status": "gelesen", "rating": rating}
+    item = {**buecher.key(sub, bid), "title": title, "author": author, "status": "gelesen", "stars": rating}
     item |= {"year": year, **({"pages": pages} if pages else {})}
     buecher.table.put_item(Item=item)
 
@@ -284,12 +284,12 @@ def test_geliebt_und_unbekannt(people, monkeypatch):
     befreunden(david, judith, "u2", "u1")
     gelesen("u1", "a", "Eva", 2)
     gelesen("u2", "x", "Eva", 3)  # andere Ausgabe, bei mir gelesen
-    gelesen("u2", "m", "Merkbuch", 3)
-    gelesen("u2", "n", "Nur zwei", 2)
+    gelesen("u2", "m", "Merkbuch", 5)
+    gelesen("u2", "n", "Nur drei", 3)
     buecher.table.put_item(
         Item={**buecher.key("u1", "m"), "title": "Merkbuch", "author": "Eva Muster", "status": "merk"}
     )
-    gelesen("u2", "k", "Kennst du nicht", 3)
+    gelesen("u2", "k", "Kennst du nicht", 4)
     loved = david("GET", "/api/friends/u2/loved")[1]
     assert [b["title"] for b in loved] == ["Kennst du nicht"]  # Eva (gelesen), Merkbuch (gemerkt), 2 Herzen fallen raus
     assert david("GET", "/api/friends/u9/loved")[0] == 404
@@ -310,8 +310,8 @@ def test_uebersetzung_gleiches_werk_kein_tipp(people):
     david, judith, _ = people
     befreunden(david, judith, "u2", "u1")
     gelesen("u1", "a", "Der Report der Magd", 3, author="Margaret Atwood")
-    gelesen("u2", "x", "The Handmaid's Tale", 3, author="Margaret Atwood")
-    gelesen("u2", "y", "Oryx and Crake", 3, author="Margaret Atwood")
+    gelesen("u2", "x", "The Handmaid's Tale", 5, author="Margaret Atwood")
+    gelesen("u2", "y", "Oryx and Crake", 5, author="Margaret Atwood")
     for sub, bid, year in (("u1", "a", 1985), ("u2", "x", 1985), ("u2", "y", 2003)):
         buecher.table.update_item(
             Key=buecher.key(sub, bid), UpdateExpression="SET first_year = :y", ExpressionAttributeValues={":y": year}
@@ -389,7 +389,7 @@ def test_uebersetzung_ueber_open_library_werk(people, monkeypatch):
     david, judith, _ = people
     befreunden(david, judith, "u2", "u1")
     gelesen("u1", "a", "Der Report der Magd", 2, author="Margaret Atwood")
-    gelesen("u2", "x", "The Handmaid's Tale", 3, author="Margaret Atwood")
+    gelesen("u2", "x", "The Handmaid's Tale", 5, author="Margaret Atwood")
     assert david("GET", "/api/friends/u2/loved")[1] != []  # vor dem Nachtlauf noch kein Werk
     assert empfehlungen.nightly({"werke": 1}, None) == {"done": 0}
     assert [b["title"] for b in david("GET", "/api/friends/u2/common")[1]] == ["Der Report der Magd"]

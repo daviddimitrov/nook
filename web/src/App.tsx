@@ -1,23 +1,25 @@
 import { useEffect, useState } from "react";
 
-import { type NookApi } from "./api";
+import { cache, type NookApi } from "./api";
 import { Blasen } from "./Blasen";
 import { Buecher } from "./Buecher";
+import { unrated } from "./buecher";
 import { Einstellungen } from "./Einstellungen";
 import { Empfehlungen, utc } from "./Empfehlungen";
 import { Freigaben, Warten } from "./Freigaben";
 import { Freunde } from "./Freunde";
 import { Meldungen } from "./Meldungen";
 import { Monitoring, Zeile } from "./Monitoring";
+import { NeuBewerten } from "./NeuBewerten";
 import { Willkommen } from "./Willkommen";
 import { closeWelcome, ADMIN_USER, welcomeOpen } from "./willkommen";
 import { FRIENDS_CHANGED, POLL_MS } from "./poll";
-import type { RecsRun } from "./types";
+import type { Book, RecsRun } from "./types";
 
-type Page = "buecher" | "empfehlungen" | "freunde" | "einstellungen" | "admin" | "monitoring" | "freigaben";
-const TITLES: Record<Page, string> = { buecher: "Bücher", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", admin: "Admin", monitoring: "Monitoring", freigaben: "Freigaben" };
+type Page = "buecher" | "neu" | "empfehlungen" | "freunde" | "einstellungen" | "admin" | "monitoring" | "freigaben";
+const TITLES: Record<Page, string> = { buecher: "Bücher", neu: "Neu bewerten", empfehlungen: "Empfehlungen", freunde: "Freunde", einstellungen: "Einstellungen", admin: "Admin", monitoring: "Monitoring", freigaben: "Freigaben" };
 
-const PAGES: Record<string, Page> = { "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#admin": "admin", "#monitoring": "monitoring", "#freigaben": "freigaben" };
+const PAGES: Record<string, Page> = { "#neu-bewerten": "neu", "#empfehlungen": "empfehlungen", "#freunde": "freunde", "#einstellungen": "einstellungen", "#admin": "admin", "#monitoring": "monitoring", "#freigaben": "freigaben" };
 export const pageOf = (hash: string): Page => PAGES[hash] ?? "buecher";
 
 /** Kopfzeile mit Burger-Menü (Bücher, Freunde mit Zähler offener Anfragen, Einstellungen) und die Seite. */
@@ -31,6 +33,8 @@ export function App({ api }: { api: NookApi }) {
   // Gerade registriert (Willkommens-Merker): erst mal Warteseite, bis /me etwas anderes sagt
   const [pending, setPending] = useState(welcomeOpen);
   const [approvals, setApprovals] = useState<number | null>(null);
+  // Bücher, die noch auf Sterne warten: Menüpunkt, bis alle neu bewertet sind
+  const [open, setOpen] = useState(() => unrated(cache.get<Book[]>("books") ?? []).length);
   const loadMe = () =>
     api.me().then((m) => {
       setAdmin(m.name.toLowerCase() === ADMIN_USER);
@@ -118,6 +122,13 @@ export function App({ api }: { api: NookApi }) {
                   <i className="bi bi-book" />
                   <span>Bücher</span>
                 </a>
+                {open > 0 && (
+                  <a className={`side-link${page === "neu" ? " active" : ""}`} href="#neu-bewerten" onClick={() => setMenu(false)}>
+                    <i className="bi bi-star-fill" />
+                    <span>Neu bewerten</span>
+                    <span className="count mono">{open}</span>
+                  </a>
+                )}
                 <a className={`side-link${page === "freunde" ? " active" : ""}`} href="#freunde" onClick={() => setMenu(false)}>
                   <i className="bi bi-people-fill" />
                   <span>Freunde</span>
@@ -148,7 +159,7 @@ export function App({ api }: { api: NookApi }) {
               <h1>{TITLES[page]}</h1>
             </div>
           )}
-          {page === "buecher" ? <Buecher key={home} api={api} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
+          {page === "buecher" ? <Buecher key={home} api={api} onOpen={setOpen} /> : page === "neu" ? <NeuBewerten api={api} onOpen={setOpen} /> : page === "empfehlungen" ? <Empfehlungen api={api} /> : page === "freunde" ? (
             <Freunde api={api} />
           ) : page === "freigaben" ? (
             <Freigaben api={api} onChange={() => void loadMe()} />

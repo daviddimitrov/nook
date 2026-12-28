@@ -268,7 +268,7 @@ def same_book(a, b):
 
 def read(items):
     """Gelesene Bücher mit Bewertung (0 = abgebrochen zählt wie in Quarto mit)."""
-    return [i for i in items if i.get("rating") is not None and buecher.lesungen(i)]
+    return [i for i in items if buecher.stars(i) is not None and buecher.lesungen(i)]
 
 
 def common(mine, theirs):
@@ -306,7 +306,7 @@ def common_books(sub, other):
             seen.add(m["SK"])
             dto = buecher.to_dto(m)
             out.append({k: dto[k] for k in ("id", "title", "author", "cover")})
-            out[-1] |= {"mine": int(m["rating"]), "theirs": int(t["rating"])}
+            out[-1] |= {"mine": buecher.stars(m), "theirs": buecher.stars(t)}
     return out
 
 
@@ -319,7 +319,7 @@ def friends_rating(sub, book_id):
     for other, name in friend_ids(sub):
         for t in read(buecher.books_of(other)):
             if same_book(mine, t):
-                out.append({"id": other, "name": name, "avatar": avatar_of(other), "rating": int(t["rating"])})
+                out.append({"id": other, "name": name, "avatar": avatar_of(other), "rating": buecher.stars(t)})
                 break
     return sorted(out, key=lambda f: (-f["rating"], f["name"]))
 
@@ -349,23 +349,27 @@ def profile_books(sub, other):
     return [{k: dto[k] for k in DNA_FIELDS} for dto in map(buecher.to_dto, buecher.books_of(other))]
 
 
+# Ab so vielen Sternen zählt ein Buch als Tipp für Freunde (Davids Wahl 28.12.)
+LOVED = 4
+
+
 def loved_books(sub, other):
-    """Bücher mit 3 Herzen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
+    """Bücher mit 4 oder 5 Sternen beim Freund, die bei mir weder gelesen noch gemerkt noch am Lesen sind."""
     if not is_friend(sub, other):
         return None
     mine = buecher.books_of(sub)
     seen, out = set(), []
     for t in read(buecher.books_of(other)):
-        if int(t["rating"]) == 3 and t["SK"] not in seen and not any(same_book(m, t) for m in mine):
+        if buecher.stars(t) >= LOVED and t["SK"] not in seen and not any(same_book(m, t) for m in mine):
             seen.add(t["SK"])
             dto = buecher.to_dto(t)
-            out.append({k: dto[k] for k in ("id", "title", "author", "cover", "published", "genre", "pages")})
-    return sorted(out, key=lambda b: b["title"].lower())
+            out.append({k: dto[k] for k in ("id", "title", "author", "cover", "published", "genre", "pages", "rating")})
+    return sorted(out, key=lambda b: (-b["rating"], b["title"].lower()))
 
 
 def together(sub, year):
     """Für den Rückblick: je Freund die gemeinsam gelesenen Bücher des Jahres (year None = Lebenswerk, alle Jahre)
-    mit Herzen beider, dazu Seitenzahlen aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort
+    mit Sternen beider, dazu Seitenzahlen aller gelesenen (Stapel). Bei nicht gemeinsamen Büchern verrät die Antwort
     weder Titel noch Cover."""
 
     def in_year(items):
@@ -378,7 +382,7 @@ def together(sub, year):
     for other, name in friend_ids(sub):
         books = []
         for t in in_year(buecher.books_of(other)):
-            entry = {"rating": int(t["rating"]), "pages": int(t["pages"]) if t.get("pages") else None}
+            entry = {"rating": buecher.stars(t), "pages": int(t["pages"]) if t.get("pages") else None}
             if any(same_book(m, t) for m in mine):
                 m = next(m for m in mine if same_book(m, t))
                 entry |= {"id": t["SK"].removeprefix("BOOK#"), "title": m["title"], "author": m.get("author") or ""}
@@ -394,19 +398,19 @@ def together(sub, year):
 
 
 def share(sub, book_id, kind, to):
-    """Buch an ausgewählte Freunde teilen: lese (Lese ich gerade), bewertet (mit Herzen), merk (Merkliste)."""
+    """Buch an ausgewählte Freunde teilen: lese (Lese ich gerade), bewertet (mit Sternen), merk (Merkliste)."""
     if kind not in KINDS or not isinstance(to, list) or not to or len(to) > 100:
         raise ValueError("kind lese, bewertet oder merk, to: Liste von Freunden")
     book = get(buecher.key(sub, book_id))
     if book is None:
         return None
-    if book["status"] != KINDS[kind] or (kind == "bewertet" and not book.get("rating")):
+    if book["status"] != KINDS[kind] or (kind == "bewertet" and not buecher.stars(book)):
         raise ValueError("Passt nicht zum Stand des Buchs")
     targets = [t for t in dict.fromkeys(map(str, to)) if is_friend(sub, t)]
     if len(targets) != len(set(map(str, to))):
         raise ValueError("Nur an Freunde")
     snapshot = {k: book[k] for k in BOOK_FIELDS if book.get(k)}
-    rating = int(book["rating"]) if kind == "bewertet" else None
+    rating = buecher.stars(book) if kind == "bewertet" else None
     for t in targets:
         put_share(t, sub, kind, book_id, snapshot, rating)
     return len(targets)
@@ -421,7 +425,7 @@ def put_share(to, sub, kind, book_id, snapshot, rating=None):
         "kind": kind,
         "bookId": book_id,
         "book": snapshot,
-        "rating": rating,
+        "stars": rating,
         "at": buecher.now(),
         "expires": int(time.time()) + SHARE_DAYS * 86400,
     }
@@ -441,7 +445,7 @@ def shares(sub):
             "kind": i["kind"],
             "bookId": i["bookId"],
             "book": i["book"],
-            "rating": int(i["rating"]) if i.get("rating") is not None else None,
+            "rating": buecher.stars(i),
             "at": i["at"],
         }
         for i in reversed(items)

@@ -5,7 +5,7 @@ import { errorText, type NookApi } from "./api";
 import type { Book, Friend } from "./types";
 
 const KIND = { lese: "lese", gelesen: "bewertet", merk: "merk" } as const;
-const WHAT = { lese: "liest du gerade", bewertet: "mit deinen Herzen", merk: "auf deiner Merkliste" } as const;
+const WHAT = { lese: "liest du gerade", bewertet: "mit deinen Sternen", merk: "auf deiner Merkliste" } as const;
 
 /** Buch an ausgewählte Freunde teilen. Es gibt kein „Alle“: jede Person wird einzeln angehakt. */
 export function ShareSheet({ api, book, onClose, onSent }: { api: NookApi; book: Book; onClose: () => void; onSent: () => void }) {

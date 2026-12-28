@@ -176,7 +176,7 @@ def notify(user_id, title, body, url="/", tag="nook"):
 def read_in(books, year):
     """Hat im Jahr mindestens ein Buch fertig (bewertet oder abgebrochen), auch als frühere Lesung."""
     return any(
-        (b["status"] == "gelesen" and b.get("rating") is not None and b.get("year") == year)
+        (b["status"] == "gelesen" and buecher.stars(b) is not None and b.get("year") == year)
         or any(r.get("year") == year for r in b.get("reads", []))
         for b in books
     )

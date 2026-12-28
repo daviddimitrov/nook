@@ -8,8 +8,8 @@ import { notify } from "./meldungen";
 import type { BookHit } from "./types";
 import { fresh, STEPS } from "./willkommen";
 
-type Step = "lese" | "genres" | "raster" | "herzen";
-const COLORS: Record<Step, string> = { lese: "#5B2C8F", genres: "#2C5B8F", raster: "#1d6b66", herzen: "#8F2C6B" };
+type Step = "lese" | "genres" | "raster" | "sterne";
+const COLORS: Record<Step, string> = { lese: "#5B2C8F", genres: "#2C5B8F", raster: "#1d6b66", sterne: "#8F2C6B" };
 
 /** Willkommens-Interview (Entwurf A): Was liest du gerade, Lieblingsgenres, Schon gelesen?, Wie fandest du sie? */
 export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }) {
@@ -20,12 +20,12 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
   const [next, setNext] = useState<number | null>(0); // Listenplatz für den nächsten Abruf, null = Liste zu Ende
   const [loading, setLoading] = useState(false);
   const [batch, setBatch] = useState(0); // geladene Pakete (30, 60, 99)
-  const [read, setRead] = useState<Record<string, number | null>>({}); // googleId → Herzen (0 = abgebrochen, null = offen)
+  const [read, setRead] = useState<Record<string, number | null>>({}); // googleId → Sterne (0 = abgebrochen, null = offen)
   const [years, setYears] = useState<Record<string, number>>({}); // googleId → Lesejahr, 0 = unbekannt („Früher“)
   const [saving, setSaving] = useState(false);
 
   const checked = books.filter((b) => b.googleId in read);
-  const steps: Step[] = ["lese", "genres", "raster", ...(checked.length ? ["herzen" as const] : [])];
+  const steps: Step[] = ["lese", "genres", "raster", ...(checked.length ? ["sterne" as const] : [])];
   const step = steps[at];
   const open = checked.filter((b) => read[b.googleId] === null).length;
 
@@ -176,7 +176,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
         </>
       )}
 
-      {step === "herzen" && checked.length > 0 && (
+      {step === "sterne" && checked.length > 0 && (
         <>
           <h1 className="welcome-title">Wie fandest du sie?</h1>
           <Bewerten
