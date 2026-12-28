@@ -436,12 +436,12 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .br-story:has(.lr) { overflow: hidden; }
 .lr { position: relative; width: 100%; margin: auto 0; }
 .lr .br-s-eyebrow { margin-bottom: 14px; }
-.lr-board { position: relative; }
 .lr-row { display: flex; justify-content: center; align-items: flex-end; border-bottom: 4px solid #7B6CF6; box-shadow: 0 8px 14px -8px #7B6CF6; }
 /* Jedes Cover darf schrumpfen, dann überlappen sie; das letzte bleibt ganz sichtbar */
 .lr-row > span { flex: 0 1 calc(var(--w) + 5px); min-width: 0; }
 .lr-row > span:last-child { flex-shrink: 0; flex-basis: var(--w); }
-.lr-row .book-cover { width: var(--w); height: calc(var(--w) * 1.5); border-radius: 4px 4px 0 0; }
+/* Ebene am Cover statt am Brett: fliegende Cover liegen vor allen Brettern und vor den schon gelandeten */
+.lr-row .book-cover { position: relative; z-index: var(--z); width: var(--w); height: calc(var(--w) * 1.5); border-radius: 4px 4px 0 0; }
 .lr-board { --w: 36px; }
 .lr-board.n4 { --w: 52px; }
 .lr-board.n5 { --w: 72px; }

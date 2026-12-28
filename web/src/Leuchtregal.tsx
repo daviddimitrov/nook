@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, type CSSProperties } from "react";
 
 import { SHELVES } from "./buecher";
 import { Cover } from "./BuecherRueckblick";
@@ -73,7 +73,7 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
         </div>
       ))}
       {boards.map((s) => (
-        <div key={s.rating} data-n={s.rating} className={`lr-board n${s.rating}`} style={{ zIndex: s.rating }}>
+        <div key={s.rating} data-n={s.rating} className={`lr-board n${s.rating}`} style={{ "--z": s.rating } as CSSProperties}>
           <div className="lr-row">
             {s.books.slice(0, MAX).map((b) => (
               <span key={b.id}>
