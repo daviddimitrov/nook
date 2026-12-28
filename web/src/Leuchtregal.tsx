@@ -8,10 +8,10 @@ import type { Book } from "./types";
 
 // shortcut: höchstens 24 Cover je Brett (Lebenswerk), die Zahl daneben stimmt trotzdem
 const MAX = 24;
-/** Je Stufe 1 bis 5: Flugzeit eines Covers, Abstand zum nächsten und Obergrenze aller Abstände (ms). Wird je Stern langsamer (Davids Wunsch). */
+/** Je Stufe 1 bis 5: Flugzeit eines Covers und Abstand zum nächsten (ms), je Stern langsamer.
+ * Jedes Buch bekommt gleich viel Zeit, die Seite dauert also länger, je mehr Bücher im Regal stehen. */
 const FLY = [0, 1400, 1800, 2300, 3000, 4200];
 const GAP = [0, 150, 200, 260, 380, 700];
-const GAPS = [0, 600, 900, 1300, 1800, 2800];
 
 /** Rückblick: Regal mit einem Brett je Stufe. Die Cover fliegen Stufe für Stufe ins Bild und landen auf ihrem Brett, Lieblingsbücher zuletzt. */
 export function Leuchtregal({ title, books }: { title: string; books: Book[] }) {
@@ -19,7 +19,6 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
   const boards = SHELVES.filter((s) => (s.rating ?? 0) > 0)
     .map((s) => ({ name: s.name, rating: s.rating as number, books: books.filter((b) => b.rating === s.rating) }))
     .filter((s) => s.books.length);
-  const aborted = books.filter((b) => b.rating === 0).length;
   useLayoutEffect(() => {
     const el = ref.current;
     const stage = el?.closest(".br-story")?.getBoundingClientRect();
@@ -32,9 +31,9 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
     for (const { rating: n } of [...boards].reverse()) {
       const board = el.querySelector(`[data-n="${n}"]`) as HTMLElement;
       const covers = [...board.querySelectorAll<HTMLElement>(".lr-row .book-cover")];
-      const gap = Math.min(GAP[n], GAPS[n] / covers.length);
+      const gap = GAP[n];
       const end = t + FLY[n] + gap * (covers.length - 1);
-      run(el.querySelector(`[data-word="${n}"]`) as Element, [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none", offset: 0.2 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(1.15)" }], t, end - t);
+      run(el.querySelector(`[data-word="${n}"]`) as Element, [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none", offset: 0.2 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(1.15)" }], t, n === boards[0].rating ? FLY[n] : end - t); // oben auf dem Brett: weg sein, bevor das erste Cover landet
       covers.forEach((c, i) => {
         const r = c.getBoundingClientRect();
         const dx = cx - r.x - r.width / 2;
@@ -86,7 +85,6 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
           </div>
         </div>
       ))}
-      {aborted > 0 && <div className="lr-aborted">{aborted} abgebrochen</div>}
     </div>
   );
 }

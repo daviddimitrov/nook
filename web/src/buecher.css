@@ -447,6 +447,5 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .lr-board.n5 { --w: 72px; }
 .lr-board.n5 .book-cover { box-shadow: 0 0 24px color-mix(in srgb, var(--glow) 55%, transparent); }
 .lr-name { margin: 3px 0 9px; font-size: 11px; color: #C9B6E8; }
-.lr-aborted { font-size: 12px; color: #C9B6E8; }
 .lr-word { position: absolute; z-index: 6; top: 42px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: 0; pointer-events: none; }
 .lr-word b { font-size: 26px; }
