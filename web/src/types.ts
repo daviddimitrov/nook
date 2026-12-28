@@ -1,4 +1,4 @@
-/** Bücher (`buecher.py`): rating 1 bis 3 Herzen, 0 = abgebrochen. */
+/** Bücher (`buecher.py`): rating 1 bis 5 Sterne, 0 = abgebrochen. */
 export interface BookHit {
   googleId: string;
   title: string;
@@ -42,6 +42,8 @@ export interface Book {
   published?: string | null;
   status: "merk" | "lese" | "gelesen";
   rating?: number | null;
+  /** Alte 1 bis 3 Herzen, solange das Buch noch keine Sterne hat */
+  oldHearts?: number | null;
   year?: number | null;
   started?: string | null;
   finished?: string | null;
@@ -123,7 +125,7 @@ export interface CommonBook {
   theirs: number;
 }
 
-/** Vom Freund mit 3 Herzen bewertet, bei mir unbekannt */
+/** Vom Freund mit 4 oder 5 Sternen bewertet, bei mir unbekannt */
 export interface LovedBook {
   id: string;
   title: string;
@@ -132,6 +134,7 @@ export interface LovedBook {
   published?: string | null;
   genre?: string | null;
   pages?: number | null;
+  rating: number;
 }
 
 export type ShareKind = "lese" | "bewertet" | "merk" | "herz";
@@ -149,7 +152,7 @@ export interface Share {
   at: string;
 }
 
-/** Für den Rückblick: Bücher eines Freunds im Jahr. Nicht gemeinsam gelesene ohne Titel (nur Herzen und Seiten). */
+/** Für den Rückblick: Bücher eines Freunds im Jahr. Nicht gemeinsam gelesene ohne Titel (nur Sterne und Seiten). */
 export interface Partner {
   name: string;
   avatar?: string;
@@ -174,8 +177,8 @@ export interface Rec {
   band: number;
   /** Grund in einer Zeile (Laserschrift) */
   head: string;
-  /** Gründe als Säulen, Stärke 1–5; Freund:innen mit Namen und Herzen */
-  bars: { label: string; level: number; hearts: number; friend: boolean; avatar?: string }[];
+  /** Gründe als Säulen, Stärke 1–5; Freund:innen mit Namen und Sternen (fehlen in Listen vor dem 28.12.) */
+  bars: { label: string; level: number; stars?: number; friend: boolean; avatar?: string }[];
 }
 
 /** Monitoring für den Admin. Zeiten in UTC ohne Zone, errors null: CloudWatch antwortet nicht. */

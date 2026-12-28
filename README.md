@@ -1,6 +1,6 @@
 # Purl
 
-Bücher mit Freunden: Regal nach Herzen, Merkliste, Jahresrückblick, Teilen als Blasen.
+Bücher mit Freunden: Regal nach Sternen, Merkliste, Jahresrückblick, Teilen als Blasen.
 Läuft unter https://purl.daviddimitrov.de (früher Nook, https://nook.daviddimitrov.de leitet dorthin um).
 
 - `backend/`: Python-Lambdas (API, Anmeldung per Einladung, Session-Cookie)

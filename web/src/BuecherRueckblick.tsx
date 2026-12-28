@@ -5,6 +5,7 @@ import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
 import { authorOfYear, bestMonth, crownChoices, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { Leuchtregal } from "./Leuchtregal";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
 
@@ -82,39 +83,9 @@ function Fan({ books }: { books: Entry[] }) {
   );
 }
 
-/** beat: volle Herzen schlagen nacheinander von links kurz. */
-function Icon({ rating, beat = false }: { rating: number; beat?: boolean }) {
-  if (rating === 0)
-    return beat ? (
-      // ganzes Herz liegt über dem gebrochenen und verschwindet: das Herz bricht
-      <span className="br-s-icon broken break">
-        <i className="bi bi-heartbreak-fill" />
-        <i className="bi bi-heart-fill" />
-      </span>
-    ) : (
-      <i className="bi bi-heartbreak-fill br-s-icon broken" />
-    );
-  return (
-    <span className={`br-s-icon${beat ? " beat" : ""}`}>
-      {[1, 2, 3].map((n) => (
-        <i key={n} className={`bi ${n <= rating ? "bi-heart-fill" : "bi-heart"}`} />
-      ))}
-    </span>
-  );
-}
-
-export type Step = { rating: number; one: string; many: string };
-
-const STEPS: Step[] = [
-  { rating: 0, one: "Buch abgebrochen", many: "Bücher abgebrochen" },
-  { rating: 1, one: "Buch mit einem Herz", many: "Bücher mit einem Herz" },
-  { rating: 2, one: "Buch mit zwei Herzen", many: "Bücher mit zwei Herzen" },
-  { rating: 3, one: "Highlight mit drei Herzen", many: "Highlights mit drei Herzen" },
-];
-
 /** Jahresrückblick als Story über der Seite: je Seite 9 s oder Antippen (linkes Drittel zurück), nach der letzten schließt sie.
- * Leere Herz-Seiten fallen weg. lead: Seiten direkt nach dem Intro. hold: so viele letzte Seiten laufen nicht ab (dort wird gewählt und geteilt). */
-export function Rueckblick({ label, intro, lead = [], entries, steps, extra = [], hold = 0, onClose }: { label: string; intro: ReactNode; lead?: ReactNode[]; entries: Entry[]; steps: Step[]; extra?: ReactNode[]; hold?: number; onClose: () => void }) {
+ * hold: so viele letzte Seiten laufen nicht ab (dort wird gewählt und geteilt). */
+export function Rueckblick({ label, slides, hold = 0, onClose }: { label: string; slides: ReactNode[]; hold?: number; onClose: () => void }) {
   const [slide, setSlide] = useState(0);
   const page = useRef<HTMLDivElement>(null);
   const [ms, setMs] = useState(9000);
@@ -123,23 +94,6 @@ export function Rueckblick({ label, intro, lead = [], entries, steps, extra = []
     fitText(page.current);
     setMs(slideMs(animationEnds(page.current)));
   }, [slide]);
-  const slides = [
-    intro,
-    ...lead,
-    ...steps.flatMap((s) => {
-      const books = entries.filter((b) => b.rating === s.rating);
-      if (!books.length) return [];
-      return [
-        <>
-          <Icon rating={s.rating} beat />
-          <div className="br-s-num">{books.length}</div>
-          <div className="br-s-label">{books.length === 1 ? s.one : s.many}</div>
-          <Fan books={books} />
-        </>,
-      ];
-    }),
-    ...extra,
-  ];
   // Nach der letzten Seite bleibt die Story stehen: geschlossen wird nur über das X
   const next = () => setSlide(Math.min(slide + 1, slides.length - 1));
   const [paused, setPaused] = useState(false);
@@ -532,17 +486,16 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   return (
     <Rueckblick
       label={life ? "Lebenswerk" : `Jahresrückblick ${y.year}`}
-      intro={
-        <>
+      // Spannungsbogen: Mengen, wie das Jahr lief, Geschmack, dann das Regal mit den Bewertungen, ihr zwei, Buch des Jahres
+      slides={[
+        <Fragment key="intro">
           <div className="br-s-eyebrow">{life ? "Dein Lebenswerk" : `Dein Lesejahr ${y.year}`}</div>
           <div className="br-s-num">
             <Count to={y.read} />
           </div>
           <div className="br-s-label">{life ? "Bücher gesamt" : y.read === 1 ? "Buch gelesen" : "Bücher gelesen"}</div>
-        </>
-      }
-      // Spannungsbogen: Mengen, wie das Jahr lief, Geschmack, dann die Bewertungen bis zu den Highlights, ihr zwei, Buch des Jahres
-      lead={life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : [])] : [
+        </Fragment>,
+        ...(life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : [])] : [
         ...(pages ? pageSlides(pages, cm, compare) : []),
         ...(t ? [<Timeline key="t" t={t} />] : []),
         ...(month ? [<Feature key="m" eyebrow="Stärkster Lesemonat" value={month.month} label={`${month.books.length} Bücher fertig gelesen`} books={month.books} />] : []),
@@ -557,10 +510,8 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
               <TypSlide key="typ" typ={typ} year={y.year} />,
             ]
           : []),
-      ]}
-      entries={y.books}
-      steps={STEPS}
-      extra={[
+        ]),
+        ...(y.read ? [<Leuchtregal key="regal" title={life ? "Dein Regal" : `Dein Regal ${y.year}`} books={y.books} />] : []),
         ...(round
           ? [
               <Ranking key="rank" r={round} year={y.year} me={me} />,

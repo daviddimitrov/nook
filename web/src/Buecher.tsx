@@ -8,10 +8,11 @@ import { Blasen } from "./Blasen";
 import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
-import { countdown, daysText, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, daysText, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, unrated, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
 import { Scanner } from "./Scan";
+import { StarList, Stars, STUFEN } from "./Sterne";
 import { ShareSheet } from "./Teilen";
 import type { Book, BookHit, FriendRating } from "./types";
 
@@ -33,9 +34,8 @@ import "./buecher.css";
 
 const BOOKS = "books";
 const SEEN_KEY = "nook.rueckblick-gesehen";
-const RATING_NAMES = ["abgebrochen", "Okay", "Gut", "Liebling"];
+const NEW_KEY = "nook.neu-bewerten-zu";
 
-/** 1 bis 3 Herzen, 0 = gebrochenes Herz (abgebrochen). */
 /** Karte „So fanden es deine Freunde“ */
 function FriendList({ list }: { list: FriendRating[] }) {
   return (
@@ -45,7 +45,7 @@ function FriendList({ list }: { list: FriendRating[] }) {
         <div key={f.id} className="friend-rating">
           <Avatar id={f.avatar} size="xs" />
           <span>{gross(f.name)}</span>
-          {f.rating ? <Hearts rating={f.rating} /> : <span className="muted">abgebrochen</span>}
+          {f.rating ? <Stars rating={f.rating} /> : <span className="muted">abgebrochen</span>}
         </div>
       ))}
     </div>
@@ -65,23 +65,7 @@ function FriendRatings({ api, bookId, rating }: { api: NookApi; bookId: string; 
   return list.length ? <FriendList list={list} /> : null;
 }
 
-export function Hearts({ rating, big = false }: { rating: number; big?: boolean }) {
-  if (rating === 0)
-    return (
-      <span className={`hearts broken${big ? " big" : ""}`} aria-label="abgebrochen">
-        <i className="bi bi-heartbreak-fill" />
-      </span>
-    );
-  return (
-    <span className={`hearts${big ? " big" : ""}`} aria-label={`${rating} von 3 Herzen`}>
-      {[1, 2, 3].map((n) => (
-        <i key={n} className={`bi ${n <= rating ? "bi-heart-fill" : "bi-heart"}`} />
-      ))}
-    </span>
-  );
-}
-
-/** Bücher: Lese ich gerade, Merkliste, Regal nach Herzen. Suche über DNB und Open Library. */
+/** Bücher: Lese ich gerade, Merkliste, Regal nach Sternen. Suche über DNB und Open Library. */
 type YearView = number | "alle" | "frueher" | null;
 const yearOfHash = (): YearView => {
   const m = /^#jahr-(\d{4}|alle|frueher)$/.exec(window.location.hash);
@@ -90,15 +74,19 @@ const yearOfHash = (): YearView => {
 /** Auswahl fürs Lesejahr: die letzten 40 Jahre, 0 = unbekannt (steht dann unter „Früher“). */
 const YEAR_OPTIONS = [...Array.from({ length: 40 }, (_, i) => new Date().getFullYear() - i), 0];
 
-export function Buecher({ api }: { api: NookApi }) {
+/** onOpen: wie viele alte Bücher noch auf Sterne warten (für den Menüpunkt). */
+export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => void }) {
   const [items, setItems] = useState<Book[] | null>(() => cache.get<Book[]>(BOOKS));
+  const waiting = unrated(items ?? []);
+  useEffect(() => onOpen(waiting.length), [onOpen, waiting.length]);
+  const [newsClosed, setNewsClosed] = useState(() => localStorage.getItem(NEW_KEY) !== null);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<BookHit[] | "error" | null>(null);
   const [rate, setRateBook] = useState<Book | null>(null);
   const [covers, setCovers] = useState<BookHit[] | "loading" | "error" | null>(null);
   const [edit, setEdit] = useState<"rate" | "dur" | "pages" | "year" | null>(null);
   const [genreOpen, setGenreOpen] = useState<{ id: string; all: boolean } | null>(null); // aufgeklappte Genre-Wahl je Buch
-  // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Herzen es speichern
+  // Gelesenes nachtragen: Lesejahr und Tage wählen, bevor die Sterne es speichern
   const [late, setLate] = useState<{ year: number; days: string } | null>(null);
   // Buch-Menü ist eine eigene Seite (#buch-<id>), damit Zurück-Taste und Wischen-Zurück sie schließen
   const libScroll = useRef(0);
@@ -308,7 +296,7 @@ export function Buecher({ api }: { api: NookApi }) {
       .catch((e: unknown) => notify(errorText(e, "Hinzufügen hat nicht geklappt."), "e"));
   };
 
-  // „Habe ich gelesen“ bei einem Freundesbuch: Buchseite mit den Herzen öffnen, wie nach der Suche
+  // „Habe ich gelesen“ bei einem Freundesbuch: Buchseite mit den Sternen öffnen, wie nach der Suche
   useEffect(() => {
     const open = () => {
       const id = takeRate();
@@ -428,7 +416,7 @@ export function Buecher({ api }: { api: NookApi }) {
   );
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
-  const januar = years.find((y) => y.year === reviewYear());
+  const januar = years.find((y) => y.year === reviewYear() && y.books.length > 0);
   const markSeen = (y: BookYear) => {
     localStorage.setItem(SEEN_KEY, String(y.year));
     setSeen(y.year);
@@ -514,7 +502,7 @@ export function Buecher({ api }: { api: NookApi }) {
                 </div>
                 {old && (
                   <span className="read-before">
-                    <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} <Hearts rating={old.rating ?? 0} />
+                    <i className="bi bi-arrow-repeat" /> schon gelesen {old.year ?? "früher"} {old.rating != null && <Stars rating={old.rating} />}
                   </span>
                 )}
               </div>
@@ -546,7 +534,7 @@ export function Buecher({ api }: { api: NookApi }) {
         <Klappentext api={api} id={detail.googleId} title={detail.title} author={detail.author} fallback={detail.blurb} />
         {detailOld && (
           <span className="read-before">
-            <i className="bi bi-arrow-repeat" /> schon gelesen {detailOld.year ?? "früher"} <Hearts rating={detailOld.rating ?? 0} />
+            <i className="bi bi-arrow-repeat" /> schon gelesen {detailOld.year ?? "früher"} {detailOld.rating != null && <Stars rating={detailOld.rating} />}
           </span>
         )}
         <div className="ti-btns">
@@ -572,8 +560,8 @@ export function Buecher({ api }: { api: NookApi }) {
     </div>
   );
   // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk
-  const review = shown && shown.year < new Date().getFullYear() ? shown : alle && years.length > 0 ? lifetime(allReads) : null;
-  const reviewCard = review && (
+  const review = shown && shown.year < new Date().getFullYear() ? shown : alle ? lifetime(allReads) : null;
+  const reviewCard = review && review.books.length > 0 && (
     <button type="button" className="news-card br-card" onClick={() => setStory(review)}>
       <div className="news-fan">
         {(review.highlights.length >= 3 ? review.highlights : review.books).slice(0, 3).map((b, i) => (
@@ -599,7 +587,7 @@ export function Buecher({ api }: { api: NookApi }) {
         </button>
         {menu && (
           <div className="year-menu">
-            {[{ key: "heute", value: null, label: "Heute", count: "" }, { key: "alle", value: "alle" as const, label: "Alle Jahre", count: "" }, ...years.map((y) => ({ key: String(y.year), value: y.year, label: String(y.year), count: `${y.read} Bücher` })), ...(early.length ? [{ key: "frueher", value: "frueher" as const, label: "Früher", count: `${early.length} Bücher` }] : [])].map((o) => (
+            {[{ key: "heute", value: null, label: "Heute", count: "" }, { key: "alle", value: "alle" as const, label: "Alle Jahre", count: "" }, ...years.map((y) => ({ key: String(y.year), value: y.year, label: String(y.year), count: `${y.read + y.open} Bücher` })), ...(early.length ? [{ key: "frueher", value: "frueher" as const, label: "Früher", count: `${early.length} Bücher` }] : [])].map((o) => (
               <button
                 key={o.key}
                 type="button"
@@ -645,7 +633,7 @@ export function Buecher({ api }: { api: NookApi }) {
             <section key={s.name} className="shelf">
               <div className="section-head static">
                 <span>{s.name}</span>
-                <Hearts rating={s.rating} />
+                {s.rating !== null && <Stars rating={s.rating} />}
                 <span className="mono muted">{s.books.length}</span>
                 <span className="rule" />
               </div>
@@ -668,6 +656,35 @@ export function Buecher({ api }: { api: NookApi }) {
           {searchField}
 
           {items?.length === 0 && <div className="empty">Noch keine Bücher. Oben nach einem Buch suchen.</div>}
+
+          {waiting.length > 0 && !newsClosed && (
+            <div className="news-card">
+              <button
+                type="button"
+                className="news-x"
+                aria-label="Schließen"
+                onClick={() => {
+                  localStorage.setItem(NEW_KEY, "1");
+                  setNewsClosed(true);
+                }}
+              >
+                <i className="bi bi-x-lg" />
+              </button>
+              <div className="news-fan">
+                {waiting.slice(0, 3).map((b) => (
+                  <Cover key={b.id} src={b.cover} title={b.title} className="book-cover" />
+                ))}
+              </div>
+              <div>
+                <span className="news-tag">ACHTUNG</span>
+                <b>Neues Bewertungssystem</b>
+                <small>Bitte updaten, danke. {waiting.length === 1 ? "1 Buch wartet." : `${waiting.length} Bücher warten.`}</small>
+                <a className="news-go" href="#neu-bewerten">
+                  <i className="bi bi-star-fill" /> Neu bewerten
+                </a>
+              </div>
+            </div>
+          )}
 
           {/* Bis zum ersten Öffnen oder Schließen große Neu-Karte, danach der kleine Chip */}
           {januar && seen !== januar.year && (
@@ -806,14 +823,20 @@ export function Buecher({ api }: { api: NookApi }) {
             )}
             {rate.status === "gelesen" && (
               <button type="button" className="rate-now" aria-expanded={edit === "rate"} onClick={() => setEdit(edit === "rate" ? null : "rate")}>
-                <Hearts rating={rate.rating ?? 0} big />
-                <span>{RATING_NAMES[rate.rating ?? 0]}</span>
+                {rate.rating == null ? (
+                  <span>Neu bewerten</span>
+                ) : (
+                  <>
+                    <Stars rating={rate.rating} big />
+                    <span>{STUFEN[rate.rating].name}</span>
+                  </>
+                )}
               </button>
             )}
             {rate.status === "gelesen" && <FriendRatings api={api} bookId={rate.id} rating={rate.rating} />}
             {edit === "rate" && rate.status !== "gelesen" && rate.rating != null ? (
               <div className="small muted">
-                Bisher <Hearts rating={rate.rating} />. Stimmt das noch?
+                Bisher <Stars rating={rate.rating} />. Stimmt das noch?
               </div>
             ) : null}
             {late && edit === "rate" && (
@@ -835,19 +858,15 @@ export function Buecher({ api }: { api: NookApi }) {
               </div>
             )}
             {edit === "rate" && (
-              <div className="rate-grid">
-                {[3, 2, 1, 0].map((r) => (
-                  <button key={r} type="button" className={`rate-btn${rate.rating === r ? " active" : ""}`} onClick={() => {
-                      setEdit(null);
-                      const days = Number(late?.days);
-                      const extra = late ? { year: late.year, ...(Number.isInteger(days) && days > 0 && days < 3650 ? { days } : {}) } : {};
-                      change(rate, { status: "gelesen", rating: r, ...extra }, true); // Buchseite bleibt offen: dort steht, wie die Freunde es fanden
-                    }}>
-                    <Hearts rating={r} big />
-                    <span>{RATING_NAMES[r]}</span>
-                  </button>
-                ))}
-              </div>
+              <StarList
+                rating={rate.rating}
+                onRate={(r) => {
+                  setEdit(null);
+                  const days = Number(late?.days);
+                  const extra = late ? { year: late.year, ...(Number.isInteger(days) && days > 0 && days < 3650 ? { days } : {}) } : {};
+                  change(rate, { status: "gelesen", rating: r, ...extra }, true); // Buchseite bleibt offen: dort steht, wie die Freunde es fanden
+                }}
+              />
             )}
             {edit !== "rate" && <Klappentext api={api} id={rate.id} title={rate.title} author={rate.author} />}
             {edit === null || edit === "dur" || edit === "pages" || edit === "year" ? (

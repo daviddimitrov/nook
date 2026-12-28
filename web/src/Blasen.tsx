@@ -4,7 +4,7 @@ import { notify } from "./meldungen";
 import type { NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
 import { BuchKnoepfe } from "./BuchKnoepfe";
-import { Hearts } from "./Buecher";
+import { Stars } from "./Sterne";
 import { Klappentext } from "./Klappentext";
 import { Cover } from "./BuecherRueckblick";
 import { dropGoodreads, goodreadsBubble } from "./goodreads";
@@ -113,7 +113,7 @@ export function Blasen({ api, released = NO_BOOKS, onReleased }: { api: NookApi;
                 <Avatar id={x.avatar} size="s" />
                 <span>
                   <b>{gross(x.name)}</b>
-                  {x.kind === "bewertet" && x.rating != null ? <Hearts rating={x.rating} /> : <small>{TEXT[x.kind]}</small>}
+                  {x.kind === "bewertet" && x.rating != null ? <Stars rating={x.rating} /> : <small>{TEXT[x.kind]}</small>}
                 </span>
               </button>
             ) : (
@@ -146,7 +146,7 @@ export function Blasen({ api, released = NO_BOOKS, onReleased }: { api: NookApi;
             <Cover src={share.book.cover} title={share.book.title} className="book-cover rate-cover" />
             <div className="rate-title">{share.book.title}</div>
             <div className="media-where mono">{share.book.author}</div>
-            {share.kind === "bewertet" && share.rating != null && <Hearts rating={share.rating} big />}
+            {share.kind === "bewertet" && share.rating != null && <Stars rating={share.rating} big />}
             <Klappentext api={api} id={share.bookId} title={share.book.title} author={share.book.author ?? ""} />
             <BuchKnoepfe
               api={api}

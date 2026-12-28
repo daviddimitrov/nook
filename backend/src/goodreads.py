@@ -1,6 +1,6 @@
 """Goodreads-Import aus der CSV (goodreads_library_export.csv). Das Handy liest die Datei und schickt Pakete.
 
-Gelesene Bücher ohne Sterne kommen als „bewerten“ mit Treffer zurück und werden erst mit Herzen gespeichert
+Gelesene Bücher ohne Sterne kommen als „bewerten“ mit Treffer zurück und werden erst mit Sternen gespeichert
 (in Purl gibt es nichts Gelesenes ohne Bewertung). Je Buch: deutsche Ausgabe über Open Library (lang=de)
 und Google per ISBN, sonst die Ausgabe aus der Datei, sonst die normale Suche.
 Was schon in der Liste steht, wird übersprungen und nie überschrieben.
@@ -17,11 +17,6 @@ import suche
 
 MAX = 8  # Bücher je Aufruf, damit das API-Gateway (29 s) reicht
 SHELF = {"read": "gelesen", "currently-reading": "lese", "to-read": "merk"}
-
-
-def hearts(stars):
-    """5 Sterne = 3 Herzen, 4 = 2, 1 bis 3 = 1."""
-    return {5: 3, 4: 2}.get(stars, 1)
 
 
 def german(title, author):
@@ -78,8 +73,8 @@ def clean(raw):
         return None
     stars = raw.get("stars") if isinstance(raw.get("stars"), int) and 0 <= raw["stars"] <= 5 else 0
     rating = raw.get("rating")
-    if not (isinstance(rating, int) and not isinstance(rating, bool) and 0 <= rating <= 3):
-        rating = hearts(stars) if stars else None  # None: erst bewerten lassen
+    if not (isinstance(rating, int) and not isinstance(rating, bool) and 0 <= rating <= 5):
+        rating = stars or None  # None: erst bewerten lassen
     hit = raw.get("hit") if isinstance(raw.get("hit"), dict) and raw["hit"].get("googleId") else None
     return {
         "title": str(raw["title"]).strip()[:200],

@@ -32,22 +32,29 @@ export function genreChoices(b: Pick<Book, "genre" | "genres">): string[] {
 /** Allgemeine Genres, nur wenn nichts Spezifischeres passt. */
 export const FALLBACK_GENRES = ["Jugendbuch", "Gegenwartsroman"];
 
-export const SHELVES: { name: string; rating: number }[] = [
-  { name: "Lieblinge", rating: 3 },
-  { name: "Gut", rating: 2 },
-  { name: "Okay", rating: 1 },
+/** Regalbretter, beste zuerst; null = noch mit den alten Herzen, wartet aufs Neu-Bewerten. */
+export const SHELVES: { name: string; rating: number | null }[] = [
+  { name: "Lieblingsbücher", rating: 5 },
+  { name: "Sehr gut", rating: 4 },
+  { name: "Gut", rating: 3 },
+  { name: "Okay", rating: 2 },
+  { name: "Geht so", rating: 1 },
   { name: "Abgebrochen", rating: 0 },
+  { name: "Noch nicht neu bewertet", rating: null },
 ];
+
+/** Gelesene Bücher ohne Sterne (Bewertung vor dem 28.12.2026 waren Herzen), neueste zuerst. */
+export const unrated = (books: Book[]) => books.filter((b) => b.status === "gelesen" && b.rating == null).sort((a, b) => (b.year ?? 0) - (a.year ?? 0));
 
 /** Nachname zum Sortieren: letztes Wort des ersten Autors („Sarah Kuttner“, „A. B & C. D“ → erster). */
 export const authorKey = (author: string) => (author.split(/,| & | und /)[0].trim().split(/\s+/).pop() ?? "").toLowerCase();
 
 const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
 
-/** Gelesenes je Herzen-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
-export function shelves(books: Book[], byAuthor = false): { name: string; rating: number; books: Book[] }[] {
+/** Gelesenes je Sterne-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
+export function shelves(books: Book[], byAuthor = false): { name: string; rating: number | null; books: Book[] }[] {
   const read = books.filter((b) => b.status === "gelesen").sort(byAuthor ? authorThenYear : (a, b) => (b.year ?? 0) - (a.year ?? 0));
-  return SHELVES.map((s) => ({ ...s, books: read.filter((b) => b.rating === s.rating) })).filter((s) => s.books.length);
+  return SHELVES.map((s) => ({ ...s, books: read.filter((b) => (b.rating ?? null) === s.rating) })).filter((s) => s.books.length);
 }
 
 /** Jede Lesung als eigenes Buch fürs Regal und den Rückblick, alle mit der einen Bewertung des Buchs; n = wievielte Lesung.
@@ -175,21 +182,25 @@ export interface BookYear {
   year: number;
   read: number;
   aborted: number;
+  /** Noch nicht neu bewertet: zählt nur im Regal, nicht im Rückblick */
+  open: number;
   highlights: Book[];
   books: Book[];
 }
 
-/** Jahresrückblick je Lesejahr, neuestes zuerst: gelesen (1–3 Herzen), abgebrochen, Highlights (3 Herzen). */
+/** Jahresrückblick je Lesejahr, neuestes zuerst: gelesen (1–5 Sterne), abgebrochen, Highlights (5 Sterne). */
 export function yearReview(books: Book[]): BookYear[] {
-  const done = books.filter((b) => b.status === "gelesen" && b.year && b.rating != null);
+  const done = books.filter((b) => b.status === "gelesen" && b.year);
   const years = [...new Set(done.map((b) => b.year as number))].sort((a, b) => b - a);
   return years.map((year) => {
-    const inYear = done.filter((b) => b.year === year);
+    const all = done.filter((b) => b.year === year);
+    const inYear = all.filter((b) => b.rating != null);
     return {
       year,
       read: inYear.filter((b) => (b.rating ?? 0) > 0).length,
       aborted: inYear.filter((b) => b.rating === 0).length,
-      highlights: inYear.filter((b) => b.rating === 3),
+      open: all.length - inYear.length,
+      highlights: inYear.filter((b) => b.rating === 5),
       books: inYear,
     };
   });
@@ -202,7 +213,8 @@ export function lifetime(books: Book[]): BookYear {
     year: 0,
     read: done.filter((b) => (b.rating ?? 0) > 0).length,
     aborted: done.filter((b) => b.rating === 0).length,
-    highlights: done.filter((b) => b.rating === 3),
+    open: 0,
+    highlights: done.filter((b) => b.rating === 5),
     books: done,
   };
 }
@@ -215,7 +227,7 @@ export function reviewYear(now: number = Date.now()): number | null {
 
 /** Prompt für Claude: nächstes Buch finden aus Skala und allen Büchern (Titel – Autor – Lesejahr – Wertung). */
 export function recommendPrompt(books: Book[]): string {
-  const rating = (b: Book) => (b.rating === 0 ? "abgebrochen" : `${b.rating} ${b.rating === 1 ? "Herz" : "Herzen"}`);
+  const rating = (b: Book) => (b.rating == null ? "noch nicht bewertet" : b.rating === 0 ? "abgebrochen" : `${b.rating} ${b.rating === 1 ? "Stern" : "Sterne"}`);
   const line = (b: Book, what: string) => `- ${b.title} – ${b.author || "?"} – ${what}`;
   const read = books.filter((b) => b.status === "gelesen").sort((a, b) => (b.year ?? 0) - (a.year ?? 0) || (b.rating ?? 0) - (a.rating ?? 0));
   const reading = books.filter((b) => b.status === "lese");
@@ -224,7 +236,7 @@ export function recommendPrompt(books: Book[]): string {
     "Hilf mir, mein nächstes Buch zu finden. Ich lese nur auf Deutsch, schlag also Bücher vor, die es auf Deutsch gibt, mit deutschem Titel.",
     "Schau dir an, was mir gefallen hat und was nicht, erkläre kurz die Muster, die du siehst, und schlag mir 5 Bücher vor, jeweils mit einem Satz, warum sie zu mir passen. Keine Bücher, die unten schon stehen.",
     "",
-    "Skala: 3 Herzen = Liebling, 2 Herzen = gut, 1 Herz = okay, abgebrochen = nicht zu Ende gelesen, hat mir nicht gefallen.",
+    "Skala: 5 Sterne = Lieblingsbuch, 4 = sehr gut, 3 = gut, 2 = okay, 1 = geht so, abgebrochen = nicht zu Ende gelesen, hat mir nicht gefallen.",
     "",
     "Gelesen (Titel – Autor – Lesejahr – Wertung):",
     ...read.map((b) => line(b, `${b.year ?? "?"} – ${rating(b)}`)),
@@ -343,14 +355,14 @@ export function myCopy(books: Book[], hit: Ident): Book | undefined {
   return same.find((b) => b.status === "gelesen") ?? same[0];
 }
 
-/** Bücher, die ihr beide im Jahr gelesen habt (gleicher Titel), und das mit den verschiedensten Herzen (ab 2 Unterschied). */
+/** Bücher, die ihr beide im Jahr gelesen habt (gleicher Titel), und das mit den verschiedensten Sternen (ab 3 Unterschied). */
 export function bothRead(mine: Book[], theirs: { title: string; rating?: number | null }[]): { both: Shared[]; apart: Shared | null } {
   const both = mine.flatMap((m) => {
     const t = theirs.find((x) => same(x.title) === same(m.title));
     return t && m.rating != null && t.rating != null ? [{ title: m.title, cover: m.cover, mine: m.rating, theirs: t.rating }] : [];
   });
   const apart = [...both].sort((a, b) => Math.abs(b.mine - b.theirs) - Math.abs(a.mine - a.theirs))[0];
-  return { both, apart: apart && Math.abs(apart.mine - apart.theirs) >= 2 ? apart : null };
+  return { both, apart: apart && Math.abs(apart.mine - apart.theirs) >= 3 ? apart : null };
 }
 
 type Friend = { name: string; avatar?: string; books: { title: string; rating?: number | null }[] };
@@ -379,7 +391,7 @@ export function friendsRound(mine: Book[], friends: Friend[]) {
   return { ranking, together, podium, apart: apart as { name: string; title: string } | null };
 }
 
-/** Cover fürs Teilen-Bild: Highlights zuerst, dann nach Herzen, höchstens 5. */
+/** Cover fürs Teilen-Bild: Highlights zuerst, dann nach Sternen, höchstens 5. */
 export function shareFan(books: Book[]): Book[] {
   return books
     .filter((b) => (b.rating ?? 0) > 0)
@@ -406,10 +418,10 @@ export function topGenre(books: Book[]): { genre: string; books: Book[] } | null
   return top.books.length >= 2 ? { genre: top.key, books: top.books } : null;
 }
 
-/** Autor:in mit den meisten gelesenen Büchern (mindestens 2), bei Gleichstand mehr Herzen. */
+/** Autor:in mit den meisten gelesenen Büchern (mindestens 2), bei Gleichstand mehr Sterne. */
 export function authorOfYear(books: Book[]): { author: string; books: Book[] } | null {
-  const hearts = (list: Book[]) => list.reduce((n, b) => n + (b.rating ?? 0), 0);
-  const top = groups(liked(books).filter((b) => b.author), (b) => b.author).sort((a, b) => b.books.length - a.books.length || hearts(b.books) - hearts(a.books))[0];
+  const stars = (list: Book[]) => list.reduce((n, b) => n + (b.rating ?? 0), 0);
+  const top = groups(liked(books).filter((b) => b.author), (b) => b.author).sort((a, b) => b.books.length - a.books.length || stars(b.books) - stars(a.books))[0];
   return top && top.books.length >= 2 ? { author: top.key, books: top.books } : null;
 }
 
@@ -439,10 +451,10 @@ export function bestMonth(books: Book[]): { month: string; books: Book[] } | nul
   return top.books.length >= 2 ? { month: MONTHS[Number(top.key) - 1], books: top.books } : null;
 }
 
-/** Wahl fürs Buch des Jahres: Lieblinge, ohne Lieblinge die mit zwei Herzen. Bei nur einem Kandidaten gibt es nichts zu wählen. */
+/** Wahl fürs Buch des Jahres: die beste vergebene Stufe, mindestens 3 Sterne. Bei nur einem Kandidaten gibt es nichts zu wählen. */
 export function crownChoices(books: Book[]): Book[] {
-  const three = books.filter((b) => b.rating === 3);
-  return three.length ? three : books.filter((b) => b.rating === 2);
+  const best = Math.max(3, ...books.map((b) => b.rating ?? 0));
+  return books.filter((b) => b.rating === best);
 }
 
 /** Buch des Jahres: gekrönt, sonst der einzige Kandidat. */
@@ -458,7 +470,7 @@ export const sortNotes = (notes: BookNote[]) => [...notes].sort((a, b) => (a.pag
 
 /** Alle Bücher als CSV für Excel (Semikolon, BOM). Zellen mit = + - @ am Anfang bekommen ' davor (keine Formeln). */
 export function booksCsv(books: Book[], notes: BookNote[] = []): string {
-  const head = ["Titel", "Autor", "Status", "Herzen", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen", "Notizen und Zitate"];
+  const head = ["Titel", "Autor", "Status", "Sterne", "Lesejahr", "Begonnen", "Beendet", "Tage", "Seiten", "Genre", "Buch des Jahres", "Erschienen", "Früher gelesen", "Notizen und Zitate"];
   const cell = (v: unknown) => {
     const s = v === null || v === undefined ? "" : String(v);
     const safe = /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;

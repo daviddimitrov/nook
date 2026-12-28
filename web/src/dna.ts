@@ -47,7 +47,7 @@ export function spectra(all: Book[]): Spectrum[] {
     s("alt", "neu", map(mean(dated), (x) => scale(x, 1950, 2025))),
     s("Merkliste leer", "Merkliste voll", all.length ? scale(all.filter((b) => b.status === "merk").length, 0, 40) : null),
     s("einzeln", "parallel", map(parallelShare(done), (x) => clamp(x * 2))),
-    s("streng", "großzügig", map(mean(done.map((b) => b.rating ?? 0)), (x) => scale(x, 1.5, 3))),
+    s("streng", "großzügig", map(mean(done.map((b) => b.rating ?? 0)), (x) => scale(x, 2.5, 5))),
     s("Springer", "genre-treu", withGenre ? scale(Math.max(0, ...genres.values()) / withGenre, 0.15, 0.6) : null),
     s("Autoren", "Autorinnen", share(women)),
     s("deutsch", "international", share(lands)),

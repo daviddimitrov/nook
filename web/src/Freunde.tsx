@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ask, notify } from "./meldungen";
 import { cache, errorText, type NookApi } from "./api";
 import { Avatar, gross } from "./Avatar";
-import { Hearts } from "./Buecher";
+import { Stars } from "./Sterne";
 import { Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
 import { alsBuecher, neuesterTyp, paare, spectra } from "./dna";
@@ -57,11 +57,11 @@ function Profil({ api, friend, common }: { api: NookApi; friend: Friend; common:
                 <button type="button" className="car-open" aria-label={b.title} onClick={() => setBook(b)}>
                   <Cover src={b.cover} title={b.title} className="book-cover car-cover" />
                 </button>
-                <span className="car-hearts me">
-                  <Hearts rating={b.mine} />
+                <span className="car-stars me">
+                  <Stars rating={b.mine} />
                 </span>
-                <span className="car-hearts fr">
-                  <Hearts rating={b.theirs} />
+                <span className="car-stars fr">
+                  <Stars rating={b.theirs} />
                 </span>
               </div>
             ))}

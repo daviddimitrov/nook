@@ -124,7 +124,7 @@ def test_routen(profile):
     status, body = call("POST", "/api/books", {"googleId": "x1", "status": "lese", "title": "Dark Matter"})
     assert status == 201
     assert call("POST", "/api/books", {"googleId": "x2", "status": "gelesen"})[0] == 400
-    status, body = call("PUT", "/api/books/x1", {"status": "gelesen", "rating": 5})
+    status, body = call("PUT", "/api/books/x1", {"status": "gelesen", "rating": 6})
     assert status == 400
     assert call("PUT", "/api/books/nix", {"status": "merk"})[0] == 404
     assert [b["id"] for b in call("GET", "/api/books")[1]] == ["x1"]
@@ -611,3 +611,16 @@ def test_bekannter_tag_bleibt_ohne_google(monkeypatch):
     book = {**buecher.key(USER, "t"), "title": "T", "status": "merk", "published": "2027-01-12"}
     buecher.fill_releases([book])
     assert book["published"] == "2027-01-12"
+
+
+def test_old_hearts_wait_for_new_stars(db):
+    """Alte Herzen zählen nicht mehr als Bewertung, bleiben aber sichtbar; das Buch bleibt änderbar."""
+    old = {"title": "A", "author": "B", "status": "gelesen", "year": 2025}
+    buecher.table.put_item(Item={**buecher.key(USER, "h"), **old, "rating": 3})
+    buecher.table.put_item(Item={**buecher.key(USER, "x"), **old, "rating": 0})
+    b = buecher.update(USER, "h", {"pages": 200})
+    assert (b["rating"], b["oldHearts"], b["pages"], b["year"]) == (None, 3, 200, 2025)
+    b = buecher.update(USER, "h", {"status": "gelesen", "rating": 5})
+    assert (b["rating"], b["oldHearts"], b["year"]) == (5, None, 2025)
+    aborted = buecher.to_dto(buecher.table.get_item(Key=buecher.key(USER, "x"))["Item"])
+    assert (aborted["rating"], aborted["oldHearts"]) == (0, None)

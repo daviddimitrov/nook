@@ -4,7 +4,7 @@ Er bleibt bis Fertig oder Verwerfen.
 
 Datenmodell (PK USER#<sub>): REGAL#<id> mit title, author (vom Rücken gelesen),
 hit (BookHit oder fehlt), have (steht schon in der Liste),
-status (gelesen|lese|merk|nein, fehlt = noch offen), rating, year (0 = unbekannt).
+status (gelesen|lese|merk|nein, fehlt = noch offen), stars, year (0 = unbekannt).
 """
 
 import re
@@ -71,7 +71,12 @@ def list_items(user_id):
 
 
 def dto(item):
-    return {k: v for k, v in item.items() if k not in ("PK", "SK")} | {"id": item["SK"][6:]}
+    out = {k: v for k, v in item.items() if k not in ("PK", "SK", "stars", "rating")} | {"id": item["SK"][6:]}
+    if "stars" in item:
+        out["rating"] = item["stars"]
+    elif item.get("status") == "gelesen":
+        del out["status"]  # noch mit den alten Herzen entschieden: noch mal fragen
+    return out
 
 
 def add(user_id, items):
@@ -115,17 +120,17 @@ def update(user_id, item_id, body):
         if body["status"] not in (*STATUS, None):
             raise ValueError("status gelesen, lese, merk oder nein")
         item.pop("status", None)
-        item.pop("rating", None)
+        item.pop("stars", None)
         item.pop("year", None)
         if body["status"]:
             item["status"] = body["status"]
         if body["status"] == "gelesen":
             rating, year = body.get("rating"), body.get("year", 0)
-            if rating not in (0, 1, 2, 3) or isinstance(rating, bool):
-                raise ValueError("gelesen braucht rating 0 bis 3")
+            if rating not in range(6) or isinstance(rating, bool):
+                raise ValueError("gelesen braucht rating 0 bis 5")
             if year != 0 and not (isinstance(year, int) and 1900 < year <= int(buecher.today()[:4])):
                 raise ValueError("year: 0 (unbekannt) oder ein Jahr")
-            item["rating"], item["year"] = rating, year
+            item["stars"], item["year"] = rating, year
     if isinstance(body.get("hit"), dict) and body["hit"].get("googleId"):
         # „Per Titel suchen“: richtiges Buch statt Fehltreffer
         hit = hit_of(body["hit"])
@@ -147,9 +152,11 @@ def finish(user_id):
         hit, status = i.get("hit"), i.get("status")
         if not hit or status not in ("gelesen", "lese", "merk") or i.get("have"):
             continue
+        if status == "gelesen" and "stars" not in i:
+            continue
         if buecher.add(user_id, {**hit, "status": "lese" if status == "lese" else "merk"}):
             if status == "gelesen":
-                read = {"status": "gelesen", "rating": int(i["rating"]), "year": int(i["year"])}
+                read = {"status": "gelesen", "rating": int(i["stars"]), "year": int(i["year"])}
                 buecher.update(user_id, hit["googleId"], read)
             done += 1
     drop(user_id)

@@ -10,7 +10,7 @@ describe("spectra", () => {
   });
   it("dick, großzügig, Sachbuch, Merkliste", () => {
     const books = alsBuecher([
-      buch({ pages: 600, rating: 3, genre: "Sachbuch & Ratgeber" }),
+      buch({ pages: 600, rating: 5, genre: "Sachbuch & Ratgeber" }),
       { status: "merk" },
     ]);
     const v = Object.fromEntries(spectra(books).map((s) => [s.right, s.value]));

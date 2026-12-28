@@ -67,7 +67,7 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
     setYears(Object.fromEntries(toRate(out).map((r) => [r.hit.googleId, Number(r.row.read.slice(0, 4)) || 0])));
     setFinished(true);
   };
-  // Gelesen ohne Sterne: erst mit Herzen speichern, in Paketen wie beim Import
+  // Gelesen ohne Sterne: erst mit Sternen speichern, in Paketen wie beim Import
   const saveRated = async () => {
     setSaving(true);
     const todo = rate.map(({ row, hit }) => ({ ...row, hit, rating: ratings[hit.googleId] ?? 0, read: years[hit.googleId] ? `${years[hit.googleId]}/01/01` : "" }));
@@ -139,7 +139,7 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
             <small>goodreads_library_export.csv</small>
             <input type="file" accept=".csv,text/csv" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) void start(f); }} />
           </label>
-          <p className="gr-p small">Gelesen, Lese ich gerade und Merkliste kommen mit. 5 Sterne werden 3 Herzen, 4 Sterne 2, 1 bis 3 Sterne 1. Bücher ohne Sterne bewertest du danach. Das Lesedatum wird zum Lesejahr. Was schon in Purl steht, bleibt, wie es ist.</p>
+          <p className="gr-p small">Gelesen, Lese ich gerade und Merkliste kommen mit. Deine Sterne bleiben, wie sie sind. Bücher ohne Sterne bewertest du danach. Das Lesedatum wird zum Lesejahr. Was schon in Purl steht, bleibt, wie es ist.</p>
         </>
       )}
       {!rows && (

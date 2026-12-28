@@ -50,7 +50,7 @@ def marc(isbn, title, author, year=2026, orig=None, pages=None, genre="Fantasy",
 def book(db, sub, gid, title, author, rating, year=2026, genre="Fantasy", status="gelesen"):
     item = {"PK": f"USER#{sub}", "SK": f"BOOK#{gid}", "title": title, "author": author, "status": status}
     if status == "gelesen":
-        item |= {"rating": rating, "year": year, "genre": genre}
+        item |= {"stars": rating, "year": year, "genre": genre}
     db.put_item(Item=item)
 
 
@@ -69,7 +69,7 @@ class Bedrock:
         self.prompts.append(prompt)
         picks = [
             {"titel": t, "autor": a, "grund": f"Freundin mag {t}", "passt": 5, "neu": None}
-            for t, a in re.findall(r"^- (.+?) – (.+?) \(♥♥♥ von", prompt, re.M)
+            for t, a in re.findall(r"^- (.+?) – (.+?) \([A-Z]\w* ★", prompt, re.M)
         ]
         picks += [
             {"titel": t, "autor": a, "grund": f"Grund {t}", "passt": 4, "neu": n}
@@ -127,10 +127,10 @@ def welt(db, profile, netz, monkeypatch):
     for a, b in (("u1", "u2"), ("u2", "u1")):
         db.put_item(Item={"PK": f"USER#{a}", "SK": f"FRIEND#{b}", "name": "x"})
     for n in range(10):
-        book(db, "u1", f"g{n}", f"Gelesen {n}", "Anna Autor", 3 if n < 8 else 0)
+        book(db, "u1", f"g{n}", f"Gelesen {n}", "Anna Autor", 5 if n < 8 else 0)
         netz["dnb_hits"][f"tit=Gelesen and tit={n}"] = [marc(f"97830000000{n:02d}", f"Gelesen {n}", "Autor, Anna")]
     book(db, "u1", "m1", "Gemerkt", "Mia Merk", None, status="merk")
-    book(db, "u2", "j1", "Drachen", "Zoe Drache", 3)
+    book(db, "u2", "j1", "Drachen", "Zoe Drache", 5)
     db.put_item(Item={"PK": "USER#u1", "SK": "REC_NO#9783000000201", "title": "Nie wieder", "author": "Nina Nein"})
     netz["ol"].update({"Gelesen 2": "/works/OL2W", "Original Zwei": "/works/OL2W"})  # Übersetzung von „Gelesen 2“
     netz["dnb_hits"]["tit=Drachen"] = [marc("9783000000100", "Drachen", "Drache, Zoe")]
@@ -155,7 +155,7 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert why == {
         "band": 5,
         "head": "Freundin mag Drachen",
-        "bars": [{"label": "X", "level": 5, "hearts": 3, "friend": True, "avatar": freunde.avatar_of("u2")}],
+        "bars": [{"label": "X", "level": 5, "stars": 5, "friend": True, "avatar": freunde.avatar_of("u2")}],
         "release": None,
         "status": None,
     }
@@ -173,17 +173,17 @@ def test_liste_freunde_neuheiten_ohne_gelesenes(welt, db):
     assert bestseller["head"] == "Grund Bestseller" and bestseller["band"] == 4 and bestseller["bars"] == []
     # Der Berater sieht alles: Bewertungen samt Abbrüchen, Merkliste, Abgelehntes, Freundes-Lieblinge, Neuheiten
     (prompt,) = welt["bedrock"].prompts
-    assert "- Gelesen 8 – Anna Autor: abgebrochen" in prompt and "- Gelesen 0 – Anna Autor: ♥♥♥" in prompt
+    assert "- Gelesen 8 – Anna Autor: abgebrochen" in prompt and "- Gelesen 0 – Anna Autor: ★★★★★" in prompt
     assert "- Lieblingsgenres: Fantasy (8)\n" in prompt and "- Anteil Reihen: 0 %" in prompt
     assert "- Gemerkt – Mia Merk\n" in prompt and "- Nie wieder – Nina Nein\n" in prompt
-    assert "- Drachen – Zoe Drache (♥♥♥ von X)" in prompt and "] Bestseller – Nora Neu (" in prompt
+    assert "- Drachen – Zoe Drache (X ★★★★★)" in prompt and "] Bestseller – Nora Neu (" in prompt
     assert empfehlungen.stats["model"] == empfehlungen.ADVISORS[0][0]
     _, usd_in, usd_out = empfehlungen.ADVISORS[0]
     assert empfehlungen.stats["usd"] == pytest.approx(1000 * usd_in / 1e6 + 100 * usd_out / 1e6)
 
 
 def test_freunde_nur_mit_drei_herzen(welt, db):
-    book(db, "u2", "j1", "Drachen", "Zoe Drache", 2)
+    book(db, "u2", "j1", "Drachen", "Zoe Drache", 3)
     empfehlungen.build("u1", TODAY)
     assert "Drachen" not in {r["title"] for r in call("GET", "/api/recs")[1]}
 
@@ -507,7 +507,7 @@ def test_ignoriert_und_genres(welt, db, monkeypatch):
     empfehlungen.build("u1", TODAY)
     (prompt,) = welt["bedrock"].prompts
     assert "Lieblingsgenres (bevorzugen): Horror\nDiese Genres nie empfehlen: Fantasy\n" in prompt
-    assert "- Gelesen 0 – Anna Autor: ♥♥♥" not in prompt and "- Lieblingsgenres: Fantasy (7)\n" in prompt
+    assert "- Gelesen 0 – Anna Autor: ★★★★★" not in prompt and "- Lieblingsgenres: Fantasy (7)\n" in prompt
     assert "nichts deswegen empfehlen):\n- Gelesen 0 – Anna Autor\n" in prompt
     assert not any('fsw="Fantasy' in q for q in welt["dnb"])  # keine Fantasy-Neuheiten mehr
 
@@ -601,3 +601,11 @@ def test_termine_fuer_alle_merklisten(db, monkeypatch):
         db.put_item(Item={k: v for k, v in book.items() if v})
     assert empfehlungen.nightly({"termine": 1}, None) == {"termine": "Tag bei 1, Monat bei 1, nur Jahr bei 1"}
     assert [b["published"] for b in map(buecher.to_dto, buecher.books_of("u2"))] == ["2999-02", "2999", None]
+
+
+def test_nachtlauf_wartet_auf_neue_sterne(db):
+    book(db, "u1", "a", "Eva", "Anna Autor", None, status="gelesen")
+    db.update_item(Key=buecher.key("u1", "a"), UpdateExpression="SET rating = :r", ExpressionAttributeValues={":r": 3})
+    assert empfehlungen.waiting("u1")
+    buecher.update("u1", "a", {"status": "gelesen", "rating": 4})
+    assert not empfehlungen.waiting("u1")

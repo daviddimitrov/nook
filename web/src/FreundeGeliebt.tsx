@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 import { cache, type NookApi } from "./api";
 import { BuchKnoepfe } from "./BuchKnoepfe";
-import { Hearts } from "./Buecher";
+import { Stars } from "./Sterne";
 import { Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
 import { notify } from "./meldungen";
@@ -10,7 +10,7 @@ import type { Book, BookHit, LovedBook } from "./types";
 
 const hitOf = (b: LovedBook): BookHit => ({ googleId: b.id, title: b.title, author: b.author, cover: b.cover, published: b.published, genre: b.genre, pages: b.pages });
 
-/** Freundesprofil: Bücher, die der Freund mit 3 Herzen bewertet hat und die du nicht kennst. */
+/** Freundesprofil: Bücher, die der Freund mit 4 oder 5 Sternen bewertet hat und die du nicht kennst. */
 export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: string; name: string }) {
   const [books, setBooks] = useState<LovedBook[]>([]);
   const [open, setOpen] = useState<LovedBook | null>(null);
@@ -33,7 +33,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
   return (
     <>
       <div className="section-head static">
-        <span>{name} liebt es, du kennst es nicht</span>
+        <span>{name} empfiehlt, du kennst es nicht</span>
         <span className="rule" />
       </div>
       <div className="carousel">
@@ -54,7 +54,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
             <button type="button" className="rate-x" aria-label="Schließen" onClick={() => setOpen(null)}>
               <i className="bi bi-x-lg" />
             </button>
-            <div className="bubble-who">{name} liebt es</div>
+            <div className="bubble-who">{name} {open.rating === 5 ? "liebt es" : "findet es sehr gut"}</div>
             <Cover src={open.cover} title={open.title} className="book-cover rate-cover" />
             <div className="rate-title">{open.title}</div>
             <div className="muted small">
@@ -67,7 +67,7 @@ export function FreundeGeliebt({ api, friend, name }: { api: NookApi; friend: st
                 {open.pages && <span>{open.pages} Seiten</span>}
               </div>
             )}
-            <Hearts rating={3} big />
+            <Stars rating={open.rating} big />
             <Klappentext api={api} id={open.id} title={open.title} author={open.author} />
             <BuchKnoepfe
               api={api}
