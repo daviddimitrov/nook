@@ -756,8 +756,11 @@ def release_date(item):
 
     title, author = item["title"], item.get("author") or ""
     first = lambda r, tag, code: next(iter(marc(r, tag, code)), "")  # noqa: E731
-    months = [werke.release_of(first(r, "263", "a"), first(r, "264", "c")) for r in dnb_records(title, author)]
-    month = min(filter(None, months), default=None)
+    editions = [(first(r, "263", "a"), first(r, "264", "c")) for r in dnb_records(title, author)]
+    # Ohne geplanten Monat ist eine Ausgabe schon da: dann zählt das Taschenbuch vom nächsten Jahr nicht
+    out = [y[0] for plan, y in ((p, re.search(r"\d{4}", c)) for p, c in editions) if not plan and y]
+    out = [y for y in out if y <= today()[:4]]
+    month = min(out or filter(None, (werke.release_of(*e) for e in editions)), default=None)
     try:
         hits = [volume(v) for v in google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=20)]
     except (urllib.error.URLError, TimeoutError) as e:
@@ -768,18 +771,19 @@ def release_date(item):
 
 
 def fill_releases(items):
-    """Genauer Termin für noch nicht erschienene Bücher der Merkliste, je Buch einmal am Tag, bis der Tag feststeht.
+    """Genauer Termin für noch nicht erschienene Bücher der Merkliste, je Buch einmal am Tag (Termine verschieben sich).
     Ganz ohne Datum nur ein einziges Mal."""
     now = today()
 
     def due(i):
         p, seen = i.get("published"), i.get("release_lookup")
-        return i["status"] == "merk" and (len(p) < 10 and p >= now[: len(p)] and seen != now if p else not seen)
+        return i["status"] == "merk" and (p >= now[: len(p)] and seen != now if p else not seen)
 
     todo = [i for i in items if due(i)]
     for i, date in look(todo, release_date, "Erscheinungstermin", whole=True):
         i["release_lookup"] = now
-        i["published"] = date or i.get("published")
+        if date and not (i.get("published") or "").startswith(date):  # den Tag nicht gegen den Monat tauschen
+            i["published"] = date
         save(i)
 
 

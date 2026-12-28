@@ -725,6 +725,8 @@ def counts(today):
 def release_dates(today):
     """Einmal (28.12.): Erscheinungstermine für alle Merklisten. Nur Zahlen zurück, das Log ist öffentlich."""
     items = [i for sub in all_users("PROFILE") for i in buecher.books_of(sub)]
+    for i in items:
+        i.pop("release_lookup", None)  # auch heute schon Nachgeschlagenes: das nahm Taschenbuch-Termine (Gelbe Monster)
     buecher.fill_releases(items)
     dates = [i["published"] for i in items if i["status"] == "merk" and i.get("published")]
     known = [len(d) for d in dates if d >= today.isoformat()[: len(d)]]

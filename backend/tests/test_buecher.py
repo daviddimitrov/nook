@@ -588,5 +588,26 @@ def test_erscheinungstermin_monat_dann_tag(monkeypatch):
 def test_erschienene_buecher_werden_nicht_nachgeschlagen(monkeypatch):
     monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
     monkeypatch.setattr(buecher, "release_date", lambda item: pytest.fail("kein Nachschlagen"))
-    for published in ("2025", "2026-11", "2027-01-18"):
+    for published in ("2025", "2026-11", "2026-12-27"):
         buecher.fill_releases([{**buecher.key(USER, "o"), "title": "Alt", "status": "merk", "published": published}])
+
+
+def test_erschienenes_buch_nimmt_nicht_das_taschenbuch(monkeypatch):
+    """Gelbe Monster: Hardcover 2026 ist da, das Taschenbuch kommt im April 2027."""
+    monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
+    paperback = DNB_2027.replace("202701", "202704")
+    hardcover = '<datafield tag="264" ind1=" " ind2="1"><subfield code="c">2026</subfield></datafield>'
+    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: [paperback, hardcover])
+    monkeypatch.setattr(buecher, "google", lambda **params: [vol("p", "Gelbe Monster", "Clara L", "2027-04-19")])
+    book = {**buecher.key(USER, "g"), "title": "Gelbe Monster", "author": "Clara L", "status": "merk"}
+    for wrong in ("2027-04", "2027-04-19"):
+        buecher.fill_releases([{**book, "published": wrong}])
+        assert buecher.books_of(USER)[0]["published"] == "2026"
+
+
+def test_bekannter_tag_bleibt_ohne_google(monkeypatch):
+    monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
+    monkeypatch.setattr(buecher, "release_date", lambda item: "2027-01")
+    book = {**buecher.key(USER, "t"), "title": "T", "status": "merk", "published": "2027-01-12"}
+    buecher.fill_releases([book])
+    assert book["published"] == "2027-01-12"

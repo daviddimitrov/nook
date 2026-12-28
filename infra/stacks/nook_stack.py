@@ -311,12 +311,12 @@ class NookStack(Stack):
         # Einmal beim Deploy (28.12., David): Erscheinungstermine für alle Merklisten, Ergebnis als Zahlen im Log
         termine = cr.AwsCustomResource(
             self,
-            "Termine20261228",
+            "Termine20261228b",
             on_create=cr.AwsSdkCall(
                 service="Lambda",
                 action="invoke",
                 parameters={"FunctionName": recs_fn.function_name, "Payload": '{"termine": 1}'},
-                physical_resource_id=cr.PhysicalResourceId.of("termine-20261228"),
+                physical_resource_id=cr.PhysicalResourceId.of("termine-20261228b"),
                 output_paths=["Payload"],
             ),
             policy=invoke_recs,
