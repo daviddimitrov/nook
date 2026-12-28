@@ -91,7 +91,7 @@ describe("Bücher", () => {
 
   it("Merkliste: nächste Erscheinung zuerst, der Rest bleibt in Reihenfolge", () => {
     const merk = (id: string, published: string | null) => ({ ...book(id, null), status: "merk" as const, published });
-    expect(wishlist([merk("alt", "2020"), merk("spät", "2027-05-01"), merk("ohne", null), merk("bald", "2026-12-20"), book("gelesen", 3)], NOW).map((b) => b.id)).toEqual(["bald", "spät", "alt", "ohne"]);
+    expect(wishlist([merk("alt", "2020"), merk("jahr", "2027"), merk("monat", "2027-01"), merk("tag", "2027-01-20"), merk("ohne", null), merk("bald", "2026-12-20"), book("gelesen", 3)], NOW).map((b) => b.id)).toEqual(["bald", "tag", "monat", "jahr", "alt", "ohne"]);
   });
 
   it("seit wann ich lese und Countdown bis zum Erscheinen", () => {
@@ -99,7 +99,9 @@ describe("Bücher", () => {
     expect([daysSince("2026-12-13T07:00", NOW), daysSince("2026-12-12", NOW), daysSince("2026-12-20", NOW)]).toEqual([0, 1, 0]);
     expect([daysText("2026-12-13T07:00", NOW), daysText("2026-12-12", NOW), daysText("2026-12-03", NOW)]).toEqual(["heute", "1 Tag", "10 Tage"]);
     expect([countdown("2026-12-14", NOW), countdown("2026-12-25", NOW), countdown("2027-03-13", NOW)]).toEqual(["morgen", "noch 12 Tage", "in 3 Monaten"]);
-    expect([countdown("2026-12-13", NOW), countdown("2027", NOW), countdown(null, NOW)]).toEqual(["", "", ""]);
+    expect([countdown("2026-12-13", NOW), countdown("2026", NOW), countdown(null, NOW)]).toEqual(["", "", ""]);
+    expect([countdown("2026-12", NOW), countdown("2027-01", NOW), countdown("2026-11", NOW), countdown("2028-01", NOW), countdown("2027", NOW)]).toEqual(["im Dezember", "im Januar", "", "in 13 Monaten", "2027"]);
+    expect([publishedText("2027-01", NOW), publishedText("2026-11", NOW)]).toEqual(["erscheint im Januar 2027", "erschienen 2026"]);
   });
 
   it("Zeitleiste erst ab 3 Büchern mit Start und Ende, mit längster Pause", () => {
