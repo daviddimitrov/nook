@@ -1,5 +1,6 @@
 import io
 import json
+import urllib.error
 
 import pytest
 
@@ -549,3 +550,43 @@ def test_notizen_je_buch_nur_fuer_mich_und_weg_mit_dem_buch():
     assert len(call("GET", "/api/notes")[1]) == 1
     call("DELETE", "/api/books/sheet-0")
     assert call("GET", "/api/notes")[1] == []
+
+
+DNB_2027 = """<datafield tag="263" ind1=" " ind2=" "><subfield code="a">202701</subfield></datafield>
+<datafield tag="264" ind1=" " ind2="1"><subfield code="c">2027</subfield></datafield>"""
+
+
+def test_erscheinungstermin_monat_dann_tag(monkeypatch):
+    monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
+    monkeypatch.setattr(buecher, "dnb_records", lambda title, author: [DNB_2027])
+
+    def limit(**params):
+        raise urllib.error.URLError("429")
+
+    monkeypatch.setattr(buecher, "google", limit)
+    new = {
+        "googleId": "n1",
+        "title": "Neu",
+        "author": "A B",
+        "published": "2027",
+        "status": "merk",
+        "cover": "https://x/c",
+    }
+    assert buecher.add(USER, new)["published"] == "2027-01"  # Google gesperrt: der Monat reicht
+
+    found = [
+        vol("a", "Neu", "A B", "2027-03-01"),
+        vol("b", "Neu", "A B", "2027-01-18"),
+        vol("c", "Fremd", "C", "2027-01-02"),
+    ]
+    monkeypatch.setattr(buecher, "google", lambda **params: found)
+    assert buecher.list_books(USER)[0]["published"] == "2027-01"  # heute schon nachgesehen
+    monkeypatch.setattr(buecher, "today", lambda: "2026-12-29")
+    assert buecher.list_books(USER)[0]["published"] == "2027-01-18"  # Tag nur passend zum Monat der DNB
+
+
+def test_erschienene_buecher_werden_nicht_nachgeschlagen(monkeypatch):
+    monkeypatch.setattr(buecher, "today", lambda: "2026-12-28")
+    monkeypatch.setattr(buecher, "release_date", lambda item: pytest.fail("kein Nachschlagen"))
+    for published in ("2025", "2026-11", "2027-01-18"):
+        buecher.fill_releases([{**buecher.key(USER, "o"), "title": "Alt", "status": "merk", "published": published}])

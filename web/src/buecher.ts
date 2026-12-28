@@ -66,6 +66,7 @@ export function publishedText(published: string | null | undefined, now: number 
   if (!published) return "";
   const today = new Date(now).toISOString().slice(0, 10);
   if (published.length === 10 && published > today) return `erscheint ${fmtDate(published, true, now)}`;
+  if (published.length === 7 && published >= today.slice(0, 7)) return `erscheint im ${monthName(published)} ${published.slice(0, 4)}`;
   if (published.slice(0, 4) > today.slice(0, 4)) return `erscheint ${published.slice(0, 4)}`;
   return `erschienen ${published.slice(0, 4)}`;
 }
@@ -258,9 +259,18 @@ export function sinceText(started: string | null | undefined, now: number = Date
   return d === 1 ? "seit gestern" : `seit ${d} Tagen`;
 }
 
-/** Countdown bis zum Erscheinen, nur mit genauem Datum in der Zukunft: „morgen“, „noch 12 Tage“, „in 3 Monaten“. */
+const monthName = (ym: string) => new Date(`${ym}-01T00:00`).toLocaleDateString("de-DE", { month: "long" });
+
+/** Bis zum Erscheinen, so genau wie bekannt: „morgen“, „noch 12 Tage“, „in 3 Monaten“, nur Monat „im Januar“, nur Jahr „2027“. */
 export function countdown(published: string | null | undefined, now: number = Date.now()): string {
-  if (!published || published.length !== 10) return "";
+  if (!published) return "";
+  if (published.length === 4) return Number(published) > new Date(now).getFullYear() ? published : "";
+  if (published.length === 7) {
+    const m = (Number(published.slice(0, 4)) - new Date(now).getFullYear()) * 12 + Number(published.slice(5)) - 1 - new Date(now).getMonth();
+    if (m < 0) return "";
+    return m < 12 ? `im ${monthName(published)}` : `in ${m} Monaten`;
+  }
+  if (published.length !== 10) return "";
   const d = Math.round((midnight(published) - midnight(now)) / DAY);
   if (d <= 0) return "";
   if (d === 1) return "morgen";
@@ -270,7 +280,8 @@ export function countdown(published: string | null | undefined, now: number = Da
 
 /** Merkliste: bald Erscheinendes zuerst, das nächste ganz vorn. Danach alles andere in alter Reihenfolge. */
 export function wishlist(books: Book[], now: number = Date.now()): Book[] {
-  const key = (b: Book) => (countdown(b.published, now) ? String(b.published) : "9999-99-99");
+  // Ohne Tag hinter allen genauen Terminen desselben Monats, ohne Monat hinter allen des Jahres
+  const key = (b: Book) => (countdown(b.published, now) ? `${b.published}-99-99`.slice(0, 10) : "9999-99-99");
   return books.filter((b) => b.status === "merk").sort((a, b) => key(a).localeCompare(key(b)));
 }
 

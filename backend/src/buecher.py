@@ -584,7 +584,8 @@ def add(user_id, body):
         "started": now() if body["status"] == "lese" else None,
         "added": today(),
     }
-    table.put_item(Item={k: v for k, v in item.items() if v is not None})
+    save(item)
+    fill_releases([item])  # Countdown sofort, nicht erst beim nächsten Öffnen
     return to_dto(item)
 
 
@@ -749,6 +750,39 @@ def fill_first_years(items):
         save(i)
 
 
+def release_date(item):
+    """Erscheinungstermin: Monat aus der DNB (JJJJ-MM). Den Tag kennt sie nicht, der kommt von Google."""
+    import werke  # werke baut auf diesem Modul auf
+
+    title, author = item["title"], item.get("author") or ""
+    first = lambda r, tag, code: next(iter(marc(r, tag, code)), "")  # noqa: E731
+    months = [werke.release_of(first(r, "263", "a"), first(r, "264", "c")) for r in dnb_records(title, author)]
+    month = min(filter(None, months), default=None)
+    try:
+        hits = [volume(v) for v in google(q=f'intitle:"{title}" inauthor:"{author}"', maxResults=20)]
+    except (urllib.error.URLError, TimeoutError) as e:
+        print(f"Erscheinungstag {title}: {e}")  # Tageslimit: der Monat reicht, morgen neuer Versuch
+        hits = []
+    days = [h["published"] for h in hits if len(h["published"] or "") == 10 and matches(h, title, author)]
+    return min((d for d in days if d.startswith(month or item.get("published") or "")), default=month)
+
+
+def fill_releases(items):
+    """Genauer Termin für noch nicht erschienene Bücher der Merkliste, je Buch einmal am Tag, bis der Tag feststeht.
+    Ganz ohne Datum nur ein einziges Mal."""
+    now = today()
+
+    def due(i):
+        p, seen = i.get("published"), i.get("release_lookup")
+        return i["status"] == "merk" and (len(p) < 10 and p >= now[: len(p)] and seen != now if p else not seen)
+
+    todo = [i for i in items if due(i)]
+    for i, date in look(todo, release_date, "Erscheinungstermin", whole=True):
+        i["release_lookup"] = now
+        i["published"] = date or i.get("published")
+        save(i)
+
+
 def fill_works(items, limit=24):
     """Open-Library-Werk einmal je Buch (neu mit WORK_V), damit Übersetzungen als gleiches Buch zählen.
     Höchstens limit je Aufruf, damit die 29 s der API reichen; der Nachtlauf holt den Rest (limit None)."""
@@ -814,6 +848,7 @@ def list_books(user_id):
     fill_covers(user_id, books)
     fill_genres(books)
     fill_first_years(books)
+    fill_releases(books)
     fill_works(books)
     fill_pages(books)
     fill_authors(books)

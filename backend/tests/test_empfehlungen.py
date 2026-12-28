@@ -591,3 +591,13 @@ def test_dnb_cover_ueber_eigene_domain():
     url = "https://portal.dnb.de/opac/mvb/cover?isbn=9783446250659&size=l"
     assert buecher.shown(url) == "/opac/mvb/cover?isbn=9783446250659&size=l"
     assert buecher.shown("https://books.google.com/x") == "https://books.google.com/x" and buecher.shown(None) is None
+
+
+def test_termine_fuer_alle_merklisten(db, monkeypatch):
+    monkeypatch.setattr(buecher, "release_date", lambda item: {"A": "2999-01-18", "B": "2999-02"}.get(item["title"]))
+    for sub, title, published in (("u1", "A", "2999"), ("u2", "B", "2999"), ("u2", "C", "2999"), ("u2", "D", None)):
+        call("GET", "/api/me", sub=sub, name=sub)
+        book = {**buecher.key(sub, title), "title": title, "status": "merk", "published": published}
+        db.put_item(Item={k: v for k, v in book.items() if v})
+    assert empfehlungen.nightly({"termine": 1}, None) == {"termine": "Tag bei 1, Monat bei 1, nur Jahr bei 1"}
+    assert [b["published"] for b in map(buecher.to_dto, buecher.books_of("u2"))] == ["2999-02", "2999", None]
