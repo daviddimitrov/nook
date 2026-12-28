@@ -508,6 +508,7 @@ def to_dto(item):
         "finished": item.get("finished"),
         "days": int(item["days"]) if item.get("days") else None,
         "added": item.get("added"),
+        "out": bool(item.get("out")),  # gerade erschienen, Blase noch nicht angetippt
         "genre": item.get("genre") if item.get("genre") in GENRE_LIST else None,
         "genres": [g for g in item.get("genres", []) if g in GENRE_LIST],  # Top 3 laut KI, für die Genre-Knöpfe
         "firstYear": int(item["first_year"]) if item.get("first_year") else None,
@@ -639,6 +640,8 @@ def update(user_id, book_id, body):
             item["rec_ignore"] = True
         else:
             item.pop("rec_ignore", None)
+    if body.get("out") is False:  # Blase „erschienen“ angetippt; False statt weg, sonst käme sie morgen wieder
+        item["out"] = False
     if "crown" in body:
         crown(user_id, item, bool(body["crown"]), body.get("year"))
     if status == "gelesen":

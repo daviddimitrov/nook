@@ -8,7 +8,7 @@ import sys
 from pathlib import Path
 
 import jsii
-from aws_cdk import BundlingOptions, CfnOutput, Duration, ILocalBundling, RemovalPolicy, Stack
+from aws_cdk import BundlingOptions, CfnOutput, Duration, ILocalBundling, RemovalPolicy, Stack, TimeZone
 from aws_cdk import aws_apigatewayv2 as apigw
 from aws_cdk import aws_apigatewayv2_authorizers as authorizers
 from aws_cdk import aws_apigatewayv2_integrations as integrations
@@ -26,6 +26,8 @@ from aws_cdk import aws_route53 as route53
 from aws_cdk import aws_route53_targets as r53targets
 from aws_cdk import aws_s3 as s3
 from aws_cdk import aws_s3_deployment as s3deploy
+from aws_cdk import aws_scheduler as scheduler
+from aws_cdk import aws_scheduler_targets as scheduler_targets
 from aws_cdk import custom_resources as cr
 from constructs import Construct
 
@@ -249,6 +251,21 @@ class NookStack(Stack):
             "NewYear",
             schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
+        )
+        # Jeden Morgen um 9 (Ortszeit, auch im Sommer): Neuerscheinungen aus der Merkliste melden
+        releases_fn = function(
+            "ReleasesFn",
+            "push.releases",
+            {"TABLE_NAME": table.table_name, "GOOGLE_BOOKS_KEY": os.environ.get("GOOGLE_BOOKS_KEY", "")},
+            timeout=900,
+            layers=[crypto_layer],
+        )
+        table.grant_read_write_data(releases_fn)
+        scheduler.Schedule(
+            self,
+            "Releases",
+            schedule=scheduler.ScheduleExpression.cron(minute="0", hour="9", time_zone=TimeZone.of("Europe/Berlin")),
+            target=scheduler_targets.LambdaInvoke(releases_fn, retry_attempts=0),
         )
         # Einmal beim Deploy (21.12.): Testkonto „yes“ aufräumen, abgelehnt vor dem GONE-Fix (Davids Test)
         cr.AwsCustomResource(

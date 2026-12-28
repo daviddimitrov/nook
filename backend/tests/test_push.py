@@ -136,3 +136,53 @@ def test_neujahr_nur_wer_im_vorjahr_gelesen_hat(db, gesendet, monkeypatch):
     assert push.new_year(None, None) == {"sent": 2}
     assert sorted(e for e, _ in gesendet) == ["https://push.example/u1", "https://push.example/u2"]
     assert gesendet[0][1]["title"] == "Dein Jahr 2026 in Büchern"
+
+
+@pytest.mark.parametrize(
+    ("published", "added", "today", "out"),
+    [
+        ("2027-01-15", "2026-12-28", "2027-01-15", True),
+        ("2027-01-15", "2026-12-28", "2027-01-14", False),
+        ("2027-01-15", "2026-12-28", "2027-01-21", True),  # Lauf ausgefallen: nachholen
+        ("2027-01-15", "2026-12-28", "2027-01-22", False),
+        ("2027-01-15", "2027-01-15", "2027-01-15", False),  # beim Merken schon da
+        ("2027-04", "2026-12-28", "2027-04-30", False),
+        ("2027-04", "2026-12-28", "2027-05-01", True),
+        ("2026-12", "2026-11-28", "2027-01-01", True),
+        ("2026", "2025-12-28", "2027-01-01", False),
+        ("2027-13", "2026-12-28", "2027-01-01", False),
+        (None, None, "2027-01-01", False),
+    ],
+)
+def test_wann_ein_buch_als_erschienen_gilt(published, added, today, out):
+    book = {"status": "merk", "published": published, "added": added}
+    day = push.date.fromisoformat(today)
+    assert push.just_out(book, day) is out
+    assert not push.just_out({**book, "status": "lese"}, day)
+
+
+def test_neuerscheinung_meldet_einmal_und_blase_bleibt_bis_zum_antippen(db, gesendet, monkeypatch):
+    monkeypatch.setattr(push.buecher, "today", lambda: "2027-01-15")
+    monkeypatch.setattr(push.buecher, "release_date", lambda item: item.get("neu") or item["published"])
+    base = {"status": "merk", "published": "2027-01-15", "added": "2026-12-28"}
+    for u, books in {
+        "u1": {"a": {"title": "Eva"}, "b": {"title": "Alt", "published": "2020"}},
+        "u2": {"a": {"title": "Eva"}, "c": {"title": "Gym"}},
+        "u3": {"a": {"title": "Verschoben", "neu": "2027-02-20"}},
+    }.items():
+        db.put_item(Item={"PK": f"USER#{u}", "SK": "PROFILE"})
+        for b, extra in books.items():
+            db.put_item(Item={"PK": f"USER#{u}", "SK": f"BOOK#{b}", **base, **extra})
+        push.save_subscription(u, abo(u))
+    assert push.releases(None, None) == {"found": 3, "sent": 2}
+    texts = {e[-2:]: (m["title"], m["body"]) for e, m in gesendet}
+    assert texts == {
+        "u1": ("Eva", "Ist heute erschienen"),
+        "u2": ("2 Bücher deiner Merkliste sind da", "Eva, Gym"),
+    }
+    assert push.releases(None, None) == {"found": 0, "sent": 0}
+    out = lambda: {b["SK"]: push.buecher.to_dto(b)["out"] for b in push.buecher.books_of("u1")}  # noqa: E731
+    assert out() == {"BOOK#a": True, "BOOK#b": False}
+    assert push.buecher.update("u1", "a", {"out": False})["out"] is False
+    assert push.releases(None, None) == {"found": 0, "sent": 0}
+    assert out()["BOOK#a"] is False
