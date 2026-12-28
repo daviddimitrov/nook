@@ -860,6 +860,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
             {edit === "rate" && (
               <StarList
                 rating={rate.rating}
+                book={rate}
                 onRate={(r) => {
                   setEdit(null);
                   const days = Number(late?.days);

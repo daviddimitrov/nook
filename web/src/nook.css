@@ -365,7 +365,7 @@
 .demo-err { color: #ff8a8a; }
 /* Bewerten im Karussell (Willkommen, Goodreads, Neu bewerten) */
 .rc.rate { min-height: 0; margin: 0; }
-.rc.rate .rc-car { flex: none; height: min(22vh, 178px); }
+.rc.rate .rc-car { flex: none; height: min(18vh, 138px); }
 .rate-side { padding: 0; border: 0; background: none; }
 .rate-side .rc-cover { box-shadow: none; }
 .rc-dots i.done { background: #EC4FA8aa; }

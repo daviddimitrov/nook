@@ -180,7 +180,7 @@ export function Willkommen({ api, onDone }: { api: NookApi; onDone: () => void }
         <>
           <h1 className="welcome-title">Wie fandest du sie?</h1>
           <Bewerten
-            books={checked.map((h) => ({ id: h.googleId, title: h.title, author: h.author, cover: h.cover }))}
+            books={checked.map((h) => ({ id: h.googleId, title: h.title, author: h.author, cover: h.cover, genre: h.genre }))}
             ratings={read}
             years={years}
             onRate={(id, n) => setRead({ ...read, [id]: n })}

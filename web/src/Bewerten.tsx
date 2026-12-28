@@ -8,7 +8,7 @@ const NOW = new Date().getFullYear();
 /** Jahre: 0 = „Früher“ (unbekannt), dann dieses Jahr rückwärts 30 Jahre */
 const YEARS = [0, ...Array.from({ length: 30 }, (_, i) => NOW - i)];
 
-export type Rateable = { id: string; title: string; author: string; cover?: string | null; oldHearts?: number | null };
+export type Rateable = { id: string; title: string; author: string; cover?: string | null; genre?: string | null; oldHearts?: number | null };
 
 /** Gelesene Bücher bewerten, eins nach dem anderen im Karussell wie die Empfehlungen.
  * Sterne oder Abgebrochen tippen springt zum nächsten offenen Buch. Jahr vorher wählen, Standard Früher.
@@ -21,6 +21,7 @@ export function Bewerten({ books, ratings, years, onRate, onYear }: {
   onYear?: (id: string, year: number) => void;
 }) {
   const [at, setAt] = useState(0);
+  const [ratedAt, setRatedAt] = useState<Record<string, string>>({}); // hier bewertet: gleich Maßstab fürs nächste Buch
   const start = useRef<number | null>(null);
   const i = Math.min(at, books.length - 1);
   const b = books[i];
@@ -28,6 +29,7 @@ export function Bewerten({ books, ratings, years, onRate, onYear }: {
   const go = (to: number) => setAt(Math.max(0, Math.min(books.length - 1, to)));
   const rate = (n: number) => {
     onRate(b.id, n);
+    setRatedAt({ ...ratedAt, [b.id]: new Date().toISOString() });
     const next = [...books.keys()].map((k) => (i + 1 + k) % books.length).find((k) => k !== i && ratings[books[k].id] == null); // am Ende zurück zu Übersprungenen
     if (next !== undefined) setAt(next);
   };
@@ -81,7 +83,7 @@ export function Bewerten({ books, ratings, years, onRate, onYear }: {
           </div>
         </>
       )}
-      <StarList rating={ratings[b.id]} onRate={rate} />
+      <StarList rating={ratings[b.id]} book={b} recent={books.filter((x) => ratedAt[x.id]).map((x) => ({ ...x, rating: ratings[x.id], ratedAt: ratedAt[x.id] }))} onRate={rate} />
       {!onYear && (
         <div className="rate-nav">
           <button type="button" disabled={i === 0} onClick={() => go(i - 1)}>

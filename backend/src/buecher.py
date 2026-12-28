@@ -513,6 +513,7 @@ def to_dto(item):
         "published": item.get("published"),
         "status": item["status"],
         "rating": stars(item),
+        "ratedAt": item.get("rated_at"),
         "oldHearts": int(item["rating"]) if stars(item) is None and item.get("rating") else None,
         "year": int(item["year"]) if item.get("year") is not None else None,
         "started": item.get("started"),

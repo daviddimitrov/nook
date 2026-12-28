@@ -622,5 +622,6 @@ def test_old_hearts_wait_for_new_stars(db):
     assert (b["rating"], b["oldHearts"], b["pages"], b["year"]) == (None, 3, 200, 2025)
     b = buecher.update(USER, "h", {"status": "gelesen", "rating": 5})
     assert (b["rating"], b["oldHearts"], b["year"]) == (5, None, 2025)
+    assert b["ratedAt"]  # Reihenfolge der Vergleichsbücher beim Bewerten
     aborted = buecher.to_dto(buecher.table.get_item(Key=buecher.key(USER, "x"))["Item"])
     assert (aborted["rating"], aborted["oldHearts"]) == (0, None)
