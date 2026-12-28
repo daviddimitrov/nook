@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
+import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -55,6 +55,14 @@ describe("Bücher", () => {
       ["Abgebrochen", ["c"]],
       ["Noch nicht neu bewertet", ["alt"]],
     ]);
+  });
+
+  it("Vergleich beim Bewerten: gleiches Genre zuerst, neueste Bewertung zuerst, höchstens 3, nie das Buch selbst", () => {
+    const b = (id: string, ratedAt: string | null, genre: string, rating = 4) => ({ ...book(id, rating), ratedAt, genre });
+    const all = [b("alt", "2026-01-01", "Horror"), b("x", "2026-12-01", "Fantasy"), b("neu", "2026-05-01", "Horror"), b("y", null, "Fantasy"), b("selbst", "2026-12-02", "Horror"), b("fuenf", "2026-12-03", "Horror", 5)];
+    expect(compareWith(all, 4, { id: "selbst", genre: "Horror" }).map((x) => x.id)).toEqual(["neu", "alt", "x"]);
+    expect(compareWith(all, 4).map((x) => x.id)).toEqual(["selbst", "x", "neu"]);
+    expect(compareWith(all, 1)).toEqual([]);
   });
 
   it("Neu bewerten: nur Gelesenes ohne Sterne, Abgebrochene nicht, neueste zuerst", () => {

@@ -169,7 +169,7 @@ export function Goodreads({ api, onClose }: { api: NookApi; onClose: () => void 
           <h2 className="gr-h">Wie fandest du sie?</h2>
           <p className="gr-p">{rate.length} gelesene Bücher haben bei Goodreads keine Sterne.</p>
           <Bewerten
-            books={rate.map(({ hit }) => ({ id: hit.googleId, title: hit.title, author: hit.author, cover: hit.cover }))}
+            books={rate.map(({ hit }) => ({ id: hit.googleId, title: hit.title, author: hit.author, cover: hit.cover, genre: hit.genre }))}
             ratings={ratings}
             years={years}
             onRate={(id, n) => setRatings({ ...ratings, [id]: n })}

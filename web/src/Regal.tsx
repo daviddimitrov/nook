@@ -125,7 +125,7 @@ export function Regal({ api, onClose }: { api: NookApi; onClose: () => void }) {
                   {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
                 </select>
               </label>
-              <StarList disabled={busy} onRate={(rating) => save({ status: "gelesen", rating, year })} />
+              <StarList book={item.hit && { id: item.hit.googleId, genre: item.hit.genre }} disabled={busy} onRate={(rating) => save({ status: "gelesen", rating, year })} />
               <button type="button" className="link-muted" onClick={() => setPick(false)}>Zurück</button>
             </div>
           ) : (

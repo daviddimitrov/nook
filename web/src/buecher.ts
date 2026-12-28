@@ -51,6 +51,15 @@ export const authorKey = (author: string) => (author.split(/,| & | und /)[0].tri
 
 const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
 
+/** Vergleich beim Bewerten: bis zu 3 eigene Bücher dieser Stufe, gleiches Genre zuerst, darin neueste Bewertung zuerst. */
+export const compareWith = <T extends Pick<Book, "id" | "rating" | "ratedAt" | "genre">>(books: T[], rating: number, now?: { id: string; genre?: string | null }): T[] => {
+  const same = (b: T) => Number(!!now?.genre && b.genre === now.genre);
+  return books
+    .filter((b) => b.rating === rating && b.id !== now?.id)
+    .sort((a, b) => same(b) - same(a) || (b.ratedAt ?? "").localeCompare(a.ratedAt ?? ""))
+    .slice(0, 3);
+};
+
 /** Gelesenes je Sterne-Stufe, zuletzt Gelesenes zuerst. Leere Regale fallen weg. */
 export function shelves(books: Book[], byAuthor = false): { name: string; rating: number | null; books: Book[] }[] {
   const read = books.filter((b) => b.status === "gelesen").sort(byAuthor ? authorThenYear : (a, b) => (b.year ?? 0) - (a.year ?? 0));

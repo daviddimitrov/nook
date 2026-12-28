@@ -42,6 +42,8 @@ export interface Book {
   published?: string | null;
   status: "merk" | "lese" | "gelesen";
   rating?: number | null;
+  /** Wann zuletzt bewertet, für den Vergleich beim Bewerten */
+  ratedAt?: string | null;
   /** Alte 1 bis 3 Herzen, solange das Buch noch keine Sterne hat */
   oldHearts?: number | null;
   year?: number | null;
