@@ -53,6 +53,8 @@ export interface Book {
   genre?: string | null;
   /** Die drei passendsten Genres laut KI, Nische zuerst: Knöpfe im Buch-Menü */
   genres?: string[];
+  /** Merklisten-Buch ist erschienen, türkise Blase noch nicht angetippt */
+  out?: boolean;
   /** Buch des Jahres, höchstens eins je Lesejahr */
   crown?: boolean;
   /** Zählt nicht zum Geschmack für Empfehlungen */

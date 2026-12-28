@@ -33,6 +33,10 @@
 .bubble .hearts i { color: #FF8CCB; font-size: 11px; filter: none; }
 .bubble-cover, .bubble-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--pink); }
 .bubble-cover img, .bubble-cover > * { width: 100%; height: 100%; object-fit: cover; }
+.bubble.out-bubble { border-color: var(--glow); background: rgba(10, 48, 56, .94); box-shadow: 0 0 22px -2px var(--glow); }
+.out-bubble small { color: #A8F5E6; }
+.out-bubble b { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.out-bubble .bubble-icon { background: color-mix(in srgb, var(--glow) 25%, transparent); }
 .bubble-more { width: 40px; height: 40px; border-radius: 50%; border: 0; background: var(--pink); color: #fff; font: 800 14px var(--font); box-shadow: 0 0 20px var(--pink); }
 .rate-sheet.bubble-sheet { border-color: var(--pink) !important; box-shadow: 0 0 46px -6px var(--pink); }
 .bubble-who { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #FF8CCB; padding: 0 44px; text-align: center; }

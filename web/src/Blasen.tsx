@@ -9,18 +9,22 @@ import { Klappentext } from "./Klappentext";
 import { Cover } from "./BuecherRueckblick";
 import { dropGoodreads, goodreadsBubble } from "./goodreads";
 import { Goodreads } from "./Goodreads";
+import { daysSince } from "./buecher";
 import { FRIENDS_CHANGED, friendsChanged, POLL_MS, REGAL_CHANGED, REGAL_OPEN } from "./poll";
 import { Regal } from "./Regal";
 import { decided } from "./regal";
-import type { Person, RegalItem, Share } from "./types";
+import type { Book, Person, RegalItem, Share } from "./types";
 
 const MAX = 3;
 const TEXT = { lese: "liest gerade", bewertet: "hat bewertet", merk: "hat gemerkt", herz: "mag, dass du es geteilt hast" } as const;
 
 type Request = Person;
 
-/** Pink leuchtende Blasen rechts unten: geteilte Bücher und Freundschaftsanfragen. Höchstens drei, Rest als „+N“. */
-export function Blasen({ api }: { api: NookApi }) {
+const NO_BOOKS: Book[] = [];
+
+/** Leuchtende Blasen rechts unten: Freundschaftsanfragen und geteilte Bücher (pink), Erschienenes aus der Merkliste (türkis,
+ * nur auf der Bücherseite). Höchstens drei, Rest als „+N“. */
+export function Blasen({ api, released = NO_BOOKS, onReleased }: { api: NookApi; released?: Book[]; onReleased?: (b: Book) => void }) {
   const [shares, setShares] = useState<Share[]>([]);
   const [requests, setRequests] = useState<Request[]>([]);
   const [open, setOpen] = useState<Share | Request | null>(null);
@@ -56,7 +60,7 @@ export function Blasen({ api }: { api: NookApi }) {
     };
   }, [api]);
 
-  const items: (Share | Request)[] = [...requests, ...shares];
+  const items: (Share | Request | Book)[] = [...requests, ...released, ...shares];
   const shown = all ? items : items.slice(0, MAX);
   const done = (x: Share | Request) => {
     setOpen(null);
@@ -96,7 +100,15 @@ export function Blasen({ api }: { api: NookApi }) {
             </button>
           )}
           {shown.map((x) =>
-            "kind" in x ? (
+            "status" in x ? (
+              <button key={x.id} type="button" className="bubble out-bubble" onClick={() => onReleased?.(x)}>
+                <span className={x.cover ? "bubble-cover" : "bubble-icon"}>{x.cover ? <Cover src={x.cover} /> : <i className="bi bi-book" />}</span>
+                <span>
+                  <b>{x.title}</b>
+                  <small>ist {x.published && daysSince(x.published) === 0 ? "heute " : ""}erschienen</small>
+                </span>
+              </button>
+            ) : "kind" in x ? (
               <button key={x.id} type="button" className="bubble" onClick={() => setOpen(x)}>
                 <Avatar id={x.avatar} size="s" />
                 <span>

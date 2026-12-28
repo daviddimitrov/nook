@@ -37,7 +37,7 @@ function serverMessage(text: string): string | null {
 
 const id = (s: string) => encodeURIComponent(s);
 
-export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "genre" | "pages" | "year" | "days" | "recIgnore">> & { again?: boolean };
+export type BookPatch = Partial<Pick<Book, "status" | "rating" | "cover" | "started" | "finished" | "crown" | "genre" | "pages" | "year" | "days" | "recIgnore" | "out">> & { again?: boolean };
 
 export class NookApi {
   async request<T>(method: string, path: string, body?: unknown, retry = true): Promise<T> {

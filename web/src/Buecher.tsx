@@ -246,7 +246,15 @@ export function Buecher({ api }: { api: NookApi }) {
   useEffect(() => {
     load();
     window.addEventListener(BOOKS_CHANGED, load);
-    return () => window.removeEventListener(BOOKS_CHANGED, load);
+    // Neuerscheinungen: im Hintergrund offene App zeigt die Blase beim Zurückkehren oder mit der Mitteilung
+    const back = () => document.visibilityState === "visible" && load();
+    document.addEventListener("visibilitychange", back);
+    navigator.serviceWorker?.addEventListener("message", back);
+    return () => {
+      window.removeEventListener(BOOKS_CHANGED, load);
+      document.removeEventListener("visibilitychange", back);
+      navigator.serviceWorker?.removeEventListener("message", back);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
@@ -390,6 +398,7 @@ export function Buecher({ api }: { api: NookApi }) {
 
   const reading = (items ?? []).filter((b) => b.status === "lese");
   const wish = wishlist(items ?? []);
+  const released = wish.filter((b) => b.out);
   // Klappt erst mit „Cover tauschen“ auf: Kasten mit anderen Ausgaben, darunter „Cover entfernen“
   const coverPick = rate && covers && (
     <div className="cover-box">
@@ -745,7 +754,14 @@ export function Buecher({ api }: { api: NookApi }) {
       )}
 
 
-      <Blasen api={api} />
+      <Blasen
+        api={api}
+        released={released}
+        onReleased={(b) => {
+          setRate(b);
+          change(b, { out: false }, true);
+        }}
+      />
       {year === null && !rate && !story && <KiStern api={api} />}
 
       {sharing && <ShareSheet api={api} book={sharing} onClose={() => setSharing(null)} onSent={() => notify("Geteilt", "p")} />}

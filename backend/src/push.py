@@ -12,6 +12,7 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 
 from botocore.exceptions import ClientError
 from cryptography.hazmat.primitives import hashes, serialization
@@ -21,6 +22,7 @@ from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
 
 import buecher
+import empfehlungen
 from db import query_all, table
 
 VAPID_SUB = os.environ.get("VAPID_SUB", "mailto:noreply@daviddimitrov.de")
@@ -204,3 +206,55 @@ def new_year(event, context):
             )
     print(f"Neujahr: {sent} Mitteilungen an {len(subs)} Personen")
     return {"sent": sent}
+
+
+# ---------- Neuerscheinungen ----------
+
+RELEASE_DAYS = 7  # so lange holt der Lauf Verpasstes nach (Ausfall, Termin erst spät gefunden)
+
+
+def release_day(published):
+    """Ab wann ein Buch sicher da ist: der Tag selbst, bei nur bekanntem Monat der Erste danach, sonst None."""
+    published = published or ""
+    try:
+        if len(published) == 7:
+            return (date.fromisoformat(f"{published}-01") + timedelta(days=31)).replace(day=1)
+        return date.fromisoformat(published) if len(published) == 10 else None
+    except ValueError:
+        return None
+
+
+def just_out(book, today):
+    """Merklisten-Buch, das beim Merken noch nicht erschienen war, jetzt da ist und noch nicht gemeldet wurde."""
+    day = release_day(book.get("published"))
+    return (
+        book["status"] == "merk"
+        and "out" not in book
+        and day is not None
+        and (book.get("added") or "") < day.isoformat()
+        and today - timedelta(days=RELEASE_DAYS) < day <= today
+    )
+
+
+def releases(event, context):
+    """Jeden Morgen um 9: Mitteilung und Blase für Bücher der Merkliste, die jetzt erschienen sind."""
+    today = date.fromisoformat(buecher.today())
+    found = sent = 0
+    for sub in empfehlungen.all_users("PROFILE"):
+        books = buecher.books_of(sub)
+        buecher.fill_releases(books)  # verschobene Termine zuerst, sonst käme die Meldung zu früh
+        new = [b for b in books if just_out(b, today)]
+        if not new:
+            continue
+        for b in new:
+            b["out"] = True
+            buecher.save(b)
+        found += len(new)
+        titles = ", ".join(b["title"] for b in new)
+        if len(new) > 1:
+            sent += notify(sub, f"{len(new)} Bücher deiner Merkliste sind da", titles, tag="erschienen")
+        else:
+            when = "heute " if new[0]["published"] == today.isoformat() else ""
+            sent += notify(sub, titles, f"Ist {when}erschienen", tag="erschienen")
+    print(f"Neuerscheinungen: {found} Bücher, {sent} Mitteilungen")
+    return {"found": found, "sent": sent}
