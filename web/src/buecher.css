@@ -123,6 +123,16 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .book-mini.soon .book-cover { box-shadow: none; filter: grayscale(1) brightness(.9); }
 .book-mini .cover-days { left: 0; right: 0; bottom: 6px; padding-left: 14px; border-radius: 0 0 14px 14px; } /* ohne Rahmen, Cover hat hier 6px Abstand nach unten */
 .book-mini .cover-days :only-child { font-size: 16px; font-weight: 700; } /* nur ein Wort: Monat, Jahr oder „morgen“ */
+/* Stapel wie Karten in der Hand: alle liegen auf dem ersten Platz, --i dreht sie dahinter hervor. Offen laufen sie auf ihre Plätze. */
+.book-mini.soon { transform-origin: 92% 100%; transition: margin .35s cubic-bezier(.22, .61, .36, 1), transform .35s cubic-bezier(.22, .61, .36, 1); }
+.book-mini.soon .cover-days { transition: opacity .2s; }
+.stacked .soon { transform: rotate(calc(var(--i) * 5deg)) scale(calc(1 - var(--i) * .05)); }
+.stacked .soon ~ .soon { margin-left: -128px; } /* Breite 116 + Abstand 12 */
+.stacked .soon ~ .soon .cover-days { opacity: 0; }
+.stacked .soon:not(:has(+ .soon)) { margin-right: calc(var(--i) * 14px); }
+.stacked .soon .book-cover { box-shadow: 0 0 0 1px #ffffff30, 4px 6px 16px -2px #000c; }
+.stack-close { flex: 0 0 40px; height: 40px; margin-top: 67px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center; font-size: 17px; color: #fff; background: #ffffff1f; } /* mittig neben 174 px Cover */
+@media (prefers-reduced-motion: reduce) { .book-mini.soon, .book-mini.soon .cover-days { transition: none; } }
 /* Rückblick: Zeitleiste */
 .br-tl { position: relative; width: 100%; padding: 4px 0 22px; text-align: left; }
 .br-tl-month { position: absolute; bottom: 0; font-size: 10px; opacity: .55; }
