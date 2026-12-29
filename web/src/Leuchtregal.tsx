@@ -30,7 +30,7 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
     let t = 500;
     for (const { rating: n } of [...boards].reverse()) {
       const board = el.querySelector(`[data-n="${n}"]`) as HTMLElement;
-      const covers = [...board.querySelectorAll<HTMLElement>(".lr-row .book-cover")];
+      const covers = [...board.querySelectorAll<HTMLElement>(".lr-cover")];
       const gap = GAP[n];
       const end = t + FLY[n] + gap * (covers.length - 1);
       run(el.querySelector(`[data-word="${n}"]`) as Element, [{ opacity: 0, transform: "scale(.7)" }, { opacity: 1, transform: "none", offset: 0.2 }, { opacity: 1, offset: 0.65 }, { opacity: 0, transform: "scale(1.15)" }], t, n === boards[0].rating ? FLY[n] : end - t); // oben auf dem Brett: weg sein, bevor das erste Cover landet
@@ -76,7 +76,10 @@ export function Leuchtregal({ title, books }: { title: string; books: Book[] }) 
           <div className="lr-row">
             {s.books.slice(0, MAX).map((b) => (
               <span key={b.id}>
-                <Cover src={b.cover} title={b.title} eager />
+                {/* Es fliegt die Hülle: Lädt ein Cover nicht, tauscht Cover das Bild gegen die Titelfläche, die Animation wäre weg */}
+                <div className="lr-cover">
+                  <Cover src={b.cover} title={b.title} eager />
+                </div>
               </span>
             ))}
           </div>
