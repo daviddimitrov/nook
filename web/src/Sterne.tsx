@@ -30,11 +30,11 @@ export function Stars({ rating, big = false }: { rating: number; big?: boolean }
   );
 }
 
-export type Rated = Pick<Book, "id" | "title" | "cover" | "rating" | "ratedAt" | "genre">;
+export type Rated = Pick<Book, "id" | "title" | "author" | "cover" | "rating" | "ratedAt" | "genre">;
 
 /** Bewerten: ein Regalbrett je Stufe mit eigenen Büchern als Maßstab (ohne Bücher steht der Satz da), ein Tipp stellt das Buch dazu.
  * book: das Buch, um das es geht. recent: gerade bewertet, aber noch nicht in der gespeicherten Liste. */
-export function StarList({ rating, book, recent = [], disabled, onRate }: { rating?: number | null; book?: { id: string; genre?: string | null }; recent?: Rated[]; disabled?: boolean; onRate: (n: number) => void }) {
+export function StarList({ rating, book, recent = [], disabled, onRate }: { rating?: number | null; book?: { id: string; author: string; genre?: string | null }; recent?: Rated[]; disabled?: boolean; onRate: (n: number) => void }) {
   const saved = (cache.get<Book[]>("books") ?? []).filter((b) => b.status === "gelesen" && !recent.some((r) => r.id === b.id));
   return (
     <div className="star-list">

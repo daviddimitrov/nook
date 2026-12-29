@@ -60,9 +60,12 @@ describe("Bücher", () => {
   it("Vergleich beim Bewerten: gleiches Genre zuerst, neueste Bewertung zuerst, höchstens 3, nie das Buch selbst", () => {
     const b = (id: string, ratedAt: string | null, genre: string, rating = 4) => ({ ...book(id, rating), ratedAt, genre });
     const all = [b("alt", "2026-01-01", "Horror"), b("x", "2026-12-01", "Fantasy"), b("neu", "2026-05-01", "Horror"), b("y", null, "Fantasy"), b("selbst", "2026-12-02", "Horror"), b("fuenf", "2026-12-03", "Horror", 5)];
-    expect(compareWith(all, 4, { id: "selbst", genre: "Horror" }).map((x) => x.id)).toEqual(["neu", "alt", "x"]);
+    expect(compareWith(all, 4, { id: "selbst", author: "", genre: "Horror" }).map((x) => x.id)).toEqual(["neu", "alt", "x"]);
     expect(compareWith(all, 4).map((x) => x.id)).toEqual(["selbst", "x", "neu"]);
     expect(compareWith(all, 1)).toEqual([]);
+    const by = (id: string, author: string, ratedAt: string, genre: string) => ({ ...b(id, ratedAt, genre), author });
+    const mix = [by("genre", "Anna Seghers", "2026-12-01", "Fantasy"), by("alt", "Joanne K. Rowling", "2026-01-01", "Krimi"), by("neu", "Tom Fletcher, J.K. Rowling", "2026-02-01", "Krimi"), by("fremd", "Peter Rowling", "2026-12-02", "Krimi")];
+    expect(compareWith(mix, 4, { id: "z", author: "J. K. Rowling", genre: "Fantasy" }).map((x) => x.id)).toEqual(["neu", "alt", "genre"]);
   });
 
   it("Neu bewerten: nur Gelesenes ohne Sterne, Abgebrochene nicht, neueste zuerst", () => {
