@@ -774,7 +774,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
                     <div key={b.id} className={`book-mini${soon ? " soon" : ""}`}>
                       <button type="button" className="book-mini-cover" aria-label={`${b.title} öffnen${soon ? `, erscheint ${soon}` : ""}`} onClick={() => setRate(b)}>
                         <Cover src={b.cover} title={b.title} eager />
-                        {soon && <CoverDays text={soon} />}
+                        {soon && <CoverDays text={soon.replace(/^(noch|im) /, "")} />}
                       </button>
                     </div>
                   );
