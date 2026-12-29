@@ -18,13 +18,13 @@ function Autor({ a }: { a: Award }) {
   );
 }
 
-/** Lebenswerk-Rückblick: die ersten drei Auszeichnungen, die erste groß. */
+/** Lebenswerk-Rückblick: eine Seite mit bis zu sechs Auszeichnungen. */
 export function AutorenTop({ list }: { list: Award[] }) {
   return (
     <>
       <div className="br-s-eyebrow">Deine liebsten Autoren</div>
       <div className="au-top">
-        {list.slice(0, 3).map((a) => (
+        {list.map((a) => (
           <Autor key={a.title} a={a} />
         ))}
       </div>

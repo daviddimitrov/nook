@@ -478,6 +478,8 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
   const favorites = life ? favoriteWriters(y.books) : [];
+  // Höchstens 6 Auszeichnungen je Seite, zwei Seiten gleich voll
+  const perPage = favorites.length > 6 ? Math.ceil(favorites.length / 2) : 6;
   const time = timeTravel(y.books);
   const typ = lesetyp(y.books, life);
   const choices = life ? [] : crownChoices(y.books);
@@ -503,7 +505,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
           </div>
           <div className="br-s-label">{life ? "Bücher gesamt" : y.read === 1 ? "Buch gelesen" : "Bücher gelesen"}</div>
         </Fragment>,
-        ...(life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : []), ...(favorites.length ? [<AutorenTop key="autoren" list={favorites} />] : [])] : [
+        ...(life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : []), ...(favorites.length ? [<AutorenTop key="autoren" list={favorites.slice(0, perPage)} />] : []), ...(favorites.length > perPage ? [<AutorenTop key="autoren2" list={favorites.slice(perPage)} />] : [])] : [
         ...(pages ? pageSlides(pages, cm, compare) : []),
         ...(t ? [<Timeline key="t" t={t} />] : []),
         ...(month ? [<Feature key="m" eyebrow="Stärkster Lesemonat" value={month.month} label={`${month.books.length} Bücher fertig gelesen`} books={month.books} />] : []),

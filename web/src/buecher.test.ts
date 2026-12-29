@@ -309,7 +309,7 @@ describe("Lieblingsautoren", () => {
       "Beste Noten: A Note, 5,0 Sterne im Schnitt",
       "Am meisten gelesen: B Viel, 9 Bücher",
       "Längste Treue: C Treu, 2014 bis 2024",
-      "Nie enttäuscht: D Sicher, Kein Buch unter 4 Sternen",
+      "Nie enttäuscht: D Sicher, Nie unter 4 Sternen",
       "Kronensammler: K Krone, 2-mal Buch des Jahres",
       "Binge: G Binge, 4 Bücher in 2024",
       "Wiederholungstäter: W Wieder, 2-mal noch mal gelesen",

@@ -512,7 +512,7 @@ export function favoriteWriters(books: Book[], thisYear = new Date().getFullYear
     ...award("star-fill", "Beste Noten", 4, (a) => a.avg + a.n / 1e4, (a) => `${stars1(a.avg)} Sterne im Schnitt`),
     ...award("stack", "Am meisten gelesen", 3, (a) => a.n, (a) => `${a.n} Bücher`),
     ...award("heart-fill", "Längste Treue", 2, (a) => a.last - a.first, (a) => `${a.first} bis ${a.last}`),
-    ...award("hand-thumbs-up-fill", "Nie enttäuscht", 3, (a) => (a.low >= 4 ? a.n + a.avg / 10 : 0), () => "Kein Buch unter 4 Sternen"),
+    ...award("hand-thumbs-up-fill", "Nie enttäuscht", 3, (a) => (a.low >= 4 ? a.n + a.avg / 10 : 0), () => "Nie unter 4 Sternen"),
     ...award("award-fill", "Kronensammler", 2, (a) => a.crowns, (a) => `${a.crowns}-mal Buch des Jahres`),
     ...award("fire", "Binge", 3, (a) => a.binge, (a) => `${a.binge} Bücher in ${a.bingeYear}`),
     ...award("arrow-repeat", "Wiederholungstäter", 2, (a) => a.again, (a) => `${a.again}-mal noch mal gelesen`),
