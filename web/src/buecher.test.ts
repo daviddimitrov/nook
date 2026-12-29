@@ -111,9 +111,12 @@ describe("Bücher", () => {
     expect([sinceText("2026-12-13T07:00", NOW), sinceText("2026-12-12", NOW), sinceText("2026-12-06T22:00", NOW), sinceText(null, NOW)]).toEqual(["seit heute", "seit gestern", "seit 7 Tagen", ""]);
     expect([daysSince("2026-12-13T07:00", NOW), daysSince("2026-12-12", NOW), daysSince("2026-12-20", NOW)]).toEqual([0, 1, 0]);
     expect([daysText("2026-12-13T07:00", NOW), daysText("2026-12-12", NOW), daysText("2026-12-03", NOW)]).toEqual(["heute", "1 Tag", "10 Tage"]);
-    expect([countdown("2026-12-14", NOW), countdown("2026-12-25", NOW), countdown("2027-03-13", NOW)]).toEqual(["morgen", "noch 12 Tage", "in 3 Monaten"]);
+    expect([countdown("2026-12-14", NOW), countdown("2026-12-25", NOW), countdown("2027-03-13", NOW)]).toEqual(["morgen", "12 Tage", "3 Monate"]);
+    const inDays = (d: number) => countdown(new Date(NOW + d * 864e5).toISOString().slice(0, 10), NOW);
+    expect([2, 13, 14, 17, 18, 52, 53, 57, 76, 77].map(inDays)).toEqual(["2 Tage", "13 Tage", "2 Wochen", "2 Wochen", "3 Wochen", "7 Wochen", "2 Monate", "2 Monate", "2 Monate", "3 Monate"]);
+    expect([350, 351, 532, 533, 1000].map(inDays)).toEqual(["11 Monate", "1 Jahr", "1 Jahr", "2 Jahre", "3 Jahre"]);
     expect([countdown("2026-12-13", NOW), countdown("2026", NOW), countdown(null, NOW)]).toEqual(["", "", ""]);
-    expect([countdown("2026-12", NOW), countdown("2027-01", NOW), countdown("2026-11", NOW), countdown("2028-01", NOW), countdown("2027", NOW)]).toEqual(["im Dezember", "im Januar", "", "in 13 Monaten", "2027"]);
+    expect([countdown("2026-12", NOW), countdown("2027-01", NOW), countdown("2026-11", NOW), countdown("2028-01", NOW), countdown("2027", NOW)]).toEqual(["Dezember", "Januar", "", "1 Jahr", "2027"]);
     expect([publishedText("2027-01", NOW), publishedText("2026-11", NOW)]).toEqual(["erscheint im Januar 2027", "erschienen 2026"]);
   });
 
