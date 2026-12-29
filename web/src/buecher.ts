@@ -452,7 +452,7 @@ export interface FavAuthor {
 }
 
 /** Lieblingsautoren: ab 3 gelesenen Büchern (ohne abgebrochene), bester Sterne-Schnitt zuerst, bei Gleichstand mehr Bücher. Bei mehreren Autoren zählt ein Buch für jeden. */
-export function favoriteAuthors(books: Book[]): FavAuthor[] {
+export function favoriteWriters(books: Book[]): FavAuthor[] {
   const map = new Map<string, { name: string; books: Book[] }>();
   for (const b of liked(books))
     for (const name of authorNames(b.author)) {

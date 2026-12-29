@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, favoriteAuthors, bestMonth, bothRead, friendsRound, countdown, crownChoices, crownCols, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
+import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, favoriteWriters, bestMonth, bothRead, friendsRound, countdown, crownChoices, crownCols, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -282,9 +282,9 @@ describe("Lebenswerk", () => {
 
 describe("Lieblingsautoren", () => {
   const by = (author: string, ...ratings: (number | null)[]) => ratings.map((r, i) => ({ ...book(`${author}${i}`, r, 2025), author }));
-  const names = (books: Book[]) => favoriteAuthors(books).map((a) => a.name);
+  const names = (books: Book[]) => favoriteWriters(books).map((a) => a.name);
   it("ab 3 gelesenen Büchern, nach Schnitt, dann Anzahl, Cover beste zuerst", () => {
-    const list = favoriteAuthors([...by("A Drei", 3, 3, 3), ...by("B Vier", 4, 3, 5), ...by("C Viel", 4, 4, 4, 4), ...by("D Zwei", 5, 5)]);
+    const list = favoriteWriters([...by("A Drei", 3, 3, 3), ...by("B Vier", 4, 3, 5), ...by("C Viel", 4, 4, 4, 4), ...by("D Zwei", 5, 5)]);
     expect(list.map((a) => [a.name, a.avg])).toEqual([["C Viel", 4], ["B Vier", 4], ["A Drei", 3]]);
     expect(list[1].books.map((b) => b.rating)).toEqual([5, 4, 3]);
   });

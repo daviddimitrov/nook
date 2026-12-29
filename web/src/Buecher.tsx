@@ -9,7 +9,7 @@ import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
 import { reducedMotion } from "./motion";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
-import { countdown, daysText, GENRES, genreChoices, favoriteAuthors, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, unrated, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
+import { countdown, daysText, GENRES, genreChoices, favoriteWriters, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, unrated, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
 import { AutorenReihe } from "./Autoren";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
 import { Klappentext } from "./Klappentext";
@@ -605,7 +605,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
   );
   // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk; ruht, bis alle Bücher neu bewertet sind
   const review = shown && shown.year < new Date().getFullYear() ? shown : alle ? lifetime(allReads) : null;
-  const favorites = alle && !waiting.length ? favoriteAuthors(lifetime(allReads).books) : [];
+  const favorites = alle && !waiting.length ? favoriteWriters(lifetime(allReads).books) : [];
   const reviewCard = review && waiting.length > 0 ? (
     <a className="news-card br-card" href="#neu-bewerten">
       <div className="news-fan">
