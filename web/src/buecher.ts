@@ -51,12 +51,12 @@ export const authorKey = (author: string) => (author.split(/,| & | und /)[0].tri
 
 const authorThenYear = (a: Book, b: Book) => authorKey(a.author).localeCompare(authorKey(b.author), "de") || (a.year ?? 0) - (b.year ?? 0);
 
-/** Vergleich beim Bewerten: bis zu 3 eigene Bücher dieser Stufe, gleiches Genre zuerst, darin neueste Bewertung zuerst. */
-export const compareWith = <T extends Pick<Book, "id" | "rating" | "ratedAt" | "genre">>(books: T[], rating: number, now?: { id: string; genre?: string | null }): T[] => {
-  const same = (b: T) => Number(!!now?.genre && b.genre === now.genre);
+/** Vergleich beim Bewerten: bis zu 3 eigene Bücher dieser Stufe, gleicher Autor zuerst, dann gleiches Genre, darin neueste Bewertung zuerst. */
+export const compareWith = <T extends Pick<Book, "id" | "author" | "rating" | "ratedAt" | "genre">>(books: T[], rating: number, now?: { id: string; author: string; genre?: string | null }): T[] => {
+  const near = (b: T) => (now && authors(b.author).some((n) => authors(now.author).includes(n)) ? 2 : 0) + Number(!!now?.genre && b.genre === now.genre);
   return books
     .filter((b) => b.rating === rating && b.id !== now?.id)
-    .sort((a, b) => same(b) - same(a) || (b.ratedAt ?? "").localeCompare(a.ratedAt ?? ""))
+    .sort((a, b) => near(b) - near(a) || (b.ratedAt ?? "").localeCompare(a.ratedAt ?? ""))
     .slice(0, 3);
 };
 
@@ -352,6 +352,10 @@ const base = (t: string) => same(t.split(/[:(\u2013]/)[0]);
 
 type Ident = { title: string; author?: string | null; id?: string; googleId?: string };
 const surnames = (a?: string | null) => (a ?? "").split(",").map((n) => same(n.trim().split(/\s+/).pop() ?? "")).filter(Boolean);
+
+/** Nachname + erster Buchstabe je Autor: „J. K. Rowling“ = „Joanne K. Rowling“, aber Thomas ≠ Heinrich Mann.
+ * shortcut: Andy und Alison Weir gelten als gleich, erst bei echten Verwechslungen ganze Vornamen vergleichen. */
+const authors = (a?: string | null) => (a ?? "").split(/,| & | und /).map((n) => n.trim()).filter(Boolean).map((n) => same(n.split(/\s+/).pop() ?? "") + " " + same(n[0]));
 
 /** Gleiches Buch: gleiche Google-ID, sonst gleicher Titel (ohne Untertitel) und ein gemeinsamer Autoren-Nachname. Fehlt ein Autor, reicht der Titel. */
 export function sameBook(a: Ident, b: Ident): boolean {
