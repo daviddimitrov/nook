@@ -444,15 +444,19 @@ export function authorOfYear(books: Book[]): { author: string; books: Book[] } |
   return top && top.books.length >= 2 ? { author: top.key, books: top.books } : null;
 }
 
-export interface FavAuthor {
+/** Auszeichnung für einen Lieblingsautor, mit Begründung. */
+export interface Award {
+  icon: string;
+  title: string;
+  why: string;
   name: string;
   /** Beste zuerst */
   books: Book[];
-  avg: number;
 }
 
-/** Lieblingsautoren: ab 3 gelesenen Büchern (ohne abgebrochene), bester Sterne-Schnitt zuerst, bei Gleichstand mehr Bücher. Bei mehreren Autoren zählt ein Buch für jeden. */
-export function favoriteWriters(books: Book[]): FavAuthor[] {
+/** Lieblingsautoren: Auszeichnungen für alle ab 3 gelesenen Büchern (ohne abgebrochene); bei mehreren Autoren zählt ein Buch für jeden.
+ * Jede Auszeichnung geht an eine Person, dieselbe kann mehrere gewinnen. */
+export function favoriteWriters(books: Book[], thisYear = new Date().getFullYear()): Award[] {
   const map = new Map<string, { name: string; books: Book[] }>();
   for (const b of liked(books))
     for (const name of authorNames(b.author)) {
@@ -460,14 +464,39 @@ export function favoriteWriters(books: Book[]): FavAuthor[] {
       a.books.push(b);
       map.set(authorId(name), a);
     }
-  return [...map.values()]
+  const all = [...map.values()]
     .filter((a) => a.books.length >= 3)
-    .map((a) => ({
-      ...a,
-      books: a.books.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0)),
-      avg: a.books.reduce((n, b) => n + (b.rating ?? 0), 0) / a.books.length,
-    }))
-    .sort((x, y) => y.avg - x.avg || y.books.length - x.books.length || x.name.localeCompare(y.name, "de"));
+    .map((a) => {
+      const perBook = a.books.map((b) => [b, ...(b.reads ?? [])].map((r) => r.year ?? 0));
+      const years = [...new Set(perBook.flat())].filter(Boolean).sort((x, y) => x - y);
+      return {
+        name: a.name,
+        books: a.books.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0)),
+        n: a.books.length,
+        avg: a.books.reduce((n, b) => n + (b.rating ?? 0), 0) / a.books.length,
+        first: years[0] ?? 0,
+        last: years[years.length - 1] ?? 0,
+        // Ein Buch ohne Lesejahr könnte früher oder mitten in der Pause gelesen sein
+        dated: !perBook.flat().includes(0),
+        pause: Math.max(0, ...years.slice(1).map((y, i) => y - years[i])),
+      };
+    })
+    .sort((x, y) => y.avg - x.avg || y.n - x.n || x.name.localeCompare(y.name, "de"));
+  type A = (typeof all)[number];
+  // Höchster Wert gewinnt, bei Gleichstand der bessere Schnitt (Reihenfolge von all); 0 = kommt nicht infrage
+  const award = (icon: string, title: string, score: (a: A) => number, why: (a: A) => string): Award[] => {
+    const best = Math.max(0, ...all.map(score));
+    const a = best > 0 && all.find((x) => score(x) === best);
+    return a ? [{ icon, title, why: why(a), name: a.name, books: a.books }] : [];
+  };
+  return [
+    ...award("star-fill", "Beste Noten", (a) => a.avg, (a) => `${a.avg.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Sterne im Schnitt`),
+    ...award("stack", "Am meisten gelesen", (a) => a.n, (a) => `${a.n} Bücher`),
+    ...award("heart-fill", "Längste Treue", (a) => (a.last - a.first >= 2 ? a.last - a.first : 0), (a) => `${a.first} bis ${a.last}`),
+    ...award("shield-check", "Nie enttäuscht", (a) => (a.books.every((b) => (b.rating ?? 0) >= 4) ? a.n : 0), () => "Kein Buch unter 4 Sternen"),
+    ...award("binoculars-fill", "Neuentdeckung", (a) => (a.dated && a.first >= thisYear - 1 ? a.n : 0), (a) => `Neu seit ${a.first}`),
+    ...award("arrow-repeat", "Comeback", (a) => (a.dated && a.pause >= 3 ? a.pause : 0), (a) => `Nach ${a.pause} Jahren Pause`),
+  ];
 }
 
 /** Erstes Erscheinungsjahr: Open Library kennt die Erstausgabe, Google oft nur die gelesene Neuauflage. Das frühere zählt. */
