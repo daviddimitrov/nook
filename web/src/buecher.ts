@@ -282,21 +282,25 @@ export function sinceText(started: string | null | undefined, now: number = Date
 
 const monthName = (ym: string) => new Date(`${ym}-01T00:00`).toLocaleDateString("de-DE", { month: "long" });
 
-/** Bis zum Erscheinen, so genau wie bekannt: „morgen“, „noch 12 Tage“, „in 3 Monaten“, nur Monat „im Januar“, nur Jahr „2027“. */
+/** Ab 12 Monaten in gerundeten Jahren. */
+const roundedMonths = (m: number) => (m < 12 ? `${m} Monate` : m < 18 ? "1 Jahr" : `${Math.round(m / 12)} Jahre`);
+
+/** Bis zum Erscheinen, je ferner desto gröber: „morgen“, bis 13 Tage „12 Tage“, dann „3 Wochen“, ab 53 Tagen „2 Monate“, ab knapp 12 Monaten „1 Jahr“. Nur Monat bekannt „Januar“, nur Jahr „2027“. */
 export function countdown(published: string | null | undefined, now: number = Date.now()): string {
   if (!published) return "";
   if (published.length === 4) return Number(published) > new Date(now).getFullYear() ? published : "";
   if (published.length === 7) {
     const m = (Number(published.slice(0, 4)) - new Date(now).getFullYear()) * 12 + Number(published.slice(5)) - 1 - new Date(now).getMonth();
     if (m < 0) return "";
-    return m < 12 ? `im ${monthName(published)}` : `in ${m} Monaten`;
+    return m < 12 ? monthName(published) : roundedMonths(m);
   }
   if (published.length !== 10) return "";
   const d = Math.round((midnight(published) - midnight(now)) / DAY);
   if (d <= 0) return "";
   if (d === 1) return "morgen";
-  if (d <= 60) return `noch ${d} Tage`;
-  return `in ${Math.round(d / 30)} Monaten`;
+  if (d < 14) return `${d} Tage`;
+  const weeks = Math.round(d / 7);
+  return weeks < 8 ? `${weeks} Wochen` : roundedMonths(Math.round(d / 30.44));
 }
 
 /** Merkliste: bald Erscheinendes zuerst, das nächste ganz vorn. Danach alles andere in alter Reihenfolge. */
