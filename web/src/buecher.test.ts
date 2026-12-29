@@ -283,40 +283,70 @@ describe("Lebenswerk", () => {
 describe("Lieblingsautoren", () => {
   // [Sterne, Lesejahr] je Buch
   const by = (author: string, ...list: [number | null, number | null][]) => list.map(([r, y], i) => ({ ...book(`${author}${i}`, r, y as number), author }));
-  const titles = (books: Book[]) => favoriteWriters(books, 2026).map((a) => `${a.title}: ${a.name}, ${a.why}`);
-  it("vergibt jede Auszeichnung einmal", () => {
-    expect(
-      titles([
-        ...by("A Note", [5, 2024], [5, 2024], [5, 2024]),
-        ...by("B Viel", [3, 2024], [3, 2024], [3, 2024], [3, 2024], [3, 2024], [3, 2024]),
-        ...by("C Treu", [3, 2016], [3, 2018], [3, 2020], [3, 2022], [3, 2024]),
-        ...by("D Sicher", [4, 2024], [4, 2024], [4, 2024], [5, 2024]),
-        ...by("E Neu", [2, 2026], [3, 2026], [3, 2026]),
-        ...by("F Pause", [2, 2017], [3, 2022], [3, 2022]),
-      ]),
-    ).toEqual([
+  const all = (books: Book[]) => favoriteWriters(books, 2026).map((a) => `${a.title}: ${a.name}, ${a.why}`);
+  const other = by("Z Rest", [3, 2024], [3, 2024], [3, 2024]);
+  it("vergibt jeden Titel an die passende Person", () => {
+    const [k1, k2, ...k] = by("K Krone", [4, 2023], [4, 2024], [3, 2024]);
+    const [w, ...ws] = by("W Wieder", [3, 2024], [3, 2024], [3, 2025]);
+    const list = all([
+      ...by("A Note", [5, 2023], [5, 2024], [5, 2025]),
+      ...by("B Viel", ...Array.from({ length: 9 }, (_, i): [number, number] => [3, 2018 + (i % 8)])),
+      ...by("C Treu", [3, 2014], [3, 2016], [3, 2018], [3, 2020], [3, 2022], [3, 2024]),
+      ...by("D Sicher", [4, 2023], [4, 2024], [4, 2025], [5, 2025]),
+      ...by("E Neu", [2, 2025], [3, 2026], [3, 2026]),
+      ...by("F Pause", [2, 2017], [3, 2022], [3, 2022]),
+      { ...k1, crown: true },
+      { ...k2, crown: true },
+      ...k,
+      ...by("G Binge", [3, 2024], [3, 2024], [3, 2024], [3, 2024]),
+      { ...w, reads: [{ year: 2022 }, { year: 2023 }] },
+      ...ws,
+      ...by("H Besser", [2, 2022], [2, 2022], [4, 2024], [4, 2024]),
+      ...by("I Bahn", [1, 2024], [5, 2024], [3, 2025]),
+      ...by("J Hass", [2, 2022], [2, 2023], [3, 2024], [2, 2025]),
+    ]);
+    expect(list).toEqual([
       "Beste Noten: A Note, 5,0 Sterne im Schnitt",
-      "Am meisten gelesen: B Viel, 6 Bücher",
-      "Längste Treue: C Treu, 2016 bis 2024",
+      "Am meisten gelesen: B Viel, 9 Bücher",
+      "Längste Treue: C Treu, 2014 bis 2024",
       "Nie enttäuscht: D Sicher, Kein Buch unter 4 Sternen",
-      "Neuentdeckung: E Neu, Neu seit 2026",
+      "Kronensammler: K Krone, 2-mal Buch des Jahres",
+      "Binge: G Binge, 4 Bücher in 2024",
+      "Wiederholungstäter: W Wieder, 2-mal noch mal gelesen",
+      "Wird immer besser: H Besser, Erst 2,0, jetzt 4,0 Sterne",
+      "Neuentdeckung: E Neu, Neu seit 2025",
       "Comeback: F Pause, Nach 5 Jahren Pause",
+      "Achterbahn: I Bahn, Von 1 bis 5 Sterne",
+      "Hassliebe: J Hass, 4 Bücher, nur 2,3 Sterne",
     ]);
   });
+  it("ohne sinnvolle Auswahl kein Titel: nur eine Person, Gleichstand oder zu wenig", () => {
+    expect(all(by("A Allein", [5, 2020], [5, 2021], [5, 2026]))).toEqual([]);
+    expect(all([...other, ...by("Y Rest", [3, 2024], [3, 2024], [3, 2024])])).toEqual([]);
+  });
   it("eine Person kann mehrere gewinnen, Cover beste zuerst", () => {
-    const list = favoriteWriters(by("A Alles", [4, 2020], [5, 2021], [4, 2026]), 2026);
-    expect([list.length, new Set(list.map((a) => a.name)).size, list[0].books[0].rating]).toEqual([5, 1, 5]);
+    const list = favoriteWriters([...by("A Alles", [4, 2020], [5, 2021], [4, 2026], [4, 2026]), ...other], 2026).filter((a) => a.name === "A Alles");
+    expect(list.map((a) => [a.name, a.title])).toEqual(["Beste Noten", "Am meisten gelesen", "Längste Treue", "Nie enttäuscht", "Comeback"].map((t) => ["A Alles", t]));
+    expect(list[0].books[0].rating).toBe(5);
   });
   it("frühere Lesungen zählen zum Zeitraum, ohne Lesejahr keine Neuentdeckung", () => {
     const [x, ...more] = by("A Alt", [3, 2026], [3, 2026], [3, 2026]);
-    expect(titles([{ ...x, reads: [{ year: 2019 }] }, ...more])).toContain("Längste Treue: A Alt, 2019 bis 2026");
-    expect(titles([...more, { ...x, year: null }])).toEqual(["Beste Noten: A Alt, 3,0 Sterne im Schnitt", "Am meisten gelesen: A Alt, 3 Bücher"]);
+    expect(all([{ ...x, reads: [{ year: 2019 }] }, ...more, ...other])).toContain("Längste Treue: A Alt, 2019 bis 2026");
+    expect(all([x, ...more, ...other])).toContain("Neuentdeckung: A Alt, Neu seit 2026");
+    expect(all([...more, { ...x, year: null }, ...other])).toEqual(["Binge: Z Rest, 3 Bücher in 2024"]);
+  });
+  it("wer gerade wieder liest, zählt keine Lesung und keine Krone doppelt", () => {
+    const [x, ...more] = by("A Lese", [3, 2024], [3, 2024], [3, 2024]);
+    const books = [{ ...x, status: "lese" as const, year: null, reads: [{ year: 2022, crown: true }, { year: 2024, crown: true }] }, ...more, ...other];
+    const list = all(lifetime(readings(books)).books);
+    expect(list).toContain("Kronensammler: A Lese, 2-mal Buch des Jahres");
+    expect(list.join()).not.toContain("Wiederholungstäter");
   });
   it("unter 3 gelesenen Büchern nichts, abgebrochene zählen nicht", () => {
-    expect(titles([...by("A Eins", [5, 2026], [5, 2026], [0, 2026]), ...by("B Zwei", [5, 2026], [5, 2026], [null, 2026])])).toEqual([]);
+    expect(all([...by("A Eins", [5, 2026], [5, 2026], [0, 2026]), ...by("B Zwei", [5, 2026], [5, 2026], [null, 2026])])).toEqual([]);
   });
-  it("Schreibweisen gelten als eine Person, Bücher zu zweit zählen für beide", () => {
-    expect(titles([...by("J. K. Rowling", [5, 2025], [5, 2025]), ...by("Joanne K. Rowling, Jack Thorne", [4, 2025])])).toContain("Am meisten gelesen: J. K. Rowling, 3 Bücher");
+  it("Schreibweisen gelten als eine Person", () => {
+    expect(all([...by("J. K. Rowling", [5, 2025], [5, 2025]), ...by("Joanne K. Rowling, Jack Thorne", [4, 2025]), ...other])).toContain("Beste Noten: J. K. Rowling, 4,7 Sterne im Schnitt");
   });
 });
 

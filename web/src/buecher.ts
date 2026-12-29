@@ -454,8 +454,11 @@ export interface Award {
   books: Book[];
 }
 
+const mean = (list: number[]) => list.reduce((n, x) => n + x, 0) / list.length;
+const stars1 = (n: number) => n.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
 /** Lieblingsautoren: Auszeichnungen für alle ab 3 gelesenen Büchern (ohne abgebrochene); bei mehreren Autoren zählt ein Buch für jeden.
- * Jede Auszeichnung geht an eine Person, dieselbe kann mehrere gewinnen. */
+ * Dieselbe Person kann mehrere gewinnen. Ohne sinnvolle Auswahl gibt es den Titel nicht: Mindestwert verfehlt, Gleichstand oder nur eine Person im Rennen. */
 export function favoriteWriters(books: Book[], thisYear = new Date().getFullYear()): Award[] {
   const map = new Map<string, { name: string; books: Book[] }>();
   for (const b of liked(books))
@@ -467,35 +470,57 @@ export function favoriteWriters(books: Book[], thisYear = new Date().getFullYear
   const all = [...map.values()]
     .filter((a) => a.books.length >= 3)
     .map((a) => {
-      const perBook = a.books.map((b) => [b, ...(b.reads ?? [])].map((r) => r.year ?? 0));
+      const star = (list: Book[]) => mean(list.map((b) => b.rating ?? 0));
+      // Alle Lesungen je Buch; liest man es gerade erneut, ist b schon die letzte aus reads
+      const reads = a.books.map((b) => [...(b.reads ?? []), ...((b.reads?.length ?? 0) < (b.n ?? Infinity) ? [b] : [])]);
+      const perBook = reads.map((list) => [...new Set(list.map((r) => r.year ?? 0))]);
       const years = [...new Set(perBook.flat())].filter(Boolean).sort((x, y) => x - y);
+      const [binge, bingeYear] = years.map((y) => [perBook.filter((p) => p.includes(y)).length, y]).sort((x, y) => y[0] - x[0])[0] ?? [0, 0];
+      // Erste gegen letzte Lesejahre, ein mittleres Jahr zählt nicht mit
+      const half = Math.floor(years.length / 2);
+      const early = a.books.filter((b) => years.slice(0, half).includes(b.year ?? 0));
+      const late = a.books.filter((b) => years.slice(years.length - half).includes(b.year ?? 0));
+      const best = a.books.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0));
       return {
         name: a.name,
-        books: a.books.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0)),
-        n: a.books.length,
-        avg: a.books.reduce((n, b) => n + (b.rating ?? 0), 0) / a.books.length,
+        books: best,
+        n: best.length,
+        avg: star(best),
+        top: best[0].rating ?? 0,
+        low: best[best.length - 1].rating ?? 0,
         first: years[0] ?? 0,
         last: years[years.length - 1] ?? 0,
         // Ein Buch ohne Lesejahr könnte früher oder mitten in der Pause gelesen sein
         dated: !perBook.flat().includes(0),
         pause: Math.max(0, ...years.slice(1).map((y, i) => y - years[i])),
+        again: reads.reduce((n, list) => n + list.length - 1, 0),
+        crowns: reads.flat().filter((r) => r.crown).length,
+        binge,
+        bingeYear,
+        rise: early.length >= 2 && late.length >= 2 ? [star(early), star(late)] : [0, 0],
       };
-    })
-    .sort((x, y) => y.avg - x.avg || y.n - x.n || x.name.localeCompare(y.name, "de"));
+    });
   type A = (typeof all)[number];
-  // Höchster Wert gewinnt, bei Gleichstand der bessere Schnitt (Reihenfolge von all); 0 = kommt nicht infrage
-  const award = (icon: string, title: string, score: (a: A) => number, why: (a: A) => string): Award[] => {
-    const best = Math.max(0, ...all.map(score));
-    const a = best > 0 && all.find((x) => score(x) === best);
-    return a ? [{ icon, title, why: why(a), name: a.name, books: a.books }] : [];
+  // Höchster Wert gewinnt; min = ab wann der Titel etwas aussagt
+  const award = (icon: string, title: string, min: number, score: (a: A) => number, why: (a: A) => string): Award[] => {
+    const best = Math.max(min, ...all.map(score));
+    const won = all.filter((a) => score(a) === best);
+    return all.length > 1 && won.length === 1 ? [{ icon, title, why: why(won[0]), name: won[0].name, books: won[0].books }] : [];
   };
+  // Nachkommaanteil entscheidet bei Gleichstand: mehr Bücher bzw. bessere Noten
   return [
-    ...award("star-fill", "Beste Noten", (a) => a.avg, (a) => `${a.avg.toLocaleString("de-DE", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} Sterne im Schnitt`),
-    ...award("stack", "Am meisten gelesen", (a) => a.n, (a) => `${a.n} Bücher`),
-    ...award("heart-fill", "Längste Treue", (a) => (a.last - a.first >= 2 ? a.last - a.first : 0), (a) => `${a.first} bis ${a.last}`),
-    ...award("shield-check", "Nie enttäuscht", (a) => (a.books.every((b) => (b.rating ?? 0) >= 4) ? a.n : 0), () => "Kein Buch unter 4 Sternen"),
-    ...award("binoculars-fill", "Neuentdeckung", (a) => (a.dated && a.first >= thisYear - 1 ? a.n : 0), (a) => `Neu seit ${a.first}`),
-    ...award("arrow-repeat", "Comeback", (a) => (a.dated && a.pause >= 3 ? a.pause : 0), (a) => `Nach ${a.pause} Jahren Pause`),
+    ...award("star-fill", "Beste Noten", 4, (a) => a.avg + a.n / 1e4, (a) => `${stars1(a.avg)} Sterne im Schnitt`),
+    ...award("stack", "Am meisten gelesen", 3, (a) => a.n, (a) => `${a.n} Bücher`),
+    ...award("heart-fill", "Längste Treue", 2, (a) => a.last - a.first, (a) => `${a.first} bis ${a.last}`),
+    ...award("hand-thumbs-up-fill", "Nie enttäuscht", 3, (a) => (a.low >= 4 ? a.n + a.avg / 10 : 0), () => "Kein Buch unter 4 Sternen"),
+    ...award("award-fill", "Kronensammler", 2, (a) => a.crowns, (a) => `${a.crowns}-mal Buch des Jahres`),
+    ...award("fire", "Binge", 3, (a) => a.binge, (a) => `${a.binge} Bücher in ${a.bingeYear}`),
+    ...award("arrow-repeat", "Wiederholungstäter", 2, (a) => a.again, (a) => `${a.again}-mal noch mal gelesen`),
+    ...award("graph-up-arrow", "Wird immer besser", 1, (a) => a.rise[1] - a.rise[0], (a) => `Erst ${stars1(a.rise[0])}, jetzt ${stars1(a.rise[1])} Sterne`),
+    ...award("binoculars-fill", "Neuentdeckung", 3, (a) => (a.dated && a.first >= thisYear - 1 ? a.n + a.avg / 10 : 0), (a) => `Neu seit ${a.first}`),
+    ...award("arrow-counterclockwise", "Comeback", 3, (a) => (a.dated ? a.pause : 0), (a) => `Nach ${a.pause} Jahren Pause`),
+    ...award("activity", "Achterbahn", 3, (a) => a.top - a.low + a.n / 1e4, (a) => `Von ${a.low} bis ${a.top} Sterne`),
+    ...award("heartbreak-fill", "Hassliebe", 4, (a) => (a.avg < 3 ? a.n + (3 - a.avg) / 10 : 0), (a) => `${a.n} Bücher, nur ${stars1(a.avg)} Sterne`),
   ];
 }
 
