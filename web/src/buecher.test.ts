@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
+import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, crownCols, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -186,6 +186,10 @@ describe("Bücher", () => {
     expect(crownChoices([book("a", 5), book("b", 4)]).map((b) => b.id)).toEqual(["a"]);
     expect(crownChoices([book("b", 4), book("c", 3)]).map((b) => b.id)).toEqual(["b"]);
     expect(crownChoices([book("c", 2), book("d", null)])).toEqual([]);
+  });
+
+  it("Krönung: nie mehr Reihen als Spalten, mindestens drei Spalten", () => {
+    expect([2, 9, 10, 16, 17, 40].map(crownCols)).toEqual([3, 3, 4, 4, 5, 7]);
   });
 
   it("Einziger Kandidat ist automatisch Buch des Jahres, sonst nur das gekrönte", () => {
