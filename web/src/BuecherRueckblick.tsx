@@ -4,7 +4,8 @@ import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { authorOfYear, bestMonth, crownChoices, crownCols, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { AutorenTop } from "./Autoren";
+import { authorOfYear, bestMonth, crownChoices, crownCols, favoriteWriters, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import { Leuchtregal } from "./Leuchtregal";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
@@ -466,7 +467,7 @@ function Share({ api, y, crowned }: { api: NookApi; y: BookYear; crowned: string
 }
 
 export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; y: BookYear; onCrown: (b: Book) => void; onClose: () => void }) {
-  // Lebenswerk (year 0): abgespeckt, nur Mengen, Lesetyp, Bewertungen, Freunde und Teilen
+  // Lebenswerk (year 0): abgespeckt, nur Mengen, Lesetyp, Lieblingsautoren, Bewertungen, Freunde und Teilen
   const life = y.year === 0;
   const x = extremes(y.books);
   const pages = pageStats(y.books);
@@ -476,6 +477,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
   const month = bestMonth(y.books);
   const genre = topGenre(y.books);
   const author = authorOfYear(y.books);
+  const favorites = life ? favoriteWriters(y.books) : [];
   const time = timeTravel(y.books);
   const typ = lesetyp(y.books, life);
   const choices = life ? [] : crownChoices(y.books);
@@ -501,7 +503,7 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
           </div>
           <div className="br-s-label">{life ? "Bücher gesamt" : y.read === 1 ? "Buch gelesen" : "Bücher gelesen"}</div>
         </Fragment>,
-        ...(life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : [])] : [
+        ...(life ? [...(pages ? pageSlides(pages, cm, compare).slice(0, 2) : []), ...(typ ? [<TypSlide key="typ" typ={typ} year={0} />] : []), ...(favorites.length ? [<AutorenTop key="autoren" list={favorites} />] : [])] : [
         ...(pages ? pageSlides(pages, cm, compare) : []),
         ...(t ? [<Timeline key="t" t={t} />] : []),
         ...(month ? [<Feature key="m" eyebrow="Stärkster Lesemonat" value={month.month} label={`${month.books.length} Bücher fertig gelesen`} books={month.books} />] : []),

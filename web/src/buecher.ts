@@ -355,7 +355,9 @@ const surnames = (a?: string | null) => (a ?? "").split(",").map((n) => same(n.t
 
 /** Nachname + erster Buchstabe je Autor: „J. K. Rowling“ = „Joanne K. Rowling“, aber Thomas ≠ Heinrich Mann.
  * shortcut: Andy und Alison Weir gelten als gleich, erst bei echten Verwechslungen ganze Vornamen vergleichen. */
-const authors = (a?: string | null) => (a ?? "").split(/,| & | und /).map((n) => n.trim()).filter(Boolean).map((n) => same(n.split(/\s+/).pop() ?? "") + " " + same(n[0]));
+const authorId = (n: string) => same(n.split(/\s+/).pop() ?? "") + " " + same(n[0]);
+const authorNames = (a?: string | null) => (a ?? "").split(/,| & | und /).map((n) => n.trim()).filter(Boolean);
+const authors = (a?: string | null) => authorNames(a).map(authorId);
 
 /** Gleiches Buch: gleiche Google-ID, sonst gleicher Titel (ohne Untertitel) und ein gemeinsamer Autoren-Nachname. Fehlt ein Autor, reicht der Titel. */
 export function sameBook(a: Ident, b: Ident): boolean {
@@ -440,6 +442,32 @@ export function authorOfYear(books: Book[]): { author: string; books: Book[] } |
   const stars = (list: Book[]) => list.reduce((n, b) => n + (b.rating ?? 0), 0);
   const top = groups(liked(books).filter((b) => b.author), (b) => b.author).sort((a, b) => b.books.length - a.books.length || stars(b.books) - stars(a.books))[0];
   return top && top.books.length >= 2 ? { author: top.key, books: top.books } : null;
+}
+
+export interface FavAuthor {
+  name: string;
+  /** Beste zuerst */
+  books: Book[];
+  avg: number;
+}
+
+/** Lieblingsautoren: ab 3 gelesenen Büchern (ohne abgebrochene), bester Sterne-Schnitt zuerst, bei Gleichstand mehr Bücher. Bei mehreren Autoren zählt ein Buch für jeden. */
+export function favoriteWriters(books: Book[]): FavAuthor[] {
+  const map = new Map<string, { name: string; books: Book[] }>();
+  for (const b of liked(books))
+    for (const name of authorNames(b.author)) {
+      const a = map.get(authorId(name)) ?? { name, books: [] };
+      a.books.push(b);
+      map.set(authorId(name), a);
+    }
+  return [...map.values()]
+    .filter((a) => a.books.length >= 3)
+    .map((a) => ({
+      ...a,
+      books: a.books.sort((x, y) => (y.rating ?? 0) - (x.rating ?? 0)),
+      avg: a.books.reduce((n, b) => n + (b.rating ?? 0), 0) / a.books.length,
+    }))
+    .sort((x, y) => y.avg - x.avg || y.books.length - x.books.length || x.name.localeCompare(y.name, "de"));
 }
 
 /** Erstes Erscheinungsjahr: Open Library kennt die Erstausgabe, Google oft nur die gelesene Neuauflage. Das frühere zählt. */
