@@ -32,7 +32,7 @@ function CoverDays({ text }: { text: string }) {
   return <span className="cover-days">{text.split(/(\d+)/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t.trim() && <span key={i}>{t.trim()}</span>))}</span>;
 }
 /** Ab so vielen bald erscheinenden Büchern wird gestapelt. */
-const STACK_MIN = 3;
+const STACK_MIN = 2;
 
 /** Merkliste zum Wischen. Bald Erscheinendes liegt als Stapel vorn, das nächste oben: Tipp fächert auf, der runde Knopf dahinter wieder zu. */
 function WishStrip({ wish, open, setOpen, onPick }: { wish: Book[]; open: boolean; setOpen: (open: boolean) => void; onPick: (b: Book) => void }) {
