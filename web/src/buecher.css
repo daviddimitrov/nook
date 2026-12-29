@@ -117,12 +117,14 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .read-cover .book-cover { width: 120px; height: 180px; border-radius: 14px; border: 2px solid var(--glow); box-shadow: 0 0 34px -4px var(--glow), 0 20px 40px -16px #000; }
 .cover-days { position: absolute; left: 2px; right: 2px; bottom: 2px; height: 74px; box-sizing: border-box; padding: 0 0 9px 12px; border-radius: 0 0 12px 12px; display: flex; align-items: last baseline; align-content: flex-end; flex-wrap: wrap; gap: 0 5px; font-size: 13px; font-weight: 600; color: #fff; background: linear-gradient(transparent, #140826cc 55%, #140826f2); }
 .cover-days b { font-size: 26px; line-height: 1; font-weight: 700; letter-spacing: -.02em; }
-.cover-days span:not(:last-child) { flex-basis: 100%; line-height: 1; text-align: left; } /* „noch“ und „in“ stehen über der Zahl */
 .read-cover .again-pill { bottom: auto; top: 8px; } /* unten stehen die Lesetage */
-/* Merkliste: bald Erscheinendes leuchtet und trägt den Countdown */
+/* Merkliste: bald Erscheinendes ist noch ohne Farbe, der Countdown steht groß in der Mitte */
 .book-mini-cover { position: relative; display: block; width: 100%; padding: 0; }
-.book-mini .cover-days { bottom: 8px; } /* Cover hat hier 6px Abstand nach unten */
-.book-mini.soon .book-cover { border: 2px solid var(--glow); box-shadow: 0 0 22px -2px var(--glow); }
+.book-mini.soon .book-cover { box-shadow: none; filter: grayscale(1) contrast(.9) brightness(.5); }
+.book-mini.soon div.no-cover { align-items: flex-start; padding-top: 14px; } /* Titel über dem Countdown */
+.book-mini .cover-days { inset: 0 0 6px; height: auto; padding: 0; flex-flow: column; align-items: center; justify-content: center; gap: 3px; border-radius: 14px; border: 1px solid #ffffff2e; background: none; } /* Cover hat hier 6px Abstand nach unten */
+.book-mini .cover-days b { font-size: 44px; }
+.book-mini .cover-days :only-child { font-size: 18px; font-weight: 700; } /* nur ein Wort: Monat, Jahr oder „morgen“ */
 /* Rückblick: Zeitleiste */
 .br-tl { position: relative; width: 100%; padding: 4px 0 22px; text-align: left; }
 .br-tl-month { position: absolute; bottom: 0; font-size: 10px; opacity: .55; }
