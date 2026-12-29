@@ -1,5 +1,5 @@
 import { createPortal } from "react-dom";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 
 import { ask, milestone, notify } from "./meldungen";
 import { cache, errorText, type BookPatch, type NookApi } from "./api";
@@ -7,6 +7,7 @@ import { Avatar, gross } from "./Avatar";
 import { Blasen } from "./Blasen";
 import { Notizen } from "./Notizen";
 import { KiStern } from "./Empfehlungen";
+import { reducedMotion } from "./motion";
 import { BOOKS_CHANGED, RATE_BOOK, takeRate } from "./poll";
 import { countdown, daysText, GENRES, genreChoices, lifetime, sameBook, durationText, neighborYear, publishedText, readHours, readings, reviewYear, shelves, sinceText, suggestions, swipeDir, unrated, wishlist, yearKing, yearReview, type BookYear } from "./buecher";
 import { BuecherRueckblick, Cover } from "./BuecherRueckblick";
@@ -29,6 +30,47 @@ function Again({ n }: { n?: number }) {
 /** Text unten im Cover mit großer Zahl: Lesetage oder Countdown bis zum Erscheinen. */
 function CoverDays({ text }: { text: string }) {
   return <span className="cover-days">{text.split(/(\d+)/).map((t, i) => (i % 2 ? <b key={i}>{t}</b> : t.trim() && <span key={i}>{t.trim()}</span>))}</span>;
+}
+/** Ab so vielen bald erscheinenden Büchern wird gestapelt. */
+const STACK_MIN = 3;
+
+/** Merkliste zum Wischen. Bald Erscheinendes liegt als Stapel vorn, das nächste oben: Tipp fächert auf, der runde Knopf dahinter wieder zu. */
+function WishStrip({ wish, open, setOpen, onPick }: { wish: Book[]; open: boolean; setOpen: (open: boolean) => void; onPick: (b: Book) => void }) {
+  const strip = useRef<HTMLDivElement>(null);
+  const soonCount = wish.filter((b) => countdown(b.published)).length; // stehen vorn, siehe wishlist()
+  const stacked = soonCount >= STACK_MIN && !open;
+  const mini = (b: Book, i: number) => {
+    const soon = countdown(b.published);
+    const under = stacked && !!soon && i > 0;
+    const label = stacked && soon ? `${soonCount} bald erscheinende Bücher auffächern` : `${b.title} öffnen${soon ? `, ${publishedText(b.published)}` : ""}`;
+    return (
+      <div key={b.id} className={`book-mini${soon ? " soon" : ""}`} style={soon ? ({ "--i": Math.min(i, 3), zIndex: soonCount - i } as CSSProperties) : undefined}>
+        <button type="button" className="book-mini-cover" aria-label={label} aria-hidden={under || undefined} tabIndex={under ? -1 : undefined} onClick={() => (stacked && soon ? setOpen(true) : onPick(b))}>
+          <Cover src={b.cover} title={b.title} eager />
+          {soon && <CoverDays text={soon} />}
+        </button>
+      </div>
+    );
+  };
+  return (
+    <div ref={strip} className={`book-strip${stacked ? " stacked" : ""}`}>
+      {wish.slice(0, soonCount).map(mini)}
+      {soonCount >= STACK_MIN && open && (
+        <button
+          type="button"
+          className="stack-close"
+          aria-label="Bald erscheinende Bücher zufächern"
+          onClick={() => {
+            setOpen(false);
+            strip.current?.scrollTo({ left: 0, behavior: reducedMotion() ? "auto" : "smooth" });
+          }}
+        >
+          <i className="bi bi-chevron-bar-left" />
+        </button>
+      )}
+      {wish.slice(soonCount).map(mini)}
+    </div>
+  );
 }
 import "./buecher.css";
 
@@ -126,6 +168,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
   };
   // Startseite (null) oder Unterseite eines Lesejahrs
   // im Hash (#jahr-2025), damit die Zurück-Taste des Handys vom Jahr zur Startseite führt
+  const [fanned, setFanned] = useState(false); // Stapel in der Merkliste offen, bleibt es auch nach dem Öffnen eines Buchs
   const [year, setYearState] = useState<YearView>(yearOfHash);
   useEffect(() => {
     const onHash = () => setYearState(yearOfHash());
@@ -767,19 +810,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
                 <span className="mono muted">{wish.length}</span>
                 <span className="rule" />
               </div>
-              <div className="book-strip">
-                {wish.map((b) => {
-                  const soon = countdown(b.published);
-                  return (
-                    <div key={b.id} className={`book-mini${soon ? " soon" : ""}`}>
-                      <button type="button" className="book-mini-cover" aria-label={`${b.title} öffnen${soon ? `, ${publishedText(b.published)}` : ""}`} onClick={() => setRate(b)}>
-                        <Cover src={b.cover} title={b.title} eager />
-                        {soon && <CoverDays text={soon} />}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
+              <WishStrip wish={wish} open={fanned} setOpen={setFanned} onPick={setRate} />
             </>
           )}
 
