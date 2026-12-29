@@ -463,19 +463,26 @@ div.no-cover span { font-size: clamp(6px, 11cqw, 13px); font-weight: 800; line-h
 .lr-name { margin: 3px 0 9px; font-size: 11px; color: #C9B6E8; }
 .lr-word { position: absolute; z-index: 6; top: 42px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; opacity: 0; pointer-events: none; }
 .lr-word b { font-size: 26px; }
-/* Lieblingsautoren: Karten im Regal, Top 3 im Lebenswerk */
+/* Lieblingsautoren: Karten im Regal, bis zu sechs je Seite im Lebenswerk */
 .au { display: flex; flex-direction: column; align-items: center; text-align: center; }
-.au-fan { display: flex; justify-content: center; margin-bottom: 10px; }
+.au > .bi { margin-bottom: 4px; font-size: 22px; line-height: 1; color: var(--glow); filter: drop-shadow(0 0 7px var(--glow)); }
+.au-title { font-size: 13px; line-height: 1.4; font-weight: 700; color: var(--glow); }
+.au-fan { display: flex; justify-content: center; margin: auto 0 10px; padding-top: 10px; }
 .au-fan .book-cover { width: var(--w); height: calc(var(--w) * 1.5); box-sizing: border-box; border-radius: 8px; border: 2px solid #1B0B30; box-shadow: 0 8px 20px -8px #000; }
 .au-fan .book-cover + .book-cover { margin-left: calc(var(--w) * -.25); }
-.au-name { font-size: 14px; line-height: 1.25; overflow-wrap: anywhere; }
-.au-avg { margin-top: auto; font-size: 17px; font-weight: 800; }
-.au-avg .bi { font-size: .75em; color: var(--glow); }
+.au-name { margin-bottom: 2px; font-size: 15px; line-height: 1.25; overflow-wrap: anywhere; }
 .au small { font-size: 12px; color: #C9B6E8; }
 .au-strip { display: flex; gap: 12px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px 18px; padding: 0 16px; }
-.au-strip .au { --w: 54px; flex: 0 0 148px; box-sizing: border-box; padding: 14px 8px; border-radius: 18px; background: #1B0B30; border: 1px solid color-mix(in srgb, var(--glow) 40%, transparent); }
-.au-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; width: 100%; }
-.au-top .au { --w: 44px; flex: 0 1 calc(50% - 6px); box-sizing: border-box; padding: 14px 8px; border-radius: 18px; background: #ffffff0c; }
-.au-top .au:first-child { --w: 92px; flex-basis: 100%; padding: 10px 0 8px; background: none; }
-.au-top .au:first-child .au-name { font-size: 27px; }
-.au-top .au:first-child .au-avg { font-size: 22px; }
+.au-strip .au { --w: 54px; flex: 0 0 176px; box-sizing: border-box; padding: 14px 8px; border-radius: 18px; background: #1B0B30; border: 1px solid color-mix(in srgb, var(--glow) 40%, transparent); }
+.au-top { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; }
+.au-top .au { --w: min(34px, 4.4dvh); flex: 0 0 calc(50% - 5px); min-width: 0; box-sizing: border-box; padding: 11px 6px; border-radius: 16px; background: #ffffff0c; }
+.au-top .au > .bi { font-size: 19px; }
+.au-top .au-title { font-size: 12.5px; }
+.au-top .au-fan { margin-bottom: 6px; padding-top: 6px; }
+.au-top .au-fan .book-cover { border-width: 1.5px; border-radius: 5px; }
+.au-top .au-name { font-size: 14px; }
+.au-top small { font-size: 11px; }
+@media (max-height: 720px) { .au-top { gap: 6px; } .au-top .au { padding: 6px; } .au-top .au > .bi { font-size: 16px; margin-bottom: 1px; } .au-top .au-fan { margin-bottom: 3px; padding-top: 3px; } }
+/* Kleine Handys: ohne Cover, sonst ragt die Seite samt X aus dem Bild */
+@media (max-height: 650px) { .au-top .au-fan { display: none; } }
+@media (max-width: 374px) { .au-top .au { padding-inline: 2px; } .au-top .au-title, .au-top .au-name { font-size: 12px; } .au-top small { font-size: 10px; } }
