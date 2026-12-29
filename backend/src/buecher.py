@@ -504,6 +504,11 @@ def stars(item):
     return 0 if item.get("rating") == 0 else None
 
 
+def unrated(books):
+    """Warten noch alte Bücher aufs Neu-Bewerten? So lange ruhen Rückblick und Empfehlungen (David, 29.12.2026)."""
+    return any(b["status"] == "gelesen" and stars(b) is None for b in books)
+
+
 def to_dto(item):
     return {
         "id": item["SK"].removeprefix("BOOK#"),

@@ -416,7 +416,7 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
   );
   const years = yearReview(allReads);
   const shown = years.find((y) => y.year === year);
-  const januar = years.find((y) => y.year === reviewYear() && y.books.length > 0);
+  const januar = waiting.length ? undefined : years.find((y) => y.year === reviewYear() && y.books.length > 0);
   const markSeen = (y: BookYear) => {
     localStorage.setItem(SEEN_KEY, String(y.year));
     setSeen(y.year);
@@ -559,9 +559,25 @@ export function Buecher({ api, onOpen }: { api: NookApi; onOpen: (n: number) => 
       </div>
     </div>
   );
-  // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk
+  // Rückblick-Karte über dem Regal: vergangenes Jahr oder Lebenswerk; ruht, bis alle Bücher neu bewertet sind
   const review = shown && shown.year < new Date().getFullYear() ? shown : alle ? lifetime(allReads) : null;
-  const reviewCard = review && review.books.length > 0 && (
+  const reviewCard = review && waiting.length > 0 ? (
+    <a className="news-card br-card" href="#neu-bewerten">
+      <div className="news-fan">
+        {waiting.slice(0, 3).map((b) => (
+          <Cover key={b.id} src={b.cover} title={b.title} className="book-cover" />
+        ))}
+      </div>
+      <div>
+        <small className="br-card-tag">
+          <i className="bi bi-star-fill" /> Neu bewerten
+        </small>
+        <b>{review.year ? `Jahresrückblick ${review.year}` : "Lebenswerk"}</b>
+        <small>Kommt, sobald alle Bücher Sterne haben. {waiting.length === 1 ? "1 Buch wartet." : `${waiting.length} Bücher warten.`}</small>
+      </div>
+      <i className="bi bi-chevron-right br-card-go" />
+    </a>
+  ) : review && review.books.length > 0 && (
     <button type="button" className="news-card br-card" onClick={() => setStory(review)}>
       <div className="news-fan">
         {(review.highlights.length >= 3 ? review.highlights : review.books).slice(0, 3).map((b, i) => (
