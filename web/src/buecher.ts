@@ -474,6 +474,9 @@ export function crownChoices(books: Book[]): Book[] {
   return books.filter((b) => b.rating === best);
 }
 
+/** Spalten der Krönungs-Seite: nie mehr Reihen als Spalten, so passen alle Cover ohne Scrollen auf die Karte. */
+export const crownCols = (n: number) => Math.max(3, Math.ceil(Math.sqrt(n)));
+
 /** Buch des Jahres: gekrönt, sonst der einzige Kandidat. */
 export function yearKing(books: Book[]): Book | undefined {
   const choices = crownChoices(books);

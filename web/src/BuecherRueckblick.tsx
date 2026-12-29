@@ -1,10 +1,10 @@
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from "react";
 
 import { Avatar, gross } from "./Avatar";
 import type { NookApi } from "./api";
 import { reducedMotion } from "./motion";
 import { ShareImageButton } from "./ui";
-import { authorOfYear, bestMonth, crownChoices, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
+import { authorOfYear, bestMonth, crownChoices, crownCols, friendsRound, extremes, firstYear, heightExample, heightText, pageStats, stackCm, stackOf, shareFan, timeTravel, timeline, topGenre, yearKing, type BookYear } from "./buecher";
 import { Leuchtregal } from "./Leuchtregal";
 import { lesetyp, lesetypBild, lesetypSpruch, type Lesetyp } from "./lesetypen";
 import type { Book, Partner } from "./types";
@@ -84,8 +84,8 @@ function Fan({ books }: { books: Entry[] }) {
 }
 
 /** Jahresrückblick als Story über der Seite: je Seite 9 s oder Antippen (linkes Drittel zurück), nach der letzten schließt sie.
- * hold: so viele letzte Seiten laufen nicht ab (dort wird gewählt und geteilt). */
-export function Rueckblick({ label, slides, hold = 0, onClose }: { label: string; slides: ReactNode[]; hold?: number; onClose: () => void }) {
+ * hold: so viele letzte Seiten laufen nicht ab (dort wird gewählt und geteilt). Eine Seite als Funktion bekommt „weiter“. */
+export function Rueckblick({ label, slides, hold = 0, onClose }: { label: string; slides: (ReactNode | ((next: () => void) => ReactNode))[]; hold?: number; onClose: () => void }) {
   const [slide, setSlide] = useState(0);
   const page = useRef<HTMLDivElement>(null);
   const [ms, setMs] = useState(9000);
@@ -96,6 +96,7 @@ export function Rueckblick({ label, slides, hold = 0, onClose }: { label: string
   }, [slide]);
   // Nach der letzten Seite bleibt die Story stehen: geschlossen wird nur über das X
   const next = () => setSlide(Math.min(slide + 1, slides.length - 1));
+  const current = slides[slide];
   const [paused, setPaused] = useState(false);
   // Am Mac: Pfeiltasten blättern, Leertaste hält an, Esc schließt
   useEffect(() => {
@@ -137,7 +138,7 @@ export function Rueckblick({ label, slides, hold = 0, onClose }: { label: string
         </div>
         {/* key: jede Seite neu einhängen, damit Zähler und Animationen von vorn laufen */}
         <div key={slide} ref={page} className="br-page">
-          {slides[slide]}
+          {typeof current === "function" ? current(next) : current}
         </div>
       </button>
       <div className="br-keys"><kbd>←</kbd> <kbd>→</kbd> blättern · <kbd>Leertaste</kbd> {paused ? "weiter" : "Pause"} · <kbd>Esc</kbd> schließen</div>
@@ -204,13 +205,15 @@ function Feature({ eyebrow, value, label, books }: { eyebrow: string; value: str
   );
 }
 
-/** Buch des Jahres antippen: Krone drauf, eine je Jahr. */
-function Crown({ books, crowned, onCrown }: { books: Book[]; crowned: string | null; onCrown: (b: Book) => void }) {
+/** Buch des Jahres antippen: Krone drauf, eine je Jahr, dann von selbst weiter. */
+function Crown({ books, crowned, onCrown, next }: { books: Book[]; crowned: string | null; onCrown: (b: Book) => void; next: () => void }) {
+  const timer = useRef<number>();
+  useEffect(() => () => clearTimeout(timer.current), []);
   return (
     <>
       <div className="br-s-eyebrow">Dein Buch des Jahres</div>
       <div className="br-s-label">Tipp eins an</div>
-      <div className="br-crown-pick">
+      <div className="br-crown-pick" style={{ "--cols": crownCols(books.length) } as CSSProperties}>
         {books.map((b) => (
           <span
             key={b.id}
@@ -221,6 +224,9 @@ function Crown({ books, crowned, onCrown }: { books: Book[]; crowned: string | n
             onClick={(e) => {
               e.stopPropagation();
               onCrown(b);
+              // erst fällt die Krone (.55s), dann weiter
+              clearTimeout(timer.current);
+              timer.current = window.setTimeout(next, 900);
             }}
           >
             {b.id === crowned && <i className="bi bi-award-fill br-crown" />}
@@ -523,10 +529,10 @@ export function BuecherRueckblick({ api, y, onCrown, onClose }: { api: NookApi; 
         ...(pages && stacks.length ? [<Stacks key="stacks" stacks={[["Du", cm], ...stacks.slice(0, 5).map((p): [string, number] => [p.name, stackOf(p.books)])]} />] : []),
         ...(choices.length > 1
           ? [
-              <Crown
-                key="c"
+              (next: () => void) => <Crown
                 books={choices}
                 crowned={crowned}
+                next={next}
                 onCrown={(b) => {
                   setCrowned(b.id);
                   onCrown(b);
