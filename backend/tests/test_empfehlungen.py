@@ -603,9 +603,23 @@ def test_termine_fuer_alle_merklisten(db, monkeypatch):
     assert [b["published"] for b in map(buecher.to_dto, buecher.books_of("u2"))] == ["2999-02", "2999", None]
 
 
-def test_nachtlauf_wartet_auf_neue_sterne(db):
-    book(db, "u1", "a", "Eva", "Anna Autor", None, status="gelesen")
-    db.update_item(Key=buecher.key("u1", "a"), UpdateExpression="SET rating = :r", ExpressionAttributeValues={":r": 3})
-    assert empfehlungen.waiting("u1")
+def test_nachtlauf_wartet_bis_alles_neu_bewertet_ist(db, monkeypatch):
+    runs = []
+    monkeypatch.setattr(empfehlungen, "run", lambda sub, today: runs.append(sub))
+    monkeypatch.setattr(empfehlungen, "all_users", lambda sk: ["u1"])
+    monkeypatch.setattr(empfehlungen.buecher, "fill_works", lambda *a, **k: None)
+    for gid in ("a", "b"):
+        book(db, "u1", gid, f"Titel {gid}", "Anna Autor", None)
+        db.update_item(
+            Key=buecher.key("u1", gid),
+            UpdateExpression="SET rating = :r REMOVE stars",
+            ExpressionAttributeValues={":r": 3},
+        )
+    book(db, "u1", "c", "Merkliste", "Anna Autor", None, status="merk")
+    empfehlungen.nightly({}, None)
     buecher.update("u1", "a", {"status": "gelesen", "rating": 4})
-    assert not empfehlungen.waiting("u1")
+    empfehlungen.nightly({}, None)
+    assert runs == []  # eins von zweien reicht nicht
+    buecher.update("u1", "b", {"status": "gelesen", "rating": 0})
+    empfehlungen.nightly({}, None)
+    assert runs == ["u1"]

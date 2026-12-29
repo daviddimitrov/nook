@@ -129,6 +129,7 @@ def test_neujahr_nur_wer_im_vorjahr_gelesen_hat(db, gesendet, monkeypatch):
         "u2": {"status": "gelesen", "stars": 2, "year": 2025, "reads": [{"year": 2026}]},
         "u3": {"status": "gelesen", "stars": 3, "year": 2025},
         "u4": {"status": "lese", "year": 2026},
+        "u5": {"status": "gelesen", "rating": 3, "year": 2026, "reads": [{"year": 2026}]},  # noch alte Herzen
     }.items():
         db.put_item(Item={"PK": f"USER#{u}", "SK": "PROFILE"})
         db.put_item(Item={"PK": f"USER#{u}", "SK": "BOOK#b", "title": "T", **book})

@@ -41,6 +41,9 @@ export function parseCsv(text: string): string[][] {
 
 const SHELVES = ["read", "currently-reading", "to-read"];
 
+/** Goodreads hat seit Oktober 2026 halbe und viertel Sterne, Purl nur ganze: 3,5 wird 4, 3,25 wird 3. */
+const wholeStars = (n: number) => (n ? Math.max(1, Math.round(n)) : 0);
+
 /** Nur die drei festen Regale; null, wenn die Datei kein Goodreads-Export ist. */
 export function goodreadsRows(text: string): GoodreadsRow[] | null {
   const [head, ...rows] = parseCsv(text.replace(/^\uFEFF/, ""));
@@ -49,7 +52,7 @@ export function goodreadsRows(text: string): GoodreadsRow[] | null {
   if (t < 0 || s < 0) return null;
   const isbn = (v = "") => v.replace(/[^\dXx]/g, ""); // Goodreads schreibt ="0553418025"
   return rows
-    .map((x) => ({ title: x[t]?.trim() ?? "", author: x[a]?.trim() ?? "", isbn: isbn(x[i10]), isbn13: isbn(x[i13]), shelf: x[s]?.trim() ?? "", stars: Number(x[r]) || 0, read: x[d]?.trim() ?? "" }))
+    .map((x) => ({ title: x[t]?.trim() ?? "", author: x[a]?.trim() ?? "", isbn: isbn(x[i10]), isbn13: isbn(x[i13]), shelf: x[s]?.trim() ?? "", stars: wholeStars(Number(x[r]) || 0), read: x[d]?.trim() ?? "" }))
     .filter((x) => x.title && SHELVES.includes(x.shelf));
 }
 

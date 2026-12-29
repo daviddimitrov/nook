@@ -19,6 +19,10 @@ describe("goodreads", () => {
       { title: "Eva", author: "Verena Keßler", isbn: "", isbn13: "", shelf: "to-read", stars: 0, read: "" },
     ]);
   });
+  it("rundet halbe und viertel Sterne, 0 bleibt unbewertet", () => {
+    const stars = (r: string) => goodreadsRows(`Title,Author,My Rating,Exclusive Shelf\nA,B,${r},read\n`)?.[0].stars;
+    expect(["3.5", "3.25", "4.75", "0.25", "5", "0", ""].map(stars)).toEqual([4, 3, 5, 1, 5, 0, 0]);
+  });
   it("erkennt fremde Dateien", () => {
     expect(goodreadsRows("Titel;Autor\nA;B")).toBeNull();
   });

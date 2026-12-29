@@ -656,12 +656,6 @@ def all_users(sk):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
 
 
-def waiting(sub):
-    """Hat noch nichts mit Sternen neu bewertet: der Lauf wartet, sonst gälte eine Liste ohne Geschmack 30 Tage."""
-    books = buecher.books_of(sub)
-    return any(b.get("rating") for b in books) and not any(b.get("stars") for b in books)
-
-
 def nightly(event, context):
     """EventBridge, jede Nacht: eine fällige Person bekommt einen eigenen Lauf (dieselbe Lambda mit {"sub": …}),
     weil einer einige Minuten dauert; alle gleichzeitig sprengten die Limits von DNB und Google (22.12.).
@@ -692,7 +686,7 @@ def nightly(event, context):
         if (
             item(sub, "PROFILE").get("name", "").lower() == name
             if name
-            else only or (due(item(sub, "REC_META"), today) and not waiting(sub))
+            else only or (due(item(sub, "REC_META"), today) and not buecher.unrated(buecher.books_of(sub)))
         )
     ]
     if not only:  # Nachtlauf: nur eine Person je Nacht

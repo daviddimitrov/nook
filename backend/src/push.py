@@ -183,7 +183,8 @@ def read_in(books, year):
 
 
 def new_year(event, context):
-    """EventBridge, 1. Januar: Mitteilung „Jahresrückblick ist da“ an alle, die im Vorjahr gelesen haben."""
+    """EventBridge, 1. Januar: Mitteilung „Jahresrückblick ist da“ an alle, die im Vorjahr gelesen
+    und alle Bücher mit Sternen bewertet haben."""
     year = int(buecher.today()[:4]) - 1
     # shortcut: Scan über die ganze Tabelle wie bei den Empfehlungen, reicht für wenige hundert Personen
     kwargs = {
@@ -200,7 +201,8 @@ def new_year(event, context):
         kwargs["ExclusiveStartKey"] = resp["LastEvaluatedKey"]
     sent = 0
     for sub in subs:
-        if read_in(buecher.books_of(sub), year):
+        books = buecher.books_of(sub)
+        if read_in(books, year) and not buecher.unrated(books):
             sent += notify(
                 sub, f"Dein Jahr {year} in Büchern", "Der Jahresrückblick ist da. Schau ihn dir an!", tag="rueckblick"
             )
