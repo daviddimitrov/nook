@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, bestMonth, bothRead, friendsRound, countdown, crownChoices, crownCols, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
+import { authorKey, compareWith, suggestions, booksCsv, heightExample, lifetime, neighborYear, swipeDir, heightText, pageStats, stackCm, stackOf, sameBook, myCopy, readings, authorOfYear, favoriteAuthors, bestMonth, bothRead, friendsRound, countdown, crownChoices, crownCols, daysSince, daysText, durationText, extremes, firstYear, genreChoices, publishedText, readHours, recommendPrompt, reviewYear, shareFan, shelves, sinceText, timeline, timeTravel, topGenre, unrated, wishlist, yearKing, yearReview } from "./buecher";
 import { slideMs } from "./BuecherRueckblick";
 import type { Book } from "./types";
 
@@ -277,6 +277,22 @@ describe("Lebenswerk", () => {
   it("zählt mehrfach gelesene Bücher nur einmal", () => {
     const l = lifetime(readings([{ ...book("a", 3, 2024), reads: [{ year: 2020 }, { year: 2022 }] }, book("b", 2, 2023)]));
     expect([l.read, l.books.map((x) => [x.id, x.year])]).toEqual([2, [["a", 2024], ["b", 2023]]]);
+  });
+});
+
+describe("Lieblingsautoren", () => {
+  const by = (author: string, ...ratings: (number | null)[]) => ratings.map((r, i) => ({ ...book(`${author}${i}`, r, 2025), author }));
+  const names = (books: Book[]) => favoriteAuthors(books).map((a) => a.name);
+  it("ab 3 gelesenen Büchern, nach Schnitt, dann Anzahl, Cover beste zuerst", () => {
+    const list = favoriteAuthors([...by("A Drei", 3, 3, 3), ...by("B Vier", 4, 3, 5), ...by("C Viel", 4, 4, 4, 4), ...by("D Zwei", 5, 5)]);
+    expect(list.map((a) => [a.name, a.avg])).toEqual([["C Viel", 4], ["B Vier", 4], ["A Drei", 3]]);
+    expect(list[1].books.map((b) => b.rating)).toEqual([5, 4, 3]);
+  });
+  it("abgebrochene und unbewertete Bücher zählen nicht", () => {
+    expect(names([...by("A Eins", 5, 5, 0), ...by("B Zwei", 5, 5, null)])).toEqual([]);
+  });
+  it("Schreibweisen gelten als eine Person, Bücher zu zweit zählen für beide", () => {
+    expect(names([...by("J. K. Rowling", 5, 5), ...by("Joanne K. Rowling, Jack Thorne", 4)])).toEqual(["J. K. Rowling"]);
   });
 });
 
