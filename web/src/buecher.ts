@@ -228,10 +228,17 @@ export function lifetime(books: Book[]): BookYear {
   };
 }
 
-/** Im Januar das Vorjahr, sonst null: dann zeigt die Startseite den Rückblick. */
-export function reviewYear(now: number = Date.now()): number | null {
+/** Jüngstes Jahr mit fertigem Rückblick: ab 31. Dezember das laufende, sonst das Vorjahr. */
+export function closedYear(now: number = Date.now()): number {
   const d = new Date(now);
-  return d.getMonth() === 0 ? d.getFullYear() - 1 : null;
+  return d.getMonth() === 11 && d.getDate() === 31 ? d.getFullYear() : d.getFullYear() - 1;
+}
+
+/** Am 31. Dezember und im Januar das Jahr, dessen Rückblick die Startseite zeigt, sonst null. */
+export function reviewYear(now: number = Date.now()): number | null {
+  const year = closedYear(now);
+  const d = new Date(now);
+  return d.getMonth() === 0 || year === d.getFullYear() ? year : null;
 }
 
 /** Prompt für Claude: nächstes Buch finden aus Skala und allen Büchern (Titel – Autor – Lesejahr – Wertung). */
