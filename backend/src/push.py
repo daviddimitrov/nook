@@ -170,7 +170,7 @@ def notify(user_id, title, body, url="/", tag="nook"):
     return sent
 
 
-# ---------- Jahresrückblick ----------
+# ---------- Neujahr ----------
 
 
 def read_in(books, year):
@@ -183,9 +183,9 @@ def read_in(books, year):
 
 
 def new_year(event, context):
-    """EventBridge, 31. Dezember: Mitteilung „Jahresrückblick ist da“ an alle, die dieses Jahr gelesen
+    """EventBridge, 1. Januar: Mitteilung „Jahresrückblick ist da“ an alle, die im Vorjahr gelesen
     und alle Bücher mit Sternen bewertet haben."""
-    year = int(buecher.today()[:4])
+    year = int(buecher.today()[:4]) - 1
     # shortcut: Scan über die ganze Tabelle wie bei den Empfehlungen, reicht für wenige hundert Personen
     kwargs = {
         "FilterExpression": "SK = :p",
@@ -206,7 +206,7 @@ def new_year(event, context):
             sent += notify(
                 sub, f"Dein Jahr {year} in Büchern", "Der Jahresrückblick ist da. Schau ihn dir an!", tag="rueckblick"
             )
-    print(f"Jahresrückblick: {sent} Mitteilungen an {len(subs)} Personen")
+    print(f"Neujahr: {sent} Mitteilungen an {len(subs)} Personen")
     return {"sent": sent}
 
 
