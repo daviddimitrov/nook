@@ -9,7 +9,8 @@ Läuft unter https://purl.daviddimitrov.de (früher Nook, https://nook.daviddimi
 
 ## Deploy
 
-GitHub Actions auf `main` mit der Rolle `nook-github-deploy` (angelegt im Quarto-Repo).
+CircleCI auf `main` mit der Rolle `nook-circleci-deploy` (angelegt mit `infra/setup-circleci-deploy.sh`).
+Reserve: GitHub Actions von Hand starten, Rolle `nook-github-deploy` (angelegt im Quarto-Repo).
 
 Secrets: `GOOGLE_BOOKS_KEY`, `NOOK_START_INVITE` (Startlink fürs erste Konto: `/?einladung=<Wert>`), optional `SONAR_TOKEN`.
 Variable: `NOOK_IMPORT` (einmaliger Umzug aus Quarto, `nookname=quartoname`, mehrere mit Komma).

@@ -1,10 +1,8 @@
 name: Pipeline
 
 # Erst alle Quality Gates, dann Deploy (nur main).
+# Checks und Deploys laufen über CircleCI (.circleci/config.yml). Hier nur wöchentlich und als Reserve von Hand.
 on:
-  pull_request:
-  push:
-    branches: [main]
   schedule:
     - cron: "17 4 * * 1" # wöchentlich, vor allem für CodeQL
   workflow_dispatch:
