@@ -87,9 +87,11 @@ describe("Bücher", () => {
     ]);
   });
 
-  it("zeigt den Rückblick des Vorjahrs nur im Januar auf der Startseite", () => {
+  it("zeigt den Rückblick nur am 31. Dezember und im Januar auf der Startseite", () => {
     expect(reviewYear(new Date(2027, 0, 15).getTime())).toBe(2026);
-    expect(reviewYear(new Date(2026, 11, 14).getTime())).toBeNull();
+    expect(reviewYear(new Date(2026, 11, 31).getTime())).toBe(2026);
+    expect(reviewYear(new Date(2026, 11, 30, 23, 59).getTime())).toBeNull();
+    expect(reviewYear(new Date(2027, 1, 1).getTime())).toBeNull();
   });
 
   it("Prompt für Claude enthält Skala und alle Bücher mit Autor, Jahr und Wertung", () => {

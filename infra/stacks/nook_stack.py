@@ -241,7 +241,7 @@ class NookStack(Stack):
             schedule=events.Schedule.cron(minute="0", hour="2"),
             targets=[targets.LambdaFunction(recs_fn, retry_attempts=0)],
         )
-        # 1. Januar, 10 Uhr MEZ: Mitteilung „Jahresrückblick ist da“
+        # 31. Dezember, 10 Uhr MEZ: Mitteilung „Jahresrückblick ist da“
         new_year_fn = function(
             "NewYearFn", "push.new_year", {"TABLE_NAME": table.table_name}, timeout=300, layers=[crypto_layer]
         )
@@ -249,7 +249,7 @@ class NookStack(Stack):
         events.Rule(
             self,
             "NewYear",
-            schedule=events.Schedule.cron(minute="0", hour="9", day="1", month="1"),
+            schedule=events.Schedule.cron(minute="0", hour="9", day="31", month="12"),
             targets=[targets.LambdaFunction(new_year_fn, retry_attempts=0)],
         )
         # Jeden Morgen um 9 (Ortszeit, auch im Sommer): Neuerscheinungen aus der Merkliste melden

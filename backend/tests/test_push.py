@@ -122,8 +122,8 @@ def test_mitteilung_beim_teilen(people, gesendet):  # noqa: F811
     assert gesendet[-1][1]["title"] == "david teilt ein Buch" and gesendet[-1][1]["body"] == "Eva"
 
 
-def test_neujahr_nur_wer_im_vorjahr_gelesen_hat(db, gesendet, monkeypatch):
-    monkeypatch.setattr(push.buecher, "today", lambda: "2027-01-01")
+def test_jahresrueckblick_nur_wer_dieses_jahr_gelesen_hat(db, gesendet, monkeypatch):
+    monkeypatch.setattr(push.buecher, "today", lambda: "2026-12-31")
     for u, book in {
         "u1": {"status": "gelesen", "stars": 2, "year": 2026},
         "u2": {"status": "gelesen", "stars": 2, "year": 2025, "reads": [{"year": 2026}]},
