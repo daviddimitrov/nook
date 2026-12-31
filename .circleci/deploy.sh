@@ -14,6 +14,15 @@ CDK_DEFAULT_ACCOUNT=$(aws sts get-caller-identity --query Account --output text)
 
 # "-" steht für leer, SSM kennt keine leeren Werte
 param() { aws ssm get-parameter --name "/ci/nook/$1" --with-decryption --query Parameter.Value --output text | sed 's/^-$//'; }
+
+# Ein älterer Stand darf keinen neueren überschreiben. Derselbe Stand darf noch mal, z. B. nach neuen Secrets.
+head=$(git rev-parse HEAD)
+last=$(param deployed 2>/dev/null || true) # fehlt vor dem ersten Lauf
+if [ "$head" != "$last" ] && git merge-base --is-ancestor "$head" "$last" 2>/dev/null; then
+  echo "Neuerer Stand $last ist schon live"
+  exit 0
+fi
+
 GOOGLE_BOOKS_KEY=$(param GOOGLE_BOOKS_KEY)
 NOOK_START_INVITE=$(param NOOK_START_INVITE)
 NOOK_IMPORT=$(param NOOK_IMPORT)
@@ -28,3 +37,6 @@ curl -fsS "$url/config.json" >/dev/null
 code=$(curl -s -o /dev/null -w '%{http_code}' "$url/api/books")
 echo "API ohne Token: $code"
 test "$code" = 401
+
+aws ssm put-parameter --name /ci/nook/deployed --value "$head" --type String --overwrite >/dev/null
+echo "Live: $head"
